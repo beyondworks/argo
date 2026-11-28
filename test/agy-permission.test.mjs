@@ -1,0 +1,108 @@
+// Antigravity(agy) 무인 실행의 권한 거절 — 행동 테스트(가짜 agy를 PATH 맨 앞에 두고 externalExec를 실제로 돌린다).
+// 제보 2026-11-28: Gemini 4 Neon·Carbon이 출처 확인에 터미널을 쓰려다 agy가 자동 거절 → 답 없이 exit 0 → Argo 「빈 응답」.
+// agy 1.5.18 실측: 권한 규칙(--settings permissions.allow/deny)이 있으면 허용은 실행, 거부는 모델에게 돌려줘 끝까지 답한다.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, chmod, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const base = await mkdtemp(join(tmpdir(), 'argo-agy-perm-'));
+after(() => rm(base, { recursive: true, force: true }));
+process.env.HOME = join(base, 'home');
+process.env.TMPDIR = join(base, 'tmp');
+await mkdir(process.env.HOME, { recursive: true });
+await mkdir(process.env.TMPDIR, { recursive: true });
+const bin = join(base, 'bin');
+await mkdir(bin, { recursive: true });
+const log = join(base, 'calls.jsonl');
+
+const { externalExec, agyPermSettings, AGY_PERM_DENIED_RE } = await import('../src/runners.mjs');
+process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env.FAKE_AGY_LOG = log;
+
+// 가짜 agy — FAKE_AGY_NEED 권한이 --settings 허용·거부 규칙 어디에도 없으면 진짜 agy처럼 stderr 한 줄 + 빈 stdout + exit 0.
+// 규칙이 있으면 답한다(허용 = 실행 결과, 거부 = 거부를 받고 답함). FAKE_AGY_ALWAYS_DENY=1이면 규칙과 상관없이 늘 거절.
+const fake = `#!/usr/bin/env node
+const fs = require('fs');
+const a = process.argv.slice(2);
+if (a[0] === '--version') { console.log('fake-agy'); process.exit(0); }
+const i = a.indexOf('--settings');
+const st = i >= 0 ? JSON.parse(a[i + 1]) : {};
+fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({ argv: a, settings: st }) + '\\n');
+const need = process.env.FAKE_AGY_NEED || '';
+const rules = [...(st.permissions?.allow || []), ...(st.permissions?.deny || [])];
+const covered = need && rules.includes(need + '(*)');
+process.stderr.write('I1128 21:00:00.000000 12345 main.go:1] glog line\\n');
+if (process.env.FAKE_AGY_ALWAYS_DENY === '1' || (need && !covered)) {
+  process.stderr.write('jetski: no output produced — a tool required the "' + need + '" permission that headless mode cannot prompt for, so it was auto-denied.\\n');
+  process.exit(0);
+}
+const allowed = (st.permissions?.allow || []).includes(need + '(*)');
+console.log(need ? (allowed ? 'ran ' + need : 'answered without ' + need) : 'plain answer');
+`;
+await writeFile(join(bin, 'agy'), fake);
+await chmod(join(bin, 'agy'), 0o755);
+const cwd = join(base, 'work');
+await mkdir(cwd, { recursive: true });
+
+const calls = async () => (await readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const reset = async (env = {}) => {
+  await rm(log, { force: true });
+  delete process.env.FAKE_AGY_NEED; delete process.env.FAKE_AGY_ALWAYS_DENY;
+  Object.assign(process.env, env);
+};
+const run = (caps) => externalExec({ runner: 'antigravity', model: 'gemini-4-carbon-medium', cwd, prompt: '출처를 찾아 줘', timeoutMs: 180_000, caps });
+const unix = { skip: process.platform === 'win32' };
+
+test('규칙 — 셸 ON은 command 허용, 셸 OFF·caps 없음은 command 거부(재시도 권한은 거부에 더한다)', () => {
+  assert.deepEqual(JSON.parse(agyPermSettings({ shell: true })), { permissions: { allow: ['command(*)'] } });
+  assert.deepEqual(JSON.parse(agyPermSettings({ shell: false })), { permissions: { deny: ['command(*)'] } });
+  assert.deepEqual(JSON.parse(agyPermSettings(null)), { permissions: { deny: ['command(*)'] } });
+  assert.deepEqual(JSON.parse(agyPermSettings({ shell: true }, ['write_file'])), { permissions: { allow: ['command(*)'], deny: ['write_file(*)'] } });
+  assert.deepEqual(JSON.parse(agyPermSettings({ shell: false }, ['command', 'write_file'])), { permissions: { deny: ['command(*)', 'write_file(*)'] } });
+});
+
+test('표지 — agy 1.5.18 거절 문구에서 권한 이름을 읽는다', () => {
+  const real = 'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied. Add an allow-rule under permissions.allow in settings.json (e.g. command(<target>)).';
+  assert.equal(AGY_PERM_DENIED_RE.exec(real)?.[1], 'command');
+  assert.equal(AGY_PERM_DENIED_RE.exec(real.replace('"command"', '"write_file"'))?.[1], 'write_file');
+  assert.equal(AGY_PERM_DENIED_RE.exec('timeout waiting for response'), null);
+});
+
+test('제보 재현 — 셸 ON 회사에서 모델이 터미널을 쓰면 허용 규칙으로 답한다(빈 응답 아님, 한 번만 실행)', unix, async () => {
+  await reset({ FAKE_AGY_NEED: 'command' });
+  assert.equal(await run({ fs: true, browser: true, shell: true }), 'ran command');
+  const c = await calls();
+  assert.equal(c.length, 1);
+  assert.ok(!c[0].argv.includes('--sandbox'));
+});
+
+test('제보 재현 — 셸 OFF 회사에서 모델이 터미널을 쓰면 거부 규칙을 받고 답한다(샌드박스 유지)', unix, async () => {
+  await reset({ FAKE_AGY_NEED: 'command' });
+  assert.equal(await run({ fs: true, browser: true, shell: false }), 'answered without command');
+  const c = await calls();
+  assert.equal(c.length, 1);
+  assert.ok(c[0].argv.includes('--sandbox'));
+});
+
+test('다른 권한(작업 폴더 밖 쓰기)으로 빈 턴 — 그 권한 거부 규칙을 붙여 한 번만 다시 돌아 답한다', unix, async () => {
+  await reset({ FAKE_AGY_NEED: 'write_file' });
+  assert.equal(await run({ fs: true, browser: true, shell: true }), 'answered without write_file');
+  const c = await calls();
+  assert.equal(c.length, 2);
+  assert.deepEqual(c[0].settings.permissions, { allow: ['command(*)'] });
+  assert.deepEqual(c[1].settings.permissions, { allow: ['command(*)'], deny: ['write_file(*)'] });
+});
+
+test('두 번째도 거절 — 「빈 응답」이 아니라 막힌 권한을 알리는 오류(재시도는 한 번뿐)', unix, async () => {
+  await reset({ FAKE_AGY_NEED: 'write_file', FAKE_AGY_ALWAYS_DENY: '1' });
+  await assert.rejects(run({ shell: true }), (e) => e.code === 'agy_permission_denied' && e.permission === 'write_file' && /write_file/.test(e.message) && /headless/.test(e.message));
+  assert.equal((await calls()).length, 2);
+});
+
+test('도구 없이 답하는 평소 턴 — 한 번만 실행하고 glog 줄은 답에서 빠진다', unix, async () => {
+  await reset();
+  assert.equal(await run({ shell: true }), 'plain answer');
+  assert.equal((await calls()).length, 1);
+});
