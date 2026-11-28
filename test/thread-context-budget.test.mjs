@@ -199,6 +199,7 @@ await writeFile(join(BIN, 'agy'), `#!/usr/bin/env node
 const fs = require('fs');
 const a = process.argv.slice(2);
 if (a[0] === '--version') { console.log('agy 0.0.0-fake'); process.exit(0); }
+if (a[0] === '--help') { console.log('  --settings  Settings for this session only'); process.exit(0); } // 플래그 탐지(agySupportsSettings) — 턴 호출이 아니다
 const p = a[a.indexOf('-p') + 1] ?? '';
 fs.appendFileSync(process.cwd() + '/.agy-calls', JSON.stringify({ exe: process.argv[1], argv: a }) + '\\n');
 console.log(p.includes('<conversation>') ? '요약본-AGY 결정은 금요일 마감' : '에이지 답입니다.');

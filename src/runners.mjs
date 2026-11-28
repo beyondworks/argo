@@ -42,10 +42,11 @@ export function agyPermSettings(caps) {
     1.5.18·1.5.19 --help에 있음 실측. 처음 생긴 판은 확인 안 함 → 모르는 판이면 넘기지 않고 예전처럼 돈다. */
 const agySettingsSeen = new Map();
 export const _resetAgySettingsCacheForTest = () => agySettingsSeen.clear();
-export async function agySupportsSettings(file, now = Date.now()) {
+export async function agySupportsSettings(file, { cwd, now = Date.now() } = {}) {
   const hit = agySettingsSeen.get(file);
   if (hit && now - hit.at < 10 * 60_000) return hit.ok;
-  const out = await exec(file, ['--help']).then((r) => `${r.stdout}${r.stderr}`, (e) => `${e?.stdout ?? ''}${e?.stderr ?? ''}`);
+  // 10초 상한(검수 L1 — --help가 멈춰도 턴이 상한 없이 매달리지 않게)·턴 작업 폴더에서(검수 L2 — Argo 프로세스 폴더에 부산물을 남기지 않게)
+  const out = await exec(file, ['--help'], { timeout: 10_000, ...(cwd ? { cwd } : {}) }).then((r) => `${r.stdout}${r.stderr}`, (e) => `${e?.stdout ?? ''}${e?.stderr ?? ''}`);
   const ok = /(^|\s)--settings\b/m.test(out);
   agySettingsSeen.set(file, { at: now, ok });
   return ok;
@@ -312,7 +313,7 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
     // 낫다(분리 검수 M3·N5). 현 호출자 최소값은 120s(oneshot)라 실발현 없음. 이 생략 분기에서만은
     // agy 기본 5m가 남는데 kill(timeoutMs)이 항상 먼저라 이중 대기도 없다.
     // 권한 규칙(--settings)은 그 플래그를 아는 agy에만 넘긴다(분리 검수 M2 — 모르는 옛 agy는 플래그 파싱에서 턴 전체가 죽는다).
-    const permArgs = (await agySupportsSettings(cmd.file)) ? ['--settings', agyPermSettings(effCaps)] : [];
+    const permArgs = (await agySupportsSettings(cmd.file, { cwd })) ? ['--settings', agyPermSettings(effCaps)] : [];
     {
       const agySec = Math.ceil(timeoutMs / 1000) - 30;
       const { stdout, stderr } = await exec(cmd.file, [
