@@ -26,6 +26,36 @@ import { ensureCliPath, apiError, detectRunners, detectCacheAt, HOST_RECHECK_MS 
 /** antigravity 파일 반경 인자(순수) — openRoots를 반복형 --add-dir로. (export: 회귀 테스트용 —
     검수 HIGH-1: 반경 인자 세 줄을 지워도 전 게이트가 초록이었다. 인라인 조립은 단위로 못 잠근다.) */
 export const agyDirArgs = (caps, workRoots = []) => openRoots(caps, workRoots).flatMap((r) => ['--add-dir', r]);
+/** agy 무인 실행의 권한 거절 표지(agy 1.5.18 실측 2026-11-28) — 모델이 터미널(command)·작업 폴더 밖 쓰기(write_file) 등
+    물어봐야 하는 도구를 부르면 headless라 물어볼 수 없어 자동 거절하고, **답 없이 exit 0**으로 끝난다. 이유는 stderr 한 줄뿐이다
+    (「jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.」).
+    제보 2026-11-28: Gemini 4 Neon·Carbon이 출처 확인에 터미널을 쓰려다 매번 「빈 응답」(Hydrogen은 바로 답해 안 걸림). */
+export const AGY_PERM_DENIED_RE = /no output produced[^\n]*?a tool required the "([A-Za-z_]+)" permission/;
+/** agy 턴 권한 규칙(--settings, 이 실행에만 적용·저장 안 됨) — 회사 셸 능력을 agy에 그대로 옮긴다.
+    셸 ON = command 허용(모델이 터미널을 써도 턴이 죽지 않는다). 셸 OFF = command 거부 규칙 — 거부 규칙이 있으면 agy는
+    턴을 버리지 않고 모델에게 "거부됨"을 돌려줘 모델이 다른 방법으로 끝까지 답한다(실측: deny면 답함, 규칙 없으면 빈 출력).
+    (export: 회귀 테스트용) */
+export function agyPermSettings(caps) {
+  return JSON.stringify({ permissions: caps?.shell ? { allow: ['command(*)'] } : { deny: ['command(*)'] } });
+}
+/** 이 agy가 --settings를 아는가 — `agy --help`에 플래그가 있는지로 본다(실행 파일별, 10분 기억 — 업데이트하면 다시 본다).
+    1.5.18·1.5.19 --help에 있음 실측. 처음 생긴 판은 확인 안 함 → 모르는 판이면 넘기지 않고 예전처럼 돈다. */
+const agySettingsSeen = new Map();
+export const _resetAgySettingsCacheForTest = () => agySettingsSeen.clear();
+export async function agySupportsSettings(file, { cwd, now = Date.now() } = {}) {
+  const hit = agySettingsSeen.get(file);
+  if (hit && now - hit.at < 10 * 60_000) return hit.ok;
+  // 10초 상한(검수 L1 — --help가 멈춰도 턴이 상한 없이 매달리지 않게)·턴 작업 폴더에서(검수 L2 — Argo 프로세스 폴더에 부산물을 남기지 않게)
+  const out = await exec(file, ['--help'], { timeout: 10_000, ...(cwd ? { cwd } : {}) }).then((r) => `${r.stdout}${r.stderr}`, (e) => `${e?.stdout ?? ''}${e?.stderr ?? ''}`);
+  const ok = /(^|\s)--settings\b/m.test(out);
+  agySettingsSeen.set(file, { at: now, ok });
+  return ok;
+}
+/** 거절로 답을 못 낸 턴의 오류 — 「빈 응답」 대신 무엇이 막혔는지 알린다(ko·en 병기, agyCmd 설치 안내와 같은 형식). */
+export function agyPermissionError(perm) {
+  return Object.assign(new Error(`Antigravity 모델이 "${perm}" 권한이 필요한 도구를 쓰려 했는데, Argo가 부르는 무인 실행에서는 그 권한을 물어볼 수 없어 agy가 거절하고 답을 내지 않았습니다. 같은 지시를 다른 말로 다시 보내거나, 도구 없이 답하도록 요청해 주세요(터미널이면 agy를 최신으로 업데이트하면 회사 셸 설정을 따릅니다). `
+    + `The Antigravity model tried a tool that needs the "${perm}" permission, which headless runs cannot grant, so agy declined and produced no answer. Rephrase the request or ask for an answer without tools.`), { code: 'agy_permission_denied', permission: perm });
+}
 
 
 // ── 분리 모듈 re-export — 기존 임포터·테스트가 쓰는 이름 전부(62개 표면의 나머지 57개) ──
@@ -282,22 +312,34 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
     // 지배해 매핑 없는 제네릭 에러가 되지만, 플로어로 마진을 줄여 경합(문구 유실)을 되살리는 것보다
     // 낫다(분리 검수 M3·N5). 현 호출자 최소값은 120s(oneshot)라 실발현 없음. 이 생략 분기에서만은
     // agy 기본 5m가 남는데 kill(timeoutMs)이 항상 먼저라 이중 대기도 없다.
-    const agySec = Math.ceil(timeoutMs / 1000) - 30;
-    const { stdout } = await exec(cmd.file, [
-      '-p', prompt,
-      ...(model ? ['--model', model] : []),
-      // gemini와 같은 이유·같은 계산(agyDirArgs=openRoots). agy의 워크스페이스 강제 여부는 **추정**
-      // — --add-dir 플래그 존재만 실측(--help), 밖 접근이 실제로 막히는지는 미확인(검수 MEDIUM-3:
-      // 본문과 같은 강도로 표기). 막는 버전이면 이 인자가 열고, 안 막는 버전이면 무해.
-      ...agyDirArgs(effCaps, workRoots),
-      // readOnly(제3자 원문 요약 등)면 plan — 편집 자동 승인을 주지 않는다(K10, agy 1.2.7 --help: choices accept-edits·plan).
-      // codex read-only 분기와 같은 방향. 기본은 벤더 최대 자율 모드 accept-edits 그대로.
-      '--mode', readOnly ? 'plan' : 'accept-edits',
-      ...(effCaps?.shell ? [] : ['--sandbox']), // fail-closed(분리 검수 H2) — caps 미전달(oneshot 등)·readOnly면 제한 켬. codex 상시 샌드박스와 같은 방향
-      ...(agySec >= 25 ? ['--print-timeout', `${agySec}s`] : []),
-    ], { cwd, killTree: true, timeout: timeoutMs, maxBuffer: 32e6, ...(signal ? { signal } : {}), env: { ...scrubServerSecrets(process.env, 'antigravity'), ...(cred?.env ?? {}) } })
-      .catch((e) => { if (process.env.ARGO_DEBUG_AGY) console.error('[debug agy]', JSON.stringify({ code: e.code, killed: e.killed, signal: e.signal, so: String(e.stdout ?? '').slice(-60), se: String(e.stderr ?? '').slice(-120) })); throw cliTurnFailure(e, 'antigravity', Date.now() - t0, timeoutMs, { stage: 'exec', kind }); });
-    return stdout.replace(/^[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+.*$/gm, '').trim(); // glog 제거 — 시각 필드까지 요구(분리 검수 M2: 'E1234 …'로 시작하는 정상 응답 오삭제 방지)
+    // 권한 규칙(--settings)은 그 플래그를 아는 agy에만 넘긴다(분리 검수 M2 — 모르는 옛 agy는 플래그 파싱에서 턴 전체가 죽는다).
+    const permArgs = (await agySupportsSettings(cmd.file, { cwd })) ? ['--settings', agyPermSettings(effCaps)] : [];
+    {
+      const agySec = Math.ceil(timeoutMs / 1000) - 30;
+      const { stdout, stderr } = await exec(cmd.file, [
+        '-p', prompt,
+        ...(model ? ['--model', model] : []),
+        // gemini와 같은 이유·같은 계산(agyDirArgs=openRoots). agy의 워크스페이스 강제 여부는 **추정**
+        // — --add-dir 플래그 존재만 실측(--help), 밖 접근이 실제로 막히는지는 미확인(검수 MEDIUM-3:
+        // 본문과 같은 강도로 표기). 막는 버전이면 이 인자가 열고, 안 막는 버전이면 무해.
+        ...agyDirArgs(effCaps, workRoots),
+        // readOnly(제3자 원문 요약 등)면 plan — 편집 자동 승인을 주지 않는다(K10, agy 1.2.7 --help: choices accept-edits·plan).
+        // codex read-only 분기와 같은 방향. 기본은 벤더 최대 자율 모드 accept-edits 그대로.
+        '--mode', readOnly ? 'plan' : 'accept-edits',
+        ...(effCaps?.shell ? [] : ['--sandbox']), // fail-closed(분리 검수 H2) — caps 미전달(oneshot 등)·readOnly면 제한 켬. codex 상시 샌드박스와 같은 방향
+        // 권한 규칙(agy 1.5.18 --settings) — 셸 능력과 같은 방향으로 command 허용/거부. 규칙이 없으면 터미널을 부르는 순간 빈 턴이 된다.
+        ...permArgs,
+        ...(agySec >= 25 ? ['--print-timeout', `${agySec}s`] : []),
+      ], { cwd, killTree: true, timeout: timeoutMs, maxBuffer: 32e6, ...(signal ? { signal } : {}), env: { ...scrubServerSecrets(process.env, 'antigravity'), ...(cred?.env ?? {}) } })
+        .catch((e) => { if (process.env.ARGO_DEBUG_AGY) console.error('[debug agy]', JSON.stringify({ code: e.code, killed: e.killed, signal: e.signal, so: String(e.stdout ?? '').slice(-60), se: String(e.stderr ?? '').slice(-120) })); throw cliTurnFailure(e, 'antigravity', Date.now() - t0, timeoutMs, { stage: 'exec', kind }); });
+      const text = stdout.replace(/^[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+.*$/gm, '').trim(); // glog 제거 — 시각 필드까지 요구(분리 검수 M2: 'E1234 …'로 시작하는 정상 응답 오삭제 방지)
+      if (text) return text;
+      // 거절로 빈 턴(규칙 밖 권한 — 작업 폴더 밖 쓰기 등, 또는 --settings를 모르는 옛 agy의 터미널) — 「빈 응답」 대신 막힌 권한을 알린다.
+      // 다시 돌리지 않는다(분리 검수 M1): 첫 실행이 이미 허용된 명령·편집을 했을 수 있어, 같은 프롬프트를 다시 돌리면 부작용이 두 번 난다.
+      const denied = AGY_PERM_DENIED_RE.exec(String(stderr ?? ''))?.[1];
+      if (denied) throw agyPermissionError(denied);
+      return text;
+    }
   }
   throw new Error(`알 수 없는 외부 러너: ${runner}`);
 }
