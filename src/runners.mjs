@@ -34,15 +34,25 @@ export const AGY_PERM_DENIED_RE = /no output produced[^\n]*?a tool required the 
 /** agy 턴 권한 규칙(--settings, 이 실행에만 적용·저장 안 됨) — 회사 셸 능력을 agy에 그대로 옮긴다.
     셸 ON = command 허용(모델이 터미널을 써도 턴이 죽지 않는다). 셸 OFF = command 거부 규칙 — 거부 규칙이 있으면 agy는
     턴을 버리지 않고 모델에게 "거부됨"을 돌려줘 모델이 다른 방법으로 끝까지 답한다(실측: deny면 답함, 규칙 없으면 빈 출력).
-    deny = 거절 뒤 재시도에서 더하는 권한(write_file 등). (export: 회귀 테스트용) */
-export function agyPermSettings(caps, deny = []) {
-  const allow = caps?.shell ? ['command(*)'] : [];
-  const denied = [...new Set([...(caps?.shell ? [] : ['command']), ...deny])].map((p) => `${p}(*)`);
-  return JSON.stringify({ permissions: { ...(allow.length ? { allow } : {}), ...(denied.length ? { deny: denied } : {}) } });
+    (export: 회귀 테스트용) */
+export function agyPermSettings(caps) {
+  return JSON.stringify({ permissions: caps?.shell ? { allow: ['command(*)'] } : { deny: ['command(*)'] } });
 }
-/** 거절로 끝내 답을 못 낸 턴의 오류 — 「빈 응답」 대신 무엇이 막혔는지 알린다(ko·en 병기, agyCmd 설치 안내와 같은 형식). */
+/** 이 agy가 --settings를 아는가 — `agy --help`에 플래그가 있는지로 본다(실행 파일별, 10분 기억 — 업데이트하면 다시 본다).
+    1.5.18·1.5.19 --help에 있음 실측. 처음 생긴 판은 확인 안 함 → 모르는 판이면 넘기지 않고 예전처럼 돈다. */
+const agySettingsSeen = new Map();
+export const _resetAgySettingsCacheForTest = () => agySettingsSeen.clear();
+export async function agySupportsSettings(file, now = Date.now()) {
+  const hit = agySettingsSeen.get(file);
+  if (hit && now - hit.at < 10 * 60_000) return hit.ok;
+  const out = await exec(file, ['--help']).then((r) => `${r.stdout}${r.stderr}`, (e) => `${e?.stdout ?? ''}${e?.stderr ?? ''}`);
+  const ok = /(^|\s)--settings\b/m.test(out);
+  agySettingsSeen.set(file, { at: now, ok });
+  return ok;
+}
+/** 거절로 답을 못 낸 턴의 오류 — 「빈 응답」 대신 무엇이 막혔는지 알린다(ko·en 병기, agyCmd 설치 안내와 같은 형식). */
 export function agyPermissionError(perm) {
-  return Object.assign(new Error(`Antigravity 모델이 "${perm}" 권한이 필요한 도구를 쓰려 했는데, Argo가 부르는 무인 실행에서는 그 권한을 물어볼 수 없어 agy가 거절하고 답을 내지 않았습니다. 같은 지시를 다른 말로 다시 보내거나, 도구 없이 답하도록 요청해 주세요. `
+  return Object.assign(new Error(`Antigravity 모델이 "${perm}" 권한이 필요한 도구를 쓰려 했는데, Argo가 부르는 무인 실행에서는 그 권한을 물어볼 수 없어 agy가 거절하고 답을 내지 않았습니다. 같은 지시를 다른 말로 다시 보내거나, 도구 없이 답하도록 요청해 주세요(터미널이면 agy를 최신으로 업데이트하면 회사 셸 설정을 따릅니다). `
     + `The Antigravity model tried a tool that needs the "${perm}" permission, which headless runs cannot grant, so agy declined and produced no answer. Rephrase the request or ask for an answer without tools.`), { code: 'agy_permission_denied', permission: perm });
 }
 
@@ -301,9 +311,10 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
     // 지배해 매핑 없는 제네릭 에러가 되지만, 플로어로 마진을 줄여 경합(문구 유실)을 되살리는 것보다
     // 낫다(분리 검수 M3·N5). 현 호출자 최소값은 120s(oneshot)라 실발현 없음. 이 생략 분기에서만은
     // agy 기본 5m가 남는데 kill(timeoutMs)이 항상 먼저라 이중 대기도 없다.
-    // 권한 거절 재시도(2026-11-28) — 한 번 더 돌릴 때 남은 시간으로만 돈다(턴 상한 timeoutMs를 넘기지 않는다).
-    const runAgy = async (deny, budgetMs) => {
-      const agySec = Math.ceil(budgetMs / 1000) - 30;
+    // 권한 규칙(--settings)은 그 플래그를 아는 agy에만 넘긴다(분리 검수 M2 — 모르는 옛 agy는 플래그 파싱에서 턴 전체가 죽는다).
+    const permArgs = (await agySupportsSettings(cmd.file)) ? ['--settings', agyPermSettings(effCaps)] : [];
+    {
+      const agySec = Math.ceil(timeoutMs / 1000) - 30;
       const { stdout, stderr } = await exec(cmd.file, [
         '-p', prompt,
         ...(model ? ['--model', model] : []),
@@ -316,23 +327,18 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
         '--mode', readOnly ? 'plan' : 'accept-edits',
         ...(effCaps?.shell ? [] : ['--sandbox']), // fail-closed(분리 검수 H2) — caps 미전달(oneshot 등)·readOnly면 제한 켬. codex 상시 샌드박스와 같은 방향
         // 권한 규칙(agy 1.5.18 --settings) — 셸 능력과 같은 방향으로 command 허용/거부. 규칙이 없으면 터미널을 부르는 순간 빈 턴이 된다.
-        '--settings', agyPermSettings(effCaps, deny),
+        ...permArgs,
         ...(agySec >= 25 ? ['--print-timeout', `${agySec}s`] : []),
-      ], { cwd, killTree: true, timeout: budgetMs, maxBuffer: 32e6, ...(signal ? { signal } : {}), env: { ...scrubServerSecrets(process.env, 'antigravity'), ...(cred?.env ?? {}) } })
+      ], { cwd, killTree: true, timeout: timeoutMs, maxBuffer: 32e6, ...(signal ? { signal } : {}), env: { ...scrubServerSecrets(process.env, 'antigravity'), ...(cred?.env ?? {}) } })
         .catch((e) => { if (process.env.ARGO_DEBUG_AGY) console.error('[debug agy]', JSON.stringify({ code: e.code, killed: e.killed, signal: e.signal, so: String(e.stdout ?? '').slice(-60), se: String(e.stderr ?? '').slice(-120) })); throw cliTurnFailure(e, 'antigravity', Date.now() - t0, timeoutMs, { stage: 'exec', kind }); });
       const text = stdout.replace(/^[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+.*$/gm, '').trim(); // glog 제거 — 시각 필드까지 요구(분리 검수 M2: 'E1234 …'로 시작하는 정상 응답 오삭제 방지)
-      return { text, denied: text ? null : (AGY_PERM_DENIED_RE.exec(String(stderr ?? ''))?.[1] ?? null) };
-    };
-    const first = await runAgy([], timeoutMs);
-    if (first.text || !first.denied) return first.text;
-    // 거절로 빈 턴 — 그 권한에 거부 규칙을 붙여 한 번만 다시 돈다(모델이 거부를 받고 다른 방법으로 답한다).
-    // 남은 시간이 60초 미만이면 다시 돌지 않고 이유를 알린다. 두 번째도 거절이면 같은 오류(무엇이 막혔는지).
-    const left = timeoutMs - (Date.now() - t0);
-    if (left < 60_000) throw agyPermissionError(first.denied);
-    const second = await runAgy([first.denied], left);
-    if (second.text) return second.text;
-    if (second.denied) throw agyPermissionError(second.denied);
-    return second.text;
+      if (text) return text;
+      // 거절로 빈 턴(규칙 밖 권한 — 작업 폴더 밖 쓰기 등, 또는 --settings를 모르는 옛 agy의 터미널) — 「빈 응답」 대신 막힌 권한을 알린다.
+      // 다시 돌리지 않는다(분리 검수 M1): 첫 실행이 이미 허용된 명령·편집을 했을 수 있어, 같은 프롬프트를 다시 돌리면 부작용이 두 번 난다.
+      const denied = AGY_PERM_DENIED_RE.exec(String(stderr ?? ''))?.[1];
+      if (denied) throw agyPermissionError(denied);
+      return text;
+    }
   }
   throw new Error(`알 수 없는 외부 러너: ${runner}`);
 }
