@@ -75,6 +75,8 @@ export const UPDATE_NOTES = Object.freeze({
   '0.1.126': Object.freeze(['updates.note.newModels']),
   // 0.1.127 — antigravityModels: Antigravity 새 모델 19종(Gemini 4 Neon·Carbon·Hydrogen·Orchestrator·Claude 5.5), 옛 모델은 Hydrogen으로(#1217)
   '0.1.127': Object.freeze(['updates.note.antigravityModels']),
+  // 0.1.128 — antigravityTerminal: Antigravity 상위 모델이 터미널을 쓰려다 「빈 응답」으로 끝나던 문제(#1219)
+  '0.1.128': Object.freeze(['updates.note.antigravityTerminal']),
 });
 
 export function stableVersion(value) {
