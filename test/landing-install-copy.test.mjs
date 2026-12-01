@@ -73,6 +73,22 @@ test('랜딩 설치 섹션 — 맥·윈도우에 「앱 / CLI만」이 있고 �
   }
 });
 
+test('랜딩 맥 앱 안내 ↔ 맥 앱 명령 — 명령이 칩(uname -m)으로 Apple Silicon·Intel dmg를 고르므로 안내도 두 칩을 말한다(ko·en)', () => {
+  const src = read('landing/components/InstallSection.jsx');
+  assert.match(src, /argo-macos-\$\(\[ "\$\(uname -m\)" = arm64 \] && echo apple-silicon \|\| echo intel\)\.dmg/, '맥 앱 명령은 arm64면 apple-silicon, 아니면 intel dmg를 받는다');
+  const dl = read('landing/lib/downloads.js');
+  assert.match(dl, /argo-macos-apple-silicon\.dmg/, '실리콘 dmg 자산 이름');
+  assert.match(dl, /argo-macos-intel\.dmg/, '인텔 dmg 자산 이름');
+  const { ko, en } = i18nNote('install.note.mac');
+  for (const [lang, text] of [['ko', ko], ['en', en]]) {
+    assert.match(text, /Apple Silicon/, `${lang}: Apple Silicon`);
+    assert.match(text, /Intel/, `${lang}: Intel`);
+  }
+  assert.match(ko, /칩/, 'ko: 내 맥 칩에 맞는 앱'); assert.match(en, /for your Mac's chip/, 'en: for your Mac\'s chip');
+  assert.doesNotMatch(ko, /최신 Apple Silicon 앱/, '옛 문구(실리콘만 받는다는 말)가 없다');
+  assert.doesNotMatch(en, /latest Apple Silicon app/, '옛 영어 문구가 없다');
+});
+
 test('랜딩 맥 CLI만 안내 ↔ install.sh Darwin 갈래 — 앱 없이 argo 명령만, 칩 둘, Node 포함, 해시 확인, 앱이 있으면 거부, 업데이트는 재실행(ko·en)', () => {
   const { ko, en } = i18nNote('install.note.mac.cli');
   assert.match(ko, /argo 명령만 설치/); assert.match(en, /Installs just the argo command, no Argo app/);

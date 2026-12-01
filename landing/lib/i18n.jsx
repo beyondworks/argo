@@ -29,9 +29,10 @@ const DICT = {
   'install.sub': ['설치도, 한 줄이면 충분합니다.', 'Installing takes just one line, too.'],
   'install.copy': ['복사', 'Copy'],
   'install.copied': ['복사됨', 'Copied'],
+  // 명령이 uname -m으로 칩을 갈라 Apple Silicon·Intel dmg 중 맞는 것을 받는다(InstallSection.jsx, test/landing-install-copy.test.mjs가 대조)
   'install.note.mac': [
-    '최신 Apple Silicon 앱을 받아 바로 엽니다. 버튼이 편하시면 아래 다운로드 섹션을 이용하세요.',
-    'Downloads the latest Apple Silicon app and opens it. Prefer a button? Use the download section below.',
+    '내 맥 칩(Apple Silicon·Intel)에 맞는 최신 앱을 받아 바로 엽니다. 버튼이 편하시면 아래 다운로드 섹션을 이용하세요.',
+    'Downloads the latest app for your Mac\'s chip (Apple Silicon or Intel) and opens it. Prefer a button? Use the download section below.',
   ],
   'install.note.win': [
     'PowerShell에 붙여넣으면 설치 프로그램을 받아 실행합니다.',
