@@ -10,7 +10,8 @@
 # 보안 기본값(변경 금지 권장): 루프백 바인딩 + 로컬 모드(무인증 단일 사용자).
 #   외부에서 쓰려면 SSH 터널: ssh -L 3001:127.0.0.1:3001 user@서버   (포트를 공개로 열지 말 것 —
 #   무인증 공개 = 회사 전체 노출. 인증 모드 셀프호스트는 후속 문서 참조)
-# 업데이트 = 이 스크립트 재실행(데이터·설정은 ~/.argo-selfhost/data 에 보존).
+# 업데이트 = 이 스크립트 재실행(데이터·설정은 ~/.argo-selfhost/data 에 보존). argo update가 최신 릴리스의 이 스크립트를 받아 다시 실행하고,
+#   argo service install로 등록한 상주는 일이 없을 때 스스로 그렇게 한다(src/cli/update.mjs).
 set -euo pipefail
 
 REPO="beyondworks/argo-agent"
@@ -28,7 +29,7 @@ die() { printf '\033[31m[argo] %s\033[0m\n' "$*" >&2; exit 1; }
 # ─── 맥: argo 명령 단독 설치(2026-10-06 유건 승인) — 앱 없이 터미널에서. node를 담은 자산(scripts/stage-cli-dist.mjs)을 해시 확인 뒤
 #     ~/.argo-selfhost/app에 두고 ~/.local/bin/argo를 만든다. 데이터는 리눅스 계정 모드와 같이 ~/.argo(앱 폴더와 따로, 동기화 켜짐).
 #     데스크톱 앱이 설치돼 있으면 설치하지 않는다 — 앱이 같은 argo 명령을 등록하고, CLI가 둘이면 데이터 폴더가 갈린다.
-#     PATH는 고치지 않고 넣을 줄만 안내한다(앱·리눅스와 같은 규칙). 업데이트 = 다시 실행, 제거 = argo uninstall(데이터는 남는다).
+#     PATH는 고치지 않고 넣을 줄만 안내한다(앱·리눅스와 같은 규칙). 업데이트 = argo update(이 스크립트 재실행), 제거 = argo uninstall(데이터는 남는다).
 install_macos() {
   [ "$LOCAL" = 0 ] || die "맥에서는 --local(로컬 웹 서버)을 지원하지 않습니다 — 데스크톱 앱(dmg)을 쓰세요"
   local arch plat app_dirs d app found_app shim_dir shim in_path skip run_cmd found url sum want got status=0 svc_label svc_plist svc_on=0
@@ -155,7 +156,7 @@ SHIM
   # 상주 중이던 설치의 업데이트 — 로그인·상주 등록은 이미 끝났으니 새 설치용 다음 단계를 다시 내지 않는다(VPS 0.1.101 제보)
   if [ "$svc_on" = 1 ]; then say "로그인과 상주 등록은 그대로입니다 — 상주 argo가 이어서 실행합니다"
   else say "다음: $run_cmd  (로그인 — 브라우저가 열립니다)"; fi
-  say "업데이트: 설치 명령을 다시 실행   제거: argo uninstall (데이터 ~/.argo는 남습니다)"
+  say "업데이트: argo update (argo service install로 상주하면 스스로 업데이트 — 끄려면 touch ~/.argo/auto-update-off)   제거: argo uninstall (데이터 ~/.argo는 남습니다)"
 }
 if [ "$(uname -s)" = Darwin ]; then install_macos; exit 0; fi
 
@@ -322,6 +323,7 @@ SHIM
     ensure_linger || say "service install 전에 관리자 권한으로 한 번 실행하세요: sudo loginctl enable-linger $ME  (로그아웃·재부팅 뒤에도 상주가 켜져 있게 합니다)"
     say "그다음: $RUN_CMD service install  (재부팅에도 켜져 메신저·예약 작업에 에이전트가 답합니다)"
   fi
+  say "업데이트: $RUN_CMD update  (argo service install로 상주하면 스스로 업데이트 — 끄려면 touch ~/.argo/auto-update-off)"
   say "로그인 없는 로컬 웹 서버가 필요하면: 이 스크립트를 --local로 실행"
   exit 0
 fi
@@ -425,7 +427,7 @@ for i in $(seq 1 20); do
     ensure_linger || say "linger 설정 실패 — 로그아웃 중에도 돌리려면 sudo loginctl enable-linger $ME"
     say "설치 완료 — http://127.0.0.1:$PORT (버전: $EXPECTED_VERSION)"
     say "원격에서 쓰려면: ssh -L $PORT:127.0.0.1:$PORT $ME@이서버"
-    say "업데이트: 이 스크립트 재실행. 로그: journalctl --user -u argo -f"
+    say "업데이트: node $APP_DIR/bin/argo.mjs update   로그: journalctl --user -u argo -f"
     exit 0
   fi
   sleep 1
