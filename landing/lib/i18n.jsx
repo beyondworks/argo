@@ -37,6 +37,18 @@ const DICT = {
     'PowerShell에 붙여넣으면 설치 프로그램을 받아 실행합니다.',
     'Paste into PowerShell — downloads and runs the installer.',
   ],
+  // 「앱 / CLI만」 선택(맥·윈도우) — CLI만은 앱 없이 argo 명령만 설치(맥 scripts/install.sh Darwin 갈래, 윈도우 scripts/install.ps1, test/landing-install-copy.test.mjs가 대조)
+  'install.mode.label': ['설치 방식', 'Install type'],
+  'install.mode.app': ['앱', 'App'],
+  'install.mode.cli': ['CLI만', 'CLI only'],
+  'install.note.mac.cli': [
+    'Argo 앱 없이 argo 명령만 설치합니다(Apple Silicon·Intel, Node.js 포함, 해시 확인 뒤 설치). Argo 앱이 이미 있으면 설치하지 않으니 앱 설정에서 argo 명령을 등록하세요. 업데이트는 같은 명령 재실행.',
+    'Installs just the argo command, no Argo app (Apple Silicon · Intel; Node.js bundled, hash-checked before install). If the Argo app is already installed it stops — register argo from the app\'s Settings instead. Re-run the same line to update.',
+  ],
+  'install.note.win.cli': [
+    'Argo 앱 없이 argo 명령만 설치합니다(x64, Node.js 포함, 해시 확인 뒤 설치, 사용자 PATH에 추가). Argo 앱이 이미 있으면 설치하지 않으니 앱의 argo를 쓰세요. 업데이트는 같은 명령 재실행.',
+    'Installs just the argo command, no Argo app (x64; Node.js bundled, hash-checked before install, added to your user PATH). If the Argo app is already installed it stops — use the app\'s argo instead. Re-run the same line to update.',
+  ],
   // 기본 실행(계정 모드)은 argo 명령만 설치한다 — 상주는 로그인 뒤 `argo service install`로 따로 등록(scripts/install.sh, test/landing-install-copy.test.mjs가 대조)
   'install.note.linux': [
     '리눅스(x86_64) 서버에 argo 명령을 설치합니다(Node.js 22 이상·systemd 필요). 설치 뒤 argo로 로그인하고, 서버에서 계속 실행하려면 argo service install을 실행하세요. 업데이트는 같은 명령 재실행.',
