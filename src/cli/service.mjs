@@ -20,6 +20,14 @@ export function launchdPlist({ label, node, bin, env, log, args = ['run'] }) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key>${s(label)}<key>ProgramArguments</key><array>${s(node)}${s(bin)}${safeArgs(args).map(s).join('')}</array><key>EnvironmentVariables</key><dict>${envXml}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer><key>StandardOutPath</key>${s(log)}<key>StandardErrorPath</key>${s(log)}</dict></plist>\n`;
 }
 
+/** 한 번만 도는 launchd 작업(KeepAlive 없음) — 상주 자동 업데이트가 상주 밖에서 설치 스크립트를 돌릴 때 쓴다(src/cli/update.mjs).
+    상주 작업의 자식으로 띄우면 설치 스크립트가 상주를 멈출 때(launchctl bootout) 같이 끝날 수 있어 별도 작업으로 띄운다. */
+export function launchdOncePlist({ label, program, env, log }) {
+  const s = (v) => `<string>${xml(v)}</string>`;
+  const envXml = Object.entries(env).map(([k, v]) => `<key>${xml(k)}</key>${s(v)}`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key>${s(label)}<key>ProgramArguments</key><array>${program.map(s).join('')}</array><key>EnvironmentVariables</key><dict>${envXml}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><false/><key>StandardOutPath</key>${s(log)}<key>StandardErrorPath</key>${s(log)}</dict></plist>\n`;
+}
+
 export function systemdUnit({ node, bin, env, args = ['run'] }) {
   const q = (v) => {
     const t = String(v);
