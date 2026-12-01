@@ -955,8 +955,40 @@ video {
 .term-shell {
   display: block;
   font-size: 9.5px;
-  margin-bottom: 10px;
 }
+
+/* 셸 이름(좌) + 「앱 / CLI만」 선택(우, 맥·윈도우). 선택이 없는 리눅스도 같은 높이라 탭을 바꿔도 명령 줄이 흔들리지 않는다 */
+.term-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 24px;
+  margin-bottom: 8px;
+}
+
+.term-modes {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+/* OS 탭과 같은 문법 — 고른 쪽은 본문색 + 금색 밑줄 */
+.term-mode {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 16px;
+  color: var(--fg-3);
+  padding: 3px 8px;
+  border-bottom: 1px solid transparent;
+  transition: color 0.16s ease-out, border-color 0.16s ease-out;
+}
+.term-mode:hover { color: var(--fg-2); }
+.term-mode.on { color: var(--fg); border-bottom-color: var(--gold); }
 
 .term-cmdrow {
   display: flex;
