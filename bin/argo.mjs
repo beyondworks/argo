@@ -6,6 +6,7 @@
 //                        --standby = 예비(다른 기기가 담당하지 않을 때만 맡는 서버 — 맥 우선·VPS 예비), --no-prefer = 일반(먼저 잡은 기기가 맡는다)
 //   argo chat <크루> [지시] 한 번 실행(지시가 없으면 이어서 대화)
 //   argo login | status | browser | service install [--standby|--no-prefer]|uninstall|status
+//   argo update [--check] 최신 버전 확인·설치(공식 설치 스크립트 재실행). 서비스로 등록한 argo run은 스스로 자동 업데이트한다(src/cli/update.mjs)
 // 회사 데이터는 ~/.argo/cli-workspaces(ARGO_ROOT) — 같은 맥의 상주·앱 폴더와 따로(기기 세션 단일 소유). 같은 계정의 앱과 동기화로 같은 회사·기억을 본다.
 // 단 **Argo 앱에 들어 있는 argo**(앱 모드 — ARGO_CLI_APP=1 또는 앱 번들에서 실행)는 앱 데이터 폴더를 같이 쓴다(설계 2-2, 2026-10-01): 동기화·상주·서비스 등록은 앱이 맡고 CLI는 하지 않는다,
 // 앱이 실행 중이면 로그인은 앱에서 한다. 대화·결재·카드 파일은 프로세스 간 잠금(src/mutex.mjs withLock file)이 지킨다.
@@ -119,7 +120,29 @@ const T = {
     uninstalled: (l) => `argo를 제거했습니다: ${l.join(', ')}\n데이터(회사·대화·로그인)는 ${cliHome()}에 남아 있습니다 — 필요 없으면 직접 지우세요.`,
     uninstallPending: (l) => `argo를 제거합니다: ${l.join(', ')}\n데이터(회사·대화·로그인)는 ${cliHome()}에 남아 있습니다 — 필요 없으면 직접 지우세요.`,
     uninstallManual: (f) => `argo가 실행 중이라 이 명령 안에서는 지울 수 없습니다. 이 창에서 다음을 실행하면 제거됩니다:\n  powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`,
-    usage: '사용법: argo [run [--standby]|chat <에이전트> [지시]|login|status|rename <새 이름>|browser|service install [--standby]|service uninstall|service status|uninstall]  (--standby = 다른 기기가 꺼졌을 때만 실행을 맡는 예비 서버, uninstall = 설치 명령으로 넣은 argo 제거, 데이터는 남김)',
+    usage: '사용법: argo [run [--standby]|chat <에이전트> [지시]|login|status|rename <새 이름>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = 다른 기기가 꺼졌을 때만 실행을 맡는 예비 서버, update = 최신 버전으로 업데이트(--check는 확인만), uninstall = 설치 명령으로 넣은 argo 제거, 데이터는 남김)',
+    // argo update · 상주 자동 업데이트(src/cli/update.mjs, 2026-12-01)
+    upd: {
+      app: 'Argo 앱에 든 argo입니다 — 앱이 스스로 업데이트하고, argo도 앱과 함께 바뀝니다(앱 설정 → 업데이트).',
+      checkFailed: (m) => `최신 버전을 확인하지 못했습니다(${m}) — 네트워크를 확인하고 다시 실행하세요.`,
+      dev: (c, v) => `저장소에서 실행 중인 argo입니다(지금 ${c}, 최신 릴리스 ${v}) — git pull로 업데이트하세요.`,
+      unknown: (c, v) => `이 argo는 설치 명령으로 설치한 것이 아니라 업데이트하지 않습니다(지금 ${c}, 최신 릴리스 ${v}).`,
+      same: (c) => `최신 버전입니다: ${c}`,
+      missing: (c, v) => `새 버전 ${v}이 나왔지만 이 컴퓨터용 파일이 아직 올라오지 않았습니다(지금 ${c}) — 잠시 뒤 다시 실행하세요.`,
+      available: (c, v) => `새 버전이 있습니다: ${c} → ${v} — argo update로 설치합니다.`,
+      windows: (c, v, cmd) => `새 버전이 있습니다: ${c} → ${v}\n실행 중인 argo는 자기 파일을 바꿀 수 없습니다 — argo 창을 모두 닫은 뒤 PowerShell에서 실행하세요:\n  ${cmd}`,
+      oddPlace: (d) => `설치 폴더가 예상과 다릅니다(${d}) — 설치 명령을 직접 다시 실행하세요.`,
+      installing: (c, v) => `업데이트합니다: ${c} → ${v} (설치 스크립트가 해시를 확인하고, 실패하면 이전 버전으로 되돌립니다)`,
+      installFailed: (s) => `업데이트하지 못했습니다(종료 코드 ${s}) — 위 안내를 확인하세요. 지금 버전은 그대로입니다.`,
+      autoOff: '[argo] 자동 업데이트: 꺼져 있습니다(ARGO_AUTO_UPDATE=0 또는 ~/.argo/auto-update-off) — argo update로 직접 업데이트할 수 있습니다',
+      autoNotService: '[argo] 자동 업데이트: 서비스로 등록하지 않은 argo run은 자동 업데이트하지 않습니다 — argo service install로 등록하거나 argo update로 직접 업데이트하세요',
+      autoCheckFailed: (m, min) => `[argo] 자동 업데이트: 최신 버전 확인 실패(${m}) — ${min}분 뒤 다시 확인합니다`,
+      autoDeferred: (v) => `[argo] 자동 업데이트: 새 버전 ${v} — 에이전트가 일하는 중이라 끝난 뒤 설치합니다`,
+      autoStarting: (c, v) => `[argo] 자동 업데이트: ${c} → ${v} 설치를 시작합니다 — 상주가 잠시 멈췄다가 새 버전으로 다시 켜집니다`,
+      autoLaunchFailed: (m, h) => `[argo] 자동 업데이트: 설치를 시작하지 못했습니다(${m}) — ${h}시간 뒤 다시 시도합니다`,
+      autoDone: (a, b) => `[argo] 자동 업데이트: ${a ?? '?'} → ${b} 완료`,
+      autoLastFailed: (v, f) => `[argo] 자동 업데이트: 지난번 ${v} 설치가 끝나지 않았습니다(기록: ${f}) — 정해진 간격 뒤 다시 시도합니다`,
+    },
     status: (s) => `계정: ${s.email || '(로그인 안 됨)'}\n데이터: ${s.root}\n회사: ${s.companies}\n기기: ${s.device}`,
     statusOversize: (name, n, names, mb) => `동기화 제외(크기 초과) — ${name}: ${n}개 (${names}) · ${mb}MB를 넘는 파일은 기기 간에 주고받지 않습니다`,
   },
@@ -180,7 +203,28 @@ const T = {
     uninstalled: (l) => `Removed argo: ${l.join(', ')}\nYour data (companies, chats, sign-in) stays in ${cliHome()} — delete it yourself if you don't need it.`,
     uninstallPending: (l) => `Removing argo: ${l.join(', ')}\nYour data (companies, chats, sign-in) stays in ${cliHome()} — delete it yourself if you don't need it.`,
     uninstallManual: (f) => `argo is running, so it can't remove itself from inside this command. Run this in this window to remove it:\n  powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`,
-    usage: 'Usage: argo [run [--standby]|chat <agent> [message]|login|status|rename <new name>|browser|service install [--standby]|service uninstall|service status|uninstall]  (--standby = a standby server that runs things only while your other device is off; uninstall = remove an argo installed with the install command; data is kept)',
+    usage: 'Usage: argo [run [--standby]|chat <agent> [message]|login|status|rename <new name>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = a standby server that runs things only while your other device is off; update = update to the latest version (--check only checks); uninstall = remove an argo installed with the install command; data is kept)',
+    upd: {
+      app: "This is the argo inside the Argo app — the app updates itself and its argo with it (app settings → Updates).",
+      checkFailed: (m) => `Couldn't check the latest version (${m}) — check your network and run it again.`,
+      dev: (c, v) => `This argo runs from a source checkout (now ${c}, latest release ${v}) — update it with git pull.`,
+      unknown: (c, v) => `This argo wasn't installed with the install command, so it isn't updated (now ${c}, latest release ${v}).`,
+      same: (c) => `You're on the latest version: ${c}`,
+      missing: (c, v) => `Version ${v} is out, but the file for this computer isn't uploaded yet (now ${c}) — try again in a little while.`,
+      available: (c, v) => `A new version is available: ${c} → ${v} — run argo update to install it.`,
+      windows: (c, v, cmd) => `A new version is available: ${c} → ${v}\nA running argo can't replace its own files — close every argo window, then run this in PowerShell:\n  ${cmd}`,
+      oddPlace: (d) => `The install folder isn't where the installer expects it (${d}) — run the install command yourself.`,
+      installing: (c, v) => `Updating: ${c} → ${v} (the installer checks the file hash and restores the previous version if anything fails)`,
+      installFailed: (s) => `The update didn't finish (exit code ${s}) — see the messages above. You're still on the current version.`,
+      autoOff: '[argo] Auto update: off (ARGO_AUTO_UPDATE=0 or ~/.argo/auto-update-off) — you can still update with argo update',
+      autoNotService: "[argo] Auto update: an argo run that isn't registered as a service doesn't update itself — register it with argo service install or update with argo update",
+      autoCheckFailed: (m, min) => `[argo] Auto update: couldn't check the latest version (${m}) — checking again in ${min} min`,
+      autoDeferred: (v) => `[argo] Auto update: version ${v} is out — waiting until the agents finish their work`,
+      autoStarting: (c, v) => `[argo] Auto update: installing ${c} → ${v} — the service stops for a moment and comes back on the new version`,
+      autoLaunchFailed: (m, h) => `[argo] Auto update: couldn't start the install (${m}) — trying again in ${h} h`,
+      autoDone: (a, b) => `[argo] Auto update: ${a ?? '?'} → ${b} done`,
+      autoLastFailed: (v, f) => `[argo] Auto update: the last install of ${v} didn't finish (log: ${f}) — it will try again after a wait`,
+    },
     status: (s) => `Account: ${s.email || '(not signed in)'}\nData: ${s.root}\nCompanies: ${s.companies}\nDevice: ${s.device}`,
     statusOversize: (name, n, names, mb) => `Not synced (too large) — ${name}: ${n} (${names}) · files over ${mb} MB aren't synced between devices`,
   },
@@ -542,6 +586,14 @@ async function runResident({ prefer = true, standby = false } = {}) {
   await import('../instrumentation-node.mjs'); // 앱 서버가 켜질 때와 같은 순서 — 스케줄러·게이트웨이(메신저·텔레그램·스캐폴드 백필)·동기화·고아 턴 정리
   console.log(T.running(standby ? 'standby' : prefer ? 'preferred' : 'normal'));
   console.log(ws ? T.runCompanies(ws) : T.runLoading);
+  // 자동 업데이트(src/cli/update.mjs) — 데스크톱 셸과 같은 정책: 시작 10분 뒤·6시간마다 확인, 작업 중이면 미룸, ARGO_AUTO_UPDATE=0·~/.argo/auto-update-off로 끔.
+  // 작업 중 여부는 /api/app-busy와 같은 셋(실행 등록부·단발 실행·신선한 턴 상태 파일). 실패해도 상주는 그대로 돈다.
+  try {
+    const { startAutoUpdate } = await import('../src/cli/update.mjs');
+    const { activeTurnCount, activeOneShotCount } = await import('../src/turn-abort.mjs');
+    const { freshTurnStatusCount } = await import('../src/turn-status.mjs');
+    startAutoUpdate({ appDir: REPO, current: readAppVersion(REPO), msg: T.upd, spawnSync, busy: async () => activeTurnCount() + activeOneShotCount() + await freshTurnStatusCount().catch(() => 0) > 0 });
+  } catch (e) { console.log(T.upd.autoCheckFailed(String(e?.message || e).slice(0, 200), 360)); }
   if (ws) void orgLines(startList).then((ls) => ls.forEach((l) => console.log(l))); // 회사가 보일 때 한 번만(읽기 1건, 3초 상한) — 기다리지 않는다(감시·종료 처리 등록을 막지 않게)
   // 회사·실행 담당은 동기화·리스 판정 뒤의 실제 결과로 알린다 — 메모리 값(leaseCheck)과 이 기기 폴더의 회사 목록만 읽는다(요청·쓰기 없음).
   // 회사는 처음 보일 때 한 번, 실행 담당은 처음 정해질 때와 바뀔 때만 한 줄씩.
@@ -729,6 +781,11 @@ try {
   }
   else if (cmd === 'browser') { await browserMenu({ interactive: !!rl }); process.exit(0); }
   else if (cmd === 'service') { process.exit(service(rest[0] ?? 'status', rest.slice(1)) === false ? 1 : 0); }
+  else if (cmd === 'update') { // 최신 버전 확인·설치 — 설치는 그 설치 방식의 공식 설치 스크립트를 다시 실행한다(src/cli/update.mjs)
+    if (rest.some((a) => a !== '--check')) { console.log(T.usage); process.exit(1); }
+    const { runUpdate } = await import('../src/cli/update.mjs');
+    process.exit(await runUpdate({ appDir: REPO, current: readAppVersion(REPO), check: rest.includes('--check'), msg: T.upd, spawnSync }));
+  }
   else if (cmd === 'uninstall') { // 단독 설치(install.sh·install.ps1)가 만든 것만 지운다 — 데이터는 남긴다(src/cli/uninstall.mjs)
     const { uninstallStandalone, WIN_UNINSTALL_EXIT } = await import('../src/cli/uninstall.mjs');
     const r = uninstallStandalone({ appDir: REPO });

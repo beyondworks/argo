@@ -17,7 +17,12 @@ argo service install    # 재부팅·크래시에도 다시 켜지는 상주 —
 - `argo`만 치면 대화 화면이다(에이전트와 대화, `/help`로 명령 보기, `/quit`·`exit`로 나가기).
 - AI 연결 정보(API 키 등)는 기기마다 따로다 — 서버에서 `/ai`로 한 번 연결한다(클라우드로 보내지 않는다).
 - 여러 기기에서 같은 회사를 쓰는 동기화는 Pro 플랜이다.
-- 업데이트 = 같은 명령 재실행(상주 중이면 새 버전으로 다시 시작한다).
+- 업데이트 = `argo update`(`--check`는 확인만). 새 버전이 있으면 최신 릴리스의 설치 명령(`install.sh`)을 받아 다시 실행한다 — 해시 확인·실패하면 이전 버전으로 되돌리기·상주 멈춤과 재시작·에이전트가 답하는 중이면 거부는 설치 명령이 그대로 한다.
+- 자동 업데이트: `argo service install`로 등록한 상주는 시작 10분 뒤, 그다음 6시간마다 새 버전을 확인하고, 에이전트가 일하지 않을 때 스스로 업데이트한다(데스크톱 앱과 같은 정책 — 일하는 중이면 15분마다 다시 보고 끊지 않는다).
+  설치는 상주 밖의 별도 사용자 유닛(`systemd-run --user`, 맥은 별도 launchd 작업)에서 돈다 — 설치 명령이 상주를 멈춰도 같이 끝나지 않는다.
+  확인 실패는 30분부터 두 배씩(최대 6시간), 같은 버전 설치 실패는 6시간부터 두 배씩(최대 7일) 기다렸다 다시 한다.
+  끄기: `touch ~/.argo/auto-update-off`(다시 켜기는 그 파일 삭제, 또는 서비스 환경에 `ARGO_AUTO_UPDATE=0`/`1`). 기록: `journalctl --user -u argo-cli`의 `자동 업데이트:` 줄, 설치 출력은 `~/.argo/update/update.log`.
+  손으로 띄운 `argo run`(서비스로 등록하지 않은 것)은 자동 업데이트하지 않는다.
 - 다른 프로그램의 `argo` 명령(예: Argo Workflows CLI)이 이미 있으면 덮어쓰거나 가리지 않고 등록을 건너뛴다 — 설치 끝에 나오는 전체 명령(`node …/bin/argo.mjs`)으로 실행한다.
 
 ## 로컬 모드 설치 (`--local` — 로그인 없음)
@@ -27,7 +32,7 @@ curl -fsSL https://github.com/beyondworks/argo-agent/releases/latest/download/in
 ```
 
 하는 일: 최신 서버 타르볼 설치(`~/.argo-selfhost/app`) → systemd user 서비스(`Restart=always` + linger) →
-`127.0.0.1:3001` 기동 → `/api/ping` 신원 검증. **업데이트 = 같은 명령 재실행**(데이터는 `~/.argo-selfhost/data` 보존).
+`127.0.0.1:3001` 기동 → `/api/ping` 신원 검증. **업데이트 = `node ~/.argo-selfhost/app/bin/argo.mjs update`**(최신 릴리스의 설치 명령을 `--local`로 다시 실행한다, 데이터는 `~/.argo-selfhost/data` 보존). 로컬 모드 서버는 자동 업데이트하지 않는다.
 이미 로컬 모드로 쓰던 서버는 `--local` 없이 다시 실행해도 로컬 모드로 업데이트된다. 로컬 모드에는 `argo` 명령을 등록하지 않는다
 (같은 데이터 폴더에서 계정 로그인이 섞이면 로그인이 풀릴 수 있다).
 
@@ -142,7 +147,7 @@ curl -fsSL https://github.com/beyondworks/argo-agent/releases/latest/download/in
 
 - 타르볼 = `scripts/stage-server.mjs`(stage-sidecar와 동일 조립 계약: standalone+static/public+SDK 네이티브+시크릿 유출 가드). CI `server` 잡(ubuntu, 릴리스 자산에 `argo-server-<ver>-linux-x64.tar.gz` + `install.sh` 동봉).
 - 릴리스 CI는 배포 타르볼을 새 디렉터리에 추출하고 빈 HOME·임시 데이터에서 서버를 기동한다. `/api/ping` 버전/빌드, 홈 200, 로컬 사용자 인증 모드, 외부 Host 421, 로컬 자산 탐색 경로를 검사한다. 이는 실제 사용자 OAuth·벤더 호출 검증을 대체하지 않는다.
-- 2차 예정: 맥/윈도 CLI 설치, Docker 이미지, `argo update` 전용 명령.
+- 2차 예정: Docker 이미지.
 
 ## 팀 메신저 (Argo Messenger) — 회사 서버로 운영하기
 

@@ -568,3 +568,23 @@ test('L-6: 계획 뒤 중간 폴더를 심링크로 바꿔치기해도 밖 파�
   const io2 = { ...fsp, open: async (...a) => { await swapIn(); const fh = await fsp.open(...a); await swapBack(); return fh; } };
   await assert.rejects(readReplyFile(WS, plan.files[0], 'ko', io2), (e) => e.roomSafe === true, '열린 fd가 밖이면 거부');
 });
+
+// L-6 윈도우(2026-12-02 CI): NTFS 파일 ID는 64비트라 Number로 받으면 2^53을 넘을 때 반올림돼 이웃 파일 둘이 같은 ino가 된다.
+// 그 상황을 가짜 io로 만든다 — Number로 물으면 같은 값, bigint로 물으면 다른 값. 판정이 bigint로 대조해야 바꿔치기를 거절한다.
+test('L-6 윈도우: 파일 ID를 Number로 받으면 이웃 파일이 같아 보여도(2^53 넘는 NTFS ID) bigint로 대조해 바꿔치기를 거절한다', async () => {
+  const { planReplyFiles, readReplyFile } = await import('../src/gateway/msgr-reply-files.mjs');
+  const fsp = await import('node:fs/promises');
+  const dir = join(p.vault, 'projects', 'ntfs-id');
+  await mkdir(dir, { recursive: true }); await writeFile(join(dir, 'a.pdf'), 'LEGIT');
+  const plan = await planReplyFiles(WS, `[a](${join(dir, 'a.pdf')})`);
+  assert.equal(plan.files.length, 1);
+  const inside = 0x01000000000007a1n, outside = 0x01000000000007a2n; // 순번 0x100 — 2^56대라 Number 간격이 16, MFT 번호가 이웃한 두 파일이 같은 값이 된다
+  assert.equal(Number(inside), Number(outside), '전제: Number로는 구분되지 않는다');
+  const fake = (ino, real) => (opts) => (opts?.bigint ? { ...real, ino, isFile: () => true } : { ...real, ino: Number(ino), isFile: () => true });
+  const io = {
+    ...fsp,
+    open: async (...a) => { const fh = await fsp.open(...a); const real = await fh.stat({ bigint: true }); fh.stat = fake(outside, real); return fh; }, // 연 fd는 밖 파일
+    stat: async (path, opts) => fake(inside, await fsp.stat(path, { bigint: true }))(opts), // 경로는 안 파일
+  };
+  await assert.rejects(readReplyFile(WS, plan.files[0], 'ko', io), (e) => e.roomSafe === true, 'Number 반올림으로 같아 보여도 거부');
+});

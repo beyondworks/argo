@@ -3,7 +3,7 @@
 # 하는 일: node를 담은 자산(argo-cli-<버전>-windows-x64.zip, scripts/stage-cli-dist.mjs)을 해시 확인 뒤 %LOCALAPPDATA%\argo-cli\app에 두고
 #   %LOCALAPPDATA%\argo-cli\bin\argo.cmd를 만들어 사용자 PATH(HKCU)에 한 번만 넣는다. 데이터는 %USERPROFILE%\.argo(앱 폴더와 따로, 동기화 켜짐).
 # 데스크톱 앱이 설치돼 있으면 설치하지 않는다 — 앱 설치기가 같은 argo 명령을 등록하고, CLI가 둘이면 데이터 폴더가 갈린다.
-# 업데이트 = 같은 명령 다시 실행, 제거 = argo uninstall(데이터는 남는다).
+# 업데이트 = 같은 명령 다시 실행(argo update가 새 버전을 확인하고 이 명령을 알려 준다 — 실행 중인 argo는 자기 폴더를 바꿀 수 없다), 제거 = argo uninstall(데이터는 남는다).
 # iex로 실행되므로 exit를 쓰지 않는다(사용자 PowerShell 창이 닫힌다) — 오류는 throw로 알린다.
 # 이 파일은 원본이다. 배포본 install.ps1은 node scripts/build-install-ps1.mjs가 만든다(ASCII만 — PowerShell 5.1이 irm으로 받은 UTF-8을
 # 잘못 읽어 한글이 깨지고 0x85가 줄바꿈으로 읽힐 수 있다). 한글 문구는 반드시 큰따옴표 문자열 안에 쓴다.
@@ -144,5 +144,5 @@
   elseif ($other) { Say "PATH에 다른 프로그램의 argo가 있어 PATH에 넣지 않았습니다: $($other.Source)"; Say "Argo는 이렇게 실행합니다: `"$shim`"" }
   else { Say "새 터미널 창을 열면 어디서든 argo를 쓸 수 있습니다" }
   Say "다음: argo  (로그인 — 브라우저가 열립니다)"
-  Say "업데이트: 설치 명령을 다시 실행   제거: argo uninstall (데이터 $env:USERPROFILE\.argo 는 남습니다)"
+  Say "업데이트: argo update (새 버전이 있으면 실행할 설치 명령을 알려 줍니다)   제거: argo uninstall (데이터 $env:USERPROFILE\.argo 는 남습니다)"
 }

@@ -44,7 +44,9 @@ Installs the latest server build under `~/.argo-selfhost` and registers the `arg
 command (`~/.local/bin/argo`). Sign in with `argo`, then `argo service install` to keep it
 running. To have the server take over only while your Mac is off (and hand back when it
 wakes), use `argo service install --standby` instead. `--local` installs the loopback-only
-local web server instead. Re-run the same command to update. Details & security defaults:
+local web server instead. Update with `argo update` (`--check` only checks); a service registered with
+`argo service install` updates itself when no agent is working — turn that off with
+`touch ~/.argo/auto-update-off`. Details & security defaults:
 [docs/selfhost.md](docs/selfhost.md).
 
 **Terminal-only `argo` on macOS · Windows (from v0.1.97):** no desktop app needed — the asset
@@ -60,7 +62,8 @@ curl -fsSL https://github.com/beyondworks/argo-agent/releases/latest/download/in
 irm https://github.com/beyondworks/argo-agent/releases/latest/download/install.ps1 | iex
 ```
 
-Re-run to update; `argo uninstall` removes the program (your data in `~/.argo` stays). If the
+`argo update` updates it (on Windows it tells you the install command to run, since a running `argo`
+can't replace its own files); `argo uninstall` removes the program (your data in `~/.argo` stays). If the
 desktop app is installed, use its `argo` instead — on macOS register it in **Settings → Devices &
 data**, on Windows the app installer registers it (installing the app later replaces the
 standalone `argo` command with the app's; the app's `argo` uses the app's data, and the standalone
@@ -127,7 +130,7 @@ AI 회사입니다. 러너·기억·오케스트레이션은 전부 로컬에서
 **로그인 시 기기 간 기억 동기화에만** 쓰입니다.
 
 - 다운로드: [argo.ceo](https://argo.ceo) (맥 실리콘 dmg 서명·공증 / Windows 설치본)
-- 터미널 한 줄 설치: 리눅스 x86_64·맥은 위 `install.sh` 명령, 윈도우는 PowerShell `irm …/install.ps1 | iex`(맥·윈도우는 v0.1.97부터, node 포함·해시 확인). 업데이트는 다시 실행, 제거는 `argo uninstall`(데이터는 남김). 데스크톱 앱이 있으면 앱의 `argo`를 쓴다(맥은 설정 → 기기·데이터에서 등록, 윈도우는 설치 프로그램이 등록)
+- 터미널 한 줄 설치: 리눅스 x86_64·맥은 위 `install.sh` 명령, 윈도우는 PowerShell `irm …/install.ps1 | iex`(맥·윈도우는 v0.1.97부터, node 포함·해시 확인). 업데이트는 `argo update`(윈도우는 실행할 설치 명령을 알려 줌), `argo service install`로 등록한 상주는 일이 없을 때 스스로 업데이트(끄기 `touch ~/.argo/auto-update-off`), 제거는 `argo uninstall`(데이터는 남김). 데스크톱 앱이 있으면 앱의 `argo`를 쓴다(맥은 설정 → 기기·데이터에서 등록, 윈도우는 설치 프로그램이 등록)
 - 러너 연결은 설정 → AI 연결에서 본인 계정으로(BYOK — Claude·Codex·Gemini·GLM·Kimi)
 - 셀프호스트 보안 기본값·헤드리스 연결: [docs/selfhost.md](docs/selfhost.md)
 - 클라우드 동기화 범위(자격 증명 포함)·암호화 열쇠 위치·끄는 방법: [docs/privacy-sync.md](docs/privacy-sync.md)
