@@ -29,7 +29,7 @@ const TERM_ESC_SEQ = /\x1b(?:\[[0-?]*[ -/]*[@-~]?|[\]PX^_][\s\S]*?(?:\x07|\x1b\\
 const TERM_CTRL = /[\x00-\x08\x0a-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g;
 export const termSafe = (s) => String(s ?? '').replace(TERM_ESC_SEQ, '').replace(TERM_CTRL, '');
 
-export const COMMANDS = ['help', 'agent', 'new', 'hire', 'ai', 'serve', 'browser', 'rename', 'status', 'quit', 'exit'];
+export const COMMANDS = ['help', 'agent', 'new', 'hire', 'fire', 'ai', 'serve', 'browser', 'rename', 'status', 'quit', 'exit'];
 const ESC = /\x1b\[[0-9;]*m/g;
 export const visibleWidth = (s) => [...String(s).replace(ESC, '')].length;
 export const style = (color) => ({ bold: (s) => (color ? `\x1b[1m${s}\x1b[22m` : s), dim: (s) => (color ? `\x1b[2m${s}\x1b[22m` : s) });
