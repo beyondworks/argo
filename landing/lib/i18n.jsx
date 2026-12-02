@@ -29,13 +29,26 @@ const DICT = {
   'install.sub': ['설치도, 한 줄이면 충분합니다.', 'Installing takes just one line, too.'],
   'install.copy': ['복사', 'Copy'],
   'install.copied': ['복사됨', 'Copied'],
+  // 명령이 uname -m으로 칩을 갈라 Apple Silicon·Intel dmg 중 맞는 것을 받는다(InstallSection.jsx, test/landing-install-copy.test.mjs가 대조)
   'install.note.mac': [
-    '최신 Apple Silicon 앱을 받아 바로 엽니다. 버튼이 편하시면 아래 다운로드 섹션을 이용하세요.',
-    'Downloads the latest Apple Silicon app and opens it. Prefer a button? Use the download section below.',
+    '내 맥 칩(Apple Silicon·Intel)에 맞는 최신 앱을 받아 바로 엽니다. 버튼이 편하시면 아래 다운로드 섹션을 이용하세요.',
+    'Downloads the latest app for your Mac\'s chip (Apple Silicon or Intel) and opens it. Prefer a button? Use the download section below.',
   ],
   'install.note.win': [
     'PowerShell에 붙여넣으면 설치 프로그램을 받아 실행합니다.',
     'Paste into PowerShell — downloads and runs the installer.',
+  ],
+  // 「앱 / CLI만」 선택(맥·윈도우) — CLI만은 앱 없이 argo 명령만 설치(맥 scripts/install.sh Darwin 갈래, 윈도우 scripts/install.ps1, test/landing-install-copy.test.mjs가 대조)
+  'install.mode.label': ['설치 방식', 'Install type'],
+  'install.mode.app': ['앱', 'App'],
+  'install.mode.cli': ['CLI만', 'CLI only'],
+  'install.note.mac.cli': [
+    'Argo 앱 없이 argo 명령만 설치합니다(Apple Silicon·Intel, Node.js 포함, 해시 확인 뒤 설치). Argo 앱이 이미 있으면 설치하지 않으니 앱 설정에서 argo 명령을 등록하세요. 업데이트는 같은 명령 재실행.',
+    'Installs just the argo command, no Argo app (Apple Silicon · Intel; Node.js bundled, hash-checked before install). If the Argo app is already installed it stops — register argo from the app\'s Settings instead. Re-run the same line to update.',
+  ],
+  'install.note.win.cli': [
+    'Argo 앱 없이 argo 명령만 설치합니다(x64, Node.js 포함, 해시 확인 뒤 설치, 사용자 PATH에 추가). Argo 앱이 이미 있으면 설치하지 않으니 앱의 argo를 쓰세요. 업데이트는 같은 명령 재실행.',
+    'Installs just the argo command, no Argo app (x64; Node.js bundled, hash-checked before install, added to your user PATH). If the Argo app is already installed it stops — use the app\'s argo instead. Re-run the same line to update.',
   ],
   // 기본 실행(계정 모드)은 argo 명령만 설치한다 — 상주는 로그인 뒤 `argo service install`로 따로 등록(scripts/install.sh, test/landing-install-copy.test.mjs가 대조)
   'install.note.linux': [
