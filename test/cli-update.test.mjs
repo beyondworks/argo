@@ -44,7 +44,7 @@ test('판 비교 — 숫자 칸으로, v 접두는 무시, 읽을 수 없으면 
 });
 
 test('설치 방식 판정 — 앱 argo·단독(맥·리눅스·윈도우)·로컬 서버·저장소·그 밖', () => {
-  const has = (...names) => (p) => names.some((n) => p.endsWith(n));
+  const has = (...names) => (p) => names.some((n) => p.replace(/\\/g, '/').endsWith(n)); // 윈도우 CI에서는 join이 \\로 잇는다
   const base = { appDir: '/h/.argo-selfhost/app', env: {}, exists: has() };
   assert.equal(installKind({ ...base, env: { ARGO_CLI_APP: '1' }, record: { kind: 'standalone', platform: 'macos-arm64' } }), 'app', '앱 표지가 먼저 — 앱이 스스로 업데이트한다');
   assert.equal(installKind({ ...base, platform: 'linux', record: { kind: 'standalone', platform: 'macos-arm64' } }), 'mac', '기록의 platform으로 가른다');

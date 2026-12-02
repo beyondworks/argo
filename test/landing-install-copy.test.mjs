@@ -112,7 +112,8 @@ test('랜딩 맥 CLI만 안내 ↔ install.sh Darwin 갈래 — 앱 없이 argo 
   assert.match(mac, /\.sha256" -o "\$TMP\/cli\.sha256" \|\| die/, '해시 파일이 없으면 설치하지 않는다');
   assert.match(mac, /\[ "\$want" = "\$got" \] \|\| die/, '해시가 다르면 설치하지 않는다');
   assert.match(mac, /\[ -x "\$CANDIDATE\/node" \]/, '자산에 node가 들어 있다(따로 Node.js를 깔 필요 없음)');
-  assert.match(mac, /업데이트: 설치 명령을 다시 실행/, '업데이트는 같은 명령 재실행');
+  // 설치 끝 안내는 argo update(#1222) — 같은 명령을 다시 실행해도 업데이트되는 것은 그대로라 랜딩 문구(재실행)도 사실이다
+  assert.match(mac, /업데이트: \$run_cmd update/, '끝 안내는 argo update');
 });
 
 test('랜딩 윈도우 CLI만 안내 ↔ install.ps1 — 앱 없이 argo 명령만, x64, Node 포함, 해시 확인, 사용자 PATH, 앱이 있으면 거부, 업데이트는 재실행(ko·en)', () => {
@@ -135,5 +136,5 @@ test('랜딩 윈도우 CLI만 안내 ↔ install.ps1 — 앱 없이 argo 명령�
   assert.match(ps, /\$want -ne \$got\) \{ Fail /, '해시가 다르면 설치하지 않는다');
   assert.match(ps, /\$node = Join-Path \$cand 'node\.exe'/, '자산에 node.exe가 들어 있다');
   assert.match(ps, /HKCU:\\Environment/, '사용자 PATH(HKCU)에 추가한다');
-  assert.match(ps, /\\ub2e4\\uc2dc\\u0020\\uc2e4\\ud589/, '끝에 "업데이트: 설치 명령을 다시 실행"을 낸다(유니코드 이스케이프)');
+  assert.match(ps, /:\s*argo update\s*\(/, '끝 안내는 argo update(#1222 — 새 판이면 실행할 설치 명령을 알려 준다)');
 });
