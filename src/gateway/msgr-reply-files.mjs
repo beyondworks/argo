@@ -239,12 +239,14 @@ export async function readReplyFile(wsId, file, lang = 'ko', io = { open, realpa
   const real = await resolveIn();
   const fh = await io.open(real, FS.O_RDONLY | (FS.O_NOFOLLOW ?? 0)).catch((e) => { throw e?.code === 'ENOENT' ? fail('missing') : fail('outside'); });
   try {
-    const st = await fh.stat();
+    // bigint — 윈도우의 ino는 64비트 NTFS 파일 ID(위 16비트가 재사용 순번)라 Number로 받으면 2^53을 넘을 때 반올림돼,
+    // 이웃한 두 파일(안·밖)이 같은 값이 되어 바꿔치기를 통과시켰다(윈도우 CI L-6 ②, 2026-12-02). 정확한 값으로 대조한다.
+    const st = await fh.stat({ bigint: true });
     await resolveIn(); // 연 뒤 경로가 그대로인가
-    const again = await io.stat(real).catch(() => null);
+    const again = await io.stat(real, { bigint: true }).catch(() => null);
     if (!st.isFile() || !again || again.ino !== st.ino || again.dev !== st.dev) throw fail('outside');
-    if (st.nlink > 1) throw fail('hardlink');
-    if (st.size > ATTACH_MAX) throw fail('big');
+    if (st.nlink > 1n) throw fail('hardlink');
+    if (st.size > BigInt(ATTACH_MAX)) throw fail('big');
     const buf = await fh.readFile();
     if (buf.length > ATTACH_MAX) throw fail('big');
     return buf;
