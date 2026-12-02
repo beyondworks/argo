@@ -210,6 +210,17 @@ test('다시 켜진 상주 — 직전 시도한 판이 지금 판이면 완료�
   assert.equal(startAutoUpdate({ appDir, current: '2.0.0', msg, log: (l) => logs2.push(l), env: { ...env, XPC_SERVICE_NAME: '' }, platform: 'darwin', busy: async () => false }), null);
   assert.deepEqual(logs2, ['autoNotService()']);
   assert.equal(startAutoUpdate({ appDir: join(home, 'nowhere'), current: '2.0.0', msg, log: (l) => logs2.push(l), env, platform: 'darwin', busy: async () => false }), null, '설치 기록 없는 폴더(저장소 등)는 조용히 건너뛴다');
+  // 설치 기록은 있지만 ARGO_HOME/app 자리가 아니면 설치 스크립트가 다른 폴더를 바꾸게 되므로 건너뛴다
+  const odd = join(home, 'custom-place');
+  await mkdir(odd, { recursive: true });
+  await writeFile(join(odd, '.argo-install.json'), JSON.stringify({ kind: 'standalone', platform: 'macos-arm64' }));
+  assert.equal(startAutoUpdate({ appDir: odd, current: '2.0.0', msg, log: (l) => logs2.push(l), env, platform: 'darwin', busy: async () => false }), null, 'app 폴더가 아니면 건너뛴다');
+  // 그 사이 손으로 더 새 판을 올렸어도(시도 2.0.0, 지금 2.1.0) 성공으로 보고 기록을 지운다 — 남겨 두면 매번 「끝나지 않았다」고 알린다
+  await writeFile(stateFile(env), JSON.stringify({ target: '2.0.0', from: '1.0.0', at: 1, tries: 1 }));
+  const logs3 = [];
+  startAutoUpdate({ appDir, current: '2.1.0', msg, log: (l) => logs3.push(l), env, platform: 'darwin', busy: async () => false })?.stop();
+  assert.deepEqual(logs3, ['autoDone(1.0.0|2.1.0)']);
+  assert.ok(!existsSync(stateFile(env)));
 });
 
 test('argo update — 앱 argo는 안내만(요청 없음), 윈도우는 설치 명령, 확인 실패는 종료 코드 1', async () => {
