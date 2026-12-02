@@ -156,7 +156,7 @@ SHIM
   # 상주 중이던 설치의 업데이트 — 로그인·상주 등록은 이미 끝났으니 새 설치용 다음 단계를 다시 내지 않는다(VPS 0.1.101 제보)
   if [ "$svc_on" = 1 ]; then say "로그인과 상주 등록은 그대로입니다 — 상주 argo가 이어서 실행합니다"
   else say "다음: $run_cmd  (로그인 — 브라우저가 열립니다)"; fi
-  say "업데이트: $run_cmd update (argo service install로 상주하면 스스로 업데이트 — 끄려면 touch ~/.argo/auto-update-off)   제거: argo uninstall (데이터 ~/.argo는 남습니다)"
+  say "업데이트: $run_cmd update (argo service install로 상주하면 스스로 업데이트 — 끄려면 touch ~/.argo/auto-update-off)   제거: $run_cmd uninstall (데이터 ~/.argo는 남습니다)"
 }
 if [ "$(uname -s)" = Darwin ]; then install_macos; exit 0; fi
 

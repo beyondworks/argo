@@ -221,6 +221,14 @@ test('다시 켜진 상주 — 직전 시도한 판이 지금 판이면 완료�
   startAutoUpdate({ appDir, current: '2.1.0', msg, log: (l) => logs3.push(l), env, platform: 'darwin', busy: async () => false })?.stop();
   assert.deepEqual(logs3, ['autoDone(1.0.0|2.1.0)']);
   assert.ok(!existsSync(stateFile(env)));
+  // 지금 판을 읽지 못하면(package.json 없음·시험판 꼬리표) 완료로 보지 않고 기록을 남긴다
+  await writeFile(stateFile(env), JSON.stringify({ target: '2.0.0', from: '1.0.0', at: 1, tries: 1 }));
+  for (const cur of [null, '2.0.0-rc1']) {
+    const logs4 = [];
+    startAutoUpdate({ appDir, current: cur, msg, log: (l) => logs4.push(l), env, platform: 'darwin', busy: async () => false })?.stop();
+    assert.ok(!logs4.some((l) => l.startsWith('autoDone')), String(cur));
+    assert.ok(existsSync(stateFile(env)), `${cur}: 기록을 지우지 않는다`);
+  }
 });
 
 test('argo update — 앱 argo는 안내만(요청 없음), 윈도우는 설치 명령, 확인 실패는 종료 코드 1', async () => {

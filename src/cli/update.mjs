@@ -160,7 +160,7 @@ export function runnerScript({ installer, args = [], log }) {
 /** 설치 스크립트에 넘길 환경 — 이 설치 폴더(ARGO_HOME/app)를 바꾸게, 상주 유닛의 PATH에 없는 node(nvm 등)도 찾게. */
 export function installerEnv({ appDir, env = process.env, execPath = process.execPath }) {
   const out = { HOME: env.HOME || homedir(), PATH: [dirname(execPath), env.PATH || '/usr/local/bin:/usr/bin:/bin'].join(delimiter), ARGO_HOME: dirname(appDir) };
-  for (const k of ['ARGO_CLI_HOME', 'ARGO_MAC_APP_DIRS', 'LANG', 'LC_ALL', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) if (env[k]) out[k] = env[k]; // ARGO_MAC_APP_DIRS — 설치 때 준 앱 폴더 목록을 업데이트 때도 따른다
+  for (const k of ['ARGO_CLI_HOME', 'ARGO_MAC_APP_DIRS', 'LANG', 'LC_ALL', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) if (env[k]) out[k] = env[k]; // ARGO_MAC_APP_DIRS — 이 프로세스에 그 값이 있을 때만(손으로 실행한 argo update·시험). 상주 유닛 env에는 기록하지 않는다
   return out;
 }
 
@@ -222,7 +222,8 @@ export function startAutoUpdate({ appDir, current, msg, log = console.log, env =
   const writeAttempt = (a) => { mkdirSync(dirname(sf), { recursive: true, mode: 0o700 }); writeFileSync(sf, JSON.stringify(a), { mode: 0o600 }); };
   // 다시 켜진 상주 — 지금 판이 직전 시도한 판이거나 더 새 판(그 사이 손으로 올림)이면 성공했다(기록을 지운다)
   const last = readAttempt();
-  if (last?.target && compareVersions(current, last.target) >= 0) { log(msg.autoDone(last.from, current)); rmSync(sf, { force: true }); }
+  const vs = compareVersions(current, last?.target); // 지금 판을 읽지 못하면 null — 성공으로 보지 않는다(null >= 0은 참이다)
+  if (last?.target && vs !== null && vs >= 0) { log(msg.autoDone(last.from, current)); rmSync(sf, { force: true }); }
   else if (last?.target && enabled()) log(msg.autoLastFailed(last.target, join(updateDir(env), 'update.log')));
   if (kind !== 'mac' && kind !== 'linux') return null; // 앱·저장소·윈도우·로컬 서버는 조용히(이 상주가 바꾸지 않는다)
   if (basename(appDir) !== 'app') return null; // 설치 스크립트는 ARGO_HOME/app만 바꾼다 — 다른 폴더의 설치는 손대지 않는다(argo update의 oddPlace와 같은 조건)
