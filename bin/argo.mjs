@@ -6,6 +6,7 @@
 //                        --standby = 예비(다른 기기가 담당하지 않을 때만 맡는 서버 — 맥 우선·VPS 예비), --no-prefer = 일반(먼저 잡은 기기가 맡는다)
 //   argo chat <크루> [지시] 한 번 실행(지시가 없으면 이어서 대화)
 //   argo login | status | browser | service install [--standby|--no-prefer]|uninstall|status
+//   argo agents · agent <크루> [rule add <규칙>|rule remove <번호>] · fire <크루> [--yes]   에이전트 목록·카드·규칙·해고(src/cli/agents.mjs, 앱과 같은 저장 함수)
 //   argo update [--check] 최신 버전 확인·설치(공식 설치 스크립트 재실행). 서비스로 등록한 argo run은 스스로 자동 업데이트한다(src/cli/update.mjs)
 // 회사 데이터는 ~/.argo/cli-workspaces(ARGO_ROOT) — 같은 맥의 상주·앱 폴더와 따로(기기 세션 단일 소유). 같은 계정의 앱과 동기화로 같은 회사·기억을 본다.
 // 단 **Argo 앱에 들어 있는 argo**(앱 모드 — ARGO_CLI_APP=1 또는 앱 번들에서 실행)는 앱 데이터 폴더를 같이 쓴다(설계 2-2, 2026-10-01): 동기화·상주·서비스 등록은 앱이 맡고 CLI는 하지 않는다,
@@ -89,7 +90,7 @@ const T = {
     noRunner: '이 기기에는 아직 AI가 연결되지 않았습니다. /ai로 연결하세요(연결 정보는 기기마다 따로 두고 클라우드로 보내지 않습니다).',
     hostAuto: (names) => `이 컴퓨터에 로그인된 AI(${names})로 연결했습니다. 바꾸려면 /ai를 쓰세요.`,
     help: [['/agent [이름]', '대화할 에이전트 바꾸기'], ['/new', '새 대화 시작(지금 대화는 보관)'], ['/hire', '에이전트 영입'], ['/ai', 'AI 연결'],
-      ['/serve', '이 터미널에서 메신저 대기(상주)'], ['/browser', '에이전트 브라우저 준비'], ['/rename <이름>', '회사 이름 바꾸기'], ['/status', '계정·회사·기기 상태'], ['/quit, exit', '나가기'],
+      ['/fire <이름>', '에이전트 해고(이름을 다시 쳐서 확인)'], ['/serve', '이 터미널에서 메신저 대기(상주)'], ['/browser', '에이전트 브라우저 준비'], ['/rename <이름>', '회사 이름 바꾸기'], ['/status', '계정·회사·기기 상태'], ['/quit, exit', '나가기'],
       ['Ctrl+C', '답하는 중이면 멈추기, 입력 중이면 지우기']], failed: (m) => `실패: ${m}`, oneLiner: '에이전트를 한 줄로 설명하세요(예: 쇼핑몰 광고 카피를 쓰는 마케터): ', crewName: '이름(비우면 자동): ', created: (n) => `영입했습니다: ${n}`,
     runners: 'AI 연결', connected: '연결됨', notConnected: '미연결', runnerPick: '연결할 AI 번호: ', method: '방식', secret: '키/토큰(입력은 보이지 않습니다): ',
     verifying: '확인 중…', saved: '연결했습니다.', invalid: '확인에 실패했습니다 — 키를 다시 확인하세요.', hostLogin: '이 컴퓨터 로그인 사용',
@@ -120,7 +121,36 @@ const T = {
     uninstalled: (l) => `argo를 제거했습니다: ${l.join(', ')}\n데이터(회사·대화·로그인)는 ${cliHome()}에 남아 있습니다 — 필요 없으면 직접 지우세요.`,
     uninstallPending: (l) => `argo를 제거합니다: ${l.join(', ')}\n데이터(회사·대화·로그인)는 ${cliHome()}에 남아 있습니다 — 필요 없으면 직접 지우세요.`,
     uninstallManual: (f) => `argo가 실행 중이라 이 명령 안에서는 지울 수 없습니다. 이 창에서 다음을 실행하면 제거됩니다:\n  powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`,
-    usage: '사용법: argo [run [--standby]|chat <에이전트> [지시]|login|status|rename <새 이름>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = 다른 기기가 꺼졌을 때만 실행을 맡는 예비 서버, update = 최신 버전으로 업데이트(--check는 확인만), uninstall = 설치 명령으로 넣은 argo 제거, 데이터는 남김)',
+    usage: '사용법: argo [run [--standby]|chat <에이전트> [지시]|agents|agent <에이전트> [rule add <규칙>|rule remove <번호>]|fire <에이전트> [--yes]|login|status|rename <새 이름>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = 다른 기기가 꺼졌을 때만 실행을 맡는 예비 서버, agents = 에이전트 목록, agent = 카드 보기·일하는 방식 규칙 더하기·지우기, fire = 에이전트 해고(이름을 다시 쳐서 확인, 스크립트에서는 --yes), update = 최신 버전으로 업데이트(--check는 확인만), uninstall = 설치 명령으로 넣은 argo 제거, 데이터는 남김)',
+    // 에이전트 관리(src/cli/agents.mjs, 2026-12-02) — 해고·목록·카드 보기·일하는 방식 규칙. 저장은 앱과 같은 함수
+    ag: {
+      none: '이 회사에 에이전트가 없습니다. argo 대화 화면에서 /hire로 영입하세요.',
+      listHint: '에이전트 목록은 argo agents로 볼 수 있습니다.', showHint: '카드와 규칙 보기: argo agent <에이전트>',
+      ambiguous: (n, l) => `'${n}'(이)라는 이름이 여러 에이전트에 걸립니다 — 다음 중 하나로 다시 실행하세요(@ 뒤는 slug): ${l.join(', ')}`,
+      pickCompany: '회사가 여러 개라 어느 회사인지 고를 수 없습니다 — 터미널에서 argo를 실행해 회사를 먼저 고른 뒤 다시 실행하세요.',
+      fireUsage: '사용법: argo fire <에이전트> [--yes] — 에이전트를 해고합니다(대화 중에는 /fire <에이전트>).', fireUsageChat: '사용법: /fire <에이전트> — 이름을 다시 쳐서 확인한 뒤 해고합니다. 목록은 /agent로 봅니다.',
+      fireNeedYes: (slug) => `해고는 되돌리는 명령이 없어 확인이 필요합니다. 터미널에서 실행해 이름을 다시 치거나, 스크립트라면 --yes를 붙이세요: argo fire ${slug} --yes`,
+      fireWarn: (n, slug) => `${n}(${slug})를 해고합니다 — 카드는 지우지 않고 보관함(agents/.archive)으로 옮기고, 이 에이전트의 루틴은 끕니다. 남긴 기억·대화 기록은 회사에 그대로 남습니다. 해고를 되돌리는 명령은 없습니다.`,
+      fireAsk: (n) => `해고하려면 에이전트 이름을 그대로 입력하세요(${n}): `,
+      fireCancelled: '이름이 맞지 않아 해고하지 않았습니다.',
+      fired: (n, slug) => `해고했습니다: ${n}(${slug}) — 카드는 지우지 않고 보관함(agents/.archive)으로 옮겼습니다.`,
+      firedRoutinesOff: (k) => `이 에이전트의 루틴 ${k}개를 껐습니다(지우지 않았습니다).`,
+      firedNoRoutines: '이 에이전트에게 켜져 있던 루틴은 없었습니다.',
+      firedRoutinesLeft: (k) => `루틴 ${k}개를 끄지 못했습니다 — 앱의 루틴 화면에서 꺼 주세요.`,
+      firedSync: '계정 모드라 다른 기기에는 동기화로 반영됩니다(이 컴퓨터의 argo run·앱·argo 대화 화면이 켜져 있을 때).',
+      firedCurrent: '지금 대화하던 에이전트를 해고했습니다.',
+      broken: (k, names) => `카드 ${k}개를 읽지 못해 목록에서 뺐습니다: ${names}`,
+      auto: '자동', defaultModel: '기본 모델', defaultEffort: '기본',
+      agentUsage: '사용법: argo agent <에이전트> — 카드(역할·러너·모델·규칙)를 봅니다. 규칙: argo agent <에이전트> rule add <규칙> | rule remove <번호>',
+      card: (c) => `  ${c.name} (${c.slug})\n  역할: ${c.role}\n  팀: ${c.team}\n  러너: ${c.runner} · 모델: ${c.model} · 추론 강도: ${c.effort}`,
+      rulesHead: (k) => (k ? `  일하는 방식 규칙 ${k}개:` : '  일하는 방식 규칙: 없음'),
+      ruleUsage: '사용법: argo agent <에이전트> rule add <규칙 한 줄> | argo agent <에이전트> rule remove <번호> — 번호는 argo agent <에이전트>에 보입니다.',
+      ruleInvalid: '규칙에 제어 문자·글자 방향 문자는 쓸 수 없습니다.', ruleParen: "규칙은 '('로 시작할 수 없습니다 — 카드에서 안내 문구로 읽혀 보이지 않게 됩니다.",
+      ruleExists: '이미 있는 규칙입니다.', ruleNone: '이 에이전트에는 지울 규칙이 없습니다.',
+      ruleNoNumber: (n, k) => `규칙 번호가 맞지 않습니다: ${n} — 1부터 ${k} 사이 번호를 쓰세요(argo agent <에이전트>로 확인).`,
+      ruleAdded: (n) => `${n}의 일하는 방식에 규칙을 더했습니다. 다음 대화부터 적용됩니다.`,
+      ruleRemoved: (n, r) => `${n}의 규칙을 지웠습니다: ${r}`,
+    },
     // argo update · 상주 자동 업데이트(src/cli/update.mjs, 2026-12-01)
     upd: {
       app: 'Argo 앱에 든 argo입니다 — 앱이 스스로 업데이트하고, argo도 앱과 함께 바뀝니다(앱 설정 → 업데이트).',
@@ -173,7 +203,7 @@ const T = {
     noRunner: 'No AI is connected on this device yet. Connect one with /ai (connection details stay on each device and never go to the cloud).',
     hostAuto: (names) => `Connected with the AI signed in on this computer (${names}). Use /ai to change.`,
     help: [['/agent [name]', 'switch agent'], ['/new', 'start a new conversation (current one is kept)'], ['/hire', 'hire an agent'], ['/ai', 'AI connections'],
-      ['/serve', 'messenger standby in this terminal'], ['/browser', 'prepare the agent browser'], ['/rename <name>', 'rename the company'], ['/status', 'account, company, device'], ['/quit, exit', 'leave'],
+      ['/fire <name>', 'fire an agent (type its name to confirm)'], ['/serve', 'messenger standby in this terminal'], ['/browser', 'prepare the agent browser'], ['/rename <name>', 'rename the company'], ['/status', 'account, company, device'], ['/quit, exit', 'leave'],
       ['Ctrl+C', 'stop the reply, or clear the line']], failed: (m) => `Failed: ${m}`, oneLiner: 'Describe the agent in one line (e.g. a marketer who writes ad copy): ', crewName: 'Name (blank = auto): ', created: (n) => `Hired: ${n}`,
     runners: 'AI connections', connected: 'connected', notConnected: 'not connected', runnerPick: 'AI to connect (number): ', method: 'Method', secret: 'Key/token (input hidden): ',
     verifying: 'Checking…', saved: 'Connected.', invalid: 'Check failed — verify the key.', hostLogin: "Use this computer's login",
@@ -203,7 +233,35 @@ const T = {
     uninstalled: (l) => `Removed argo: ${l.join(', ')}\nYour data (companies, chats, sign-in) stays in ${cliHome()} — delete it yourself if you don't need it.`,
     uninstallPending: (l) => `Removing argo: ${l.join(', ')}\nYour data (companies, chats, sign-in) stays in ${cliHome()} — delete it yourself if you don't need it.`,
     uninstallManual: (f) => `argo is running, so it can't remove itself from inside this command. Run this in this window to remove it:\n  powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`,
-    usage: 'Usage: argo [run [--standby]|chat <agent> [message]|login|status|rename <new name>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = a standby server that runs things only while your other device is off; update = update to the latest version (--check only checks); uninstall = remove an argo installed with the install command; data is kept)',
+    usage: 'Usage: argo [run [--standby]|chat <agent> [message]|agents|agent <agent> [rule add <rule>|rule remove <number>]|fire <agent> [--yes]|login|status|rename <new name>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = a standby server that runs things only while your other device is off; agents = list agents; agent = show an agent\'s card, add or remove a working rule; fire = fire an agent (type its name to confirm, --yes from scripts); update = update to the latest version (--check only checks); uninstall = remove an argo installed with the install command; data is kept)',
+    ag: {
+      none: 'This company has no agents yet. Hire one with /hire in the argo chat screen.',
+      listHint: 'To see your agents, run argo agents.', showHint: "To see an agent's card and rules: argo agent <agent>",
+      ambiguous: (n, l) => `'${n}' matches more than one agent — run it again with one of these (the part after @ is the slug): ${l.join(', ')}`,
+      pickCompany: "You have several companies, so argo can't tell which one to use — run argo in a terminal and choose a company first, then run this again.",
+      fireUsage: 'Usage: argo fire <agent> [--yes] — fires an agent (/fire <agent> while chatting).', fireUsageChat: 'Usage: /fire <agent> — fires the agent after you type its name to confirm. See your agents with /agent.',
+      fireNeedYes: (slug) => `Firing can't be undone with a command, so it needs confirmation. Run it in a terminal and type the name again, or add --yes in a script: argo fire ${slug} --yes`,
+      fireWarn: (n, slug) => `Firing ${n} (${slug}) — the card isn't deleted; it moves to the archive (agents/.archive), and this agent's routines are turned off. Memories and chat history it left stay with the company. There is no command to undo a firing.`,
+      fireAsk: (n) => `To fire, type the agent's name exactly (${n}): `,
+      fireCancelled: "The name didn't match, so nothing was fired.",
+      fired: (n, slug) => `Fired: ${n} (${slug}) — the card wasn't deleted; it moved to the archive (agents/.archive).`,
+      firedRoutinesOff: (k) => `Turned off ${k} routine(s) of this agent (not deleted).`,
+      firedNoRoutines: 'This agent had no routines turned on.',
+      firedRoutinesLeft: (k) => `Couldn't turn off ${k} routine(s) — turn them off on the Routines screen in the app.`,
+      firedSync: 'Signed in, so this reaches your other devices through sync (while argo run, the app, or the argo chat screen is running on this computer).',
+      firedCurrent: 'You fired the agent you were talking to.',
+      broken: (k, names) => `Couldn't read ${k} card(s), left out of the list: ${names}`,
+      auto: 'auto', defaultModel: 'default model', defaultEffort: 'default',
+      agentUsage: 'Usage: argo agent <agent> — shows the card (role, runner, model, rules). Rules: argo agent <agent> rule add <rule> | rule remove <number>',
+      card: (c) => `  ${c.name} (${c.slug})\n  Role: ${c.role}\n  Team: ${c.team}\n  Runner: ${c.runner} · Model: ${c.model} · Effort: ${c.effort}`,
+      rulesHead: (k) => (k ? `  Working rules (${k}):` : '  Working rules: none'),
+      ruleUsage: 'Usage: argo agent <agent> rule add <one-line rule> | argo agent <agent> rule remove <number> — numbers are shown by argo agent <agent>.',
+      ruleInvalid: "Rules can't contain control or text-direction characters.", ruleParen: "A rule can't start with '(' — the card would read it as a note and hide it.",
+      ruleExists: 'That rule already exists.', ruleNone: 'This agent has no rules to remove.',
+      ruleNoNumber: (n, k) => `No rule number ${n} — use a number from 1 to ${k} (see argo agent <agent>).`,
+      ruleAdded: (n) => `Added a working rule to ${n}. It applies from the next conversation.`,
+      ruleRemoved: (n, r) => `Removed ${n}'s rule: ${r}`,
+    },
     upd: {
       app: "This is the argo inside the Argo app — the app updates itself and its argo with it (app settings → Updates).",
       checkFailed: (m) => `Couldn't check the latest version (${m}) — check your network and run it again.`,
@@ -408,6 +466,34 @@ async function existingCompany(uid) {
   if (!list.length) return { reason: 'none' };
   if (rl && process.stdin.isTTY) { const i = await choose(T.pickCompany, list.map((c) => `${termSafe(c.name)} (${c.id})`)); if (i >= 0) return { id: list[i].id }; }
   return { reason: 'ambiguous' };
+}
+
+/* ─── 에이전트 관리 — 해고·목록·카드·규칙(src/cli/agents.mjs). 저장은 앱 화면·API와 같은 함수 ─── */
+/** 해고 — 앱 해고 라우트(DELETE agents/[slug])와 같은 removeAgentCard + 메신저 파견 행 분리(detachFiredCrew, 5초 상한·실패하면 다음 미러가 처리).
+    분리는 토큰을 회전하지 않는 세션(readerSession — 디스크의 access token만, 만료 1분 안이면 건너뜀)으로만 한다: 회전 도중 5초 상한·process.exit로 끊기면
+    새 refresh 토큰이 저장되지 않아 세션 가족째 폐기된다(분리 검수 MEDIUM, 2026-12-02 재현). 로컬(메신저 없음)·앱 모드(앱의 미러가 같은 일을 한다)는 부르지 않는다.
+    고른 에이전트 기억(cli.json crews)이 해고한 에이전트면 지운다(다음 실행이 없는 에이전트를 고르지 않게). 반환 { ok, slug? }. */
+async function fireCmd(ws, want, { yes = false, chat = false } = {}) {
+  const { fireAgent } = await import('../src/cli/agents.mjs');
+  const detach = localMode || appShared ? null : async (w, slug) => {
+    const [{ detachFiredCrew, makeDb }, { readerSession }] = await Promise.all([import('../src/gateway/msgr.mjs'), import('../src/cli/company-name.mjs')]);
+    const session = async () => { const r = await readerSession(); return r ? { uid: r.uid, db: makeDb(r.client) } : null; };
+    let timer; await Promise.race([detachFiredCrew(w, slug, { session, log: () => {} }), new Promise((r) => { timer = setTimeout(r, 5000); })]).finally(() => clearTimeout(timer));
+  };
+  const r = await fireAgent(ws, want, { yes, canAsk: !!rl && !!process.stdin.isTTY, ask, T, detach, usage: chat ? T.ag.fireUsageChat : T.ag.fireUsage });
+  if (r.ok) {
+    if (cfg.crews?.[ws] === r.slug) { const { [ws]: _gone, ...keep } = cfg.crews; cfg.crews = keep; writeConfig({ crews: keep }); }
+    if (!localMode) console.log(T.ag.firedSync);
+  }
+  return r;
+}
+/** 에이전트 명령의 회사 — 이름 바꾸기와 같은 existingCompany(새로 만들지 않는다). 대화형·한 번 실행처럼 실행 담당은 맡지 않는다. */
+async function agentCompany() {
+  process.env.ARGO_NO_LEADER = '1';
+  const s = await identity({ interactive: false });
+  const co = await existingCompany(s.user.id);
+  if (!co.id) { console.error(co.reason === 'ambiguous' ? T.ag.pickCompany : T.noCompany); process.exit(1); }
+  return co.id;
 }
 
 /* ─── 크루와 대화 — 앱 채팅 라우트와 같은 기록 순서(beginTurn → chat → appendTurn)라 앱에서도 같은 대화가 보인다 ─── */
@@ -741,6 +827,12 @@ async function interactive() {
       else if (p.name === 'agent') { const c = await pickCrew(ws, p.arg, { ask: !p.arg }); if (c) { crew = c; sid = (await loadThread(ws, crew.slug)).sessionId ?? null; } showCrew(); } // 옛 /crew도 parseInput이 'agent'로 읽는다(legacy-terms OLD_CLI_COMMANDS)
       else if (p.name === 'new') { if (crew) { await resetThread(ws, crew.slug); sid = null; console.log(`  ${dim(T.newDone)}\n`); } }
       else if (p.name === 'hire') await hireCrew(ws);
+      else if (p.name === 'fire') { // 해고 — 이름을 다시 쳐야 한다. 지금 대화 상대를 해고했으면 남은 에이전트로 바꾼다(없으면 /hire 안내)
+        let r = { ok: false };
+        try { r = await fireCmd(ws, p.arg, { chat: true }); } catch (e) { console.log(`  ${T.failed(String(e?.message || e).slice(0, 300))}`); }
+        if (r.ok && crew?.slug === r.slug) { console.log(`  ${T.ag.firedCurrent}`); crew = await pickCrew(ws); sid = crew ? (await loadThread(ws, crew.slug)).sessionId ?? null : null; showCrew(); }
+        else console.log('');
+      }
       else if (p.name === 'ai') await runnersMenu(ws);
       else if (p.name === 'browser') await browserMenu({ interactive: true });
       else if (p.name === 'status') await status();
@@ -778,6 +870,25 @@ try {
     const co = await existingCompany(s.user.id);
     if (!co.id) { console.error(co.reason === 'ambiguous' ? T.renamePick : T.noCompany); process.exit(1); }
     process.exit((await renameCmd(co.id, name)) ? 0 : 1);
+  }
+  else if (cmd === 'agents') { // 에이전트 목록 — 앱 목록과 같은 scanAgents(src/cli/agents.mjs)
+    const ws = await agentCompany();
+    const { listAgentsCmd } = await import('../src/cli/agents.mjs');
+    process.exit((await listAgentsCmd(ws, { T })) ? 0 : 1);
+  }
+  else if (cmd === 'agent') { // 카드 보기 · 일하는 방식 규칙 더하기·지우기(setAgentRules — 카드 화면 규칙 편집기와 같은 함수)
+    const [want, sub, action, ...words] = rest;
+    if (!want || (sub && sub !== 'rule')) { console.error(sub ? T.ag.ruleUsage : T.ag.agentUsage); process.exit(1); }
+    const ws = await agentCompany();
+    const { showAgent, ruleCmd } = await import('../src/cli/agents.mjs');
+    process.exit((sub ? await ruleCmd(ws, want, action, words.join(' '), { T }) : await showAgent(ws, want, { T })) ? 0 : 1);
+  }
+  else if (cmd === 'fire') { // 해고 — 대화형이면 이름을 다시 치고, 물을 수 없으면(스크립트) --yes가 있어야 한다
+    const yes = rest.includes('--yes') || rest.includes('-y');
+    const want = rest.filter((a) => a !== '--yes' && a !== '-y').join(' ').trim();
+    if (!want) { console.error(T.ag.fireUsage); process.exit(1); }
+    const ws = await agentCompany();
+    process.exit((await fireCmd(ws, want, { yes })).ok ? 0 : 1);
   }
   else if (cmd === 'browser') { await browserMenu({ interactive: !!rl }); process.exit(0); }
   else if (cmd === 'service') { process.exit(service(rest[0] ?? 'status', rest.slice(1)) === false ? 1 : 0); }
