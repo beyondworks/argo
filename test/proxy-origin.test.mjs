@@ -65,11 +65,12 @@ test('재현 ① — 프록시를 거친 요청이 루프백 Host를 내세우�
       const body = JSON.parse(res.body);
       assert.equal(body.errorCode, 'proxy_loopback_host');
       assert.match(body.error, /localhost/);
+      assert.match(body.error, /Host/, '조치는 프록시 설정(원래 Host 전달)이다');
     }
   }
   const en = fakeRes();
   denyProxiedLoopback(fakeReq('GET', { ...TS, host: '127.0.0.1:3001', cookie: 'argo-lang=en; argo-device=1' }), en);
-  assert.match(JSON.parse(en.body).error, /^Requests that come through a proxy/, '화면 언어 쿠키를 따른다');
+  assert.match(JSON.parse(en.body).error, /^A request that came through a proxy/, '화면 언어 쿠키를 따른다');
 });
 
 test('재현 ①의 반대쪽 — 직접 붙은 이 컴퓨터의 요청과 프록시 뒤 정상 사용자는 이 판정에 걸리지 않는다(응답을 쓰지 않는다)', () => {
@@ -107,7 +108,7 @@ test('재현 ②의 경계 — 건너뛰는 조건은 "전달 헤더 + 이 컴�
   assert.equal(JSON.parse(res.body).errorCode, 'agent_loopback');
 });
 
-test('에이전트가 프록시 뒤 원격 요청을 흉내 내면 — 문턱은 지나가지만 얻는 신원이 없다(담장은 신원 결정이다)', async () => {
+test('에이전트가 프록시 뒤 원격 요청을 흉내 내면 — 문턱은 지나가지만 기기 표지·기기 세션·게스트 신원은 얻지 못한다(주인 토큰으로 만든 쿠키는 남은 우회 — src/agent-peer.mjs 머리말)', async () => {
   // 같은 계정의 에이전트가 직접 붙어 전달 헤더와 다른 Host를 붙인 모양. 문턱은 프록시 뒤 요청과 구별하지 않는다(헤더는 흉내 낼 수 있다).
   const headers = { ...TS, host: TS_HOST, cookie: 'argo-device=1; argo-guest=1' };
   assert.equal(await dap(fakeReq('POST', headers), fakeRes(), { classify: async () => ({ agent: true, reason: 'descendant', pid: 4242 }) }), false);

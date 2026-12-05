@@ -15,8 +15,8 @@
 //    다른 컴퓨터에서 직접 붙은 연결과 같이 **판정하지 않는다**. 상대는 프록시 프로세스라 사람도 에이전트도 아니고, 프록시가 다른 OS 계정이면
 //    lsof에 안 보여(macOS의 Tailscale 네트워크 확장은 root) 종전에는 로그인 복귀와 모든 변경이 fail-closed로 막혔다(403 agent_check_failed).
 //    판정을 건너뛰어도 되는 근거: 이 요청은 기기·게스트 신원을 받지 못한다(app/authmsg.mjs resolveUser — 원격은 이 기기 주인의 쿠키 세션만,
-//    기기 전용 라우트는 isLoopbackHost로 거절). 같은 계정의 에이전트가 이 모양을 흉내 내도 얻는 신원이 없고, 닿는 것은 로그인 없이 열린 공개 라우트뿐이다
-//    (워커 배포에서 인터넷 전체가 부를 수 있는 그 라우트들). 이 판정은 방지턱이고, 담장은 신원 결정이다.
+//    기기 전용 라우트는 isLoopbackHost로 거절). 같은 계정의 에이전트가 이 모양을 흉내 내면 기기 표지·기기 세션·게스트 신원은 얻지 못한다.
+//    예외 하나(아래 남은 우회): 기기 세션 파일의 토큰으로 sb-* 쿠키를 만들어 붙이면 주인 신원으로 통과한다 — 그 파일 읽기는 권한 관문(src/permission-gate.mjs)이 1차로 막는다.
 //  - 읽기(GET·HEAD·OPTIONS): 상대가 이 서버의 자손이면 거절. 판정 실패는 통과(읽기 화면이 도구 오류로 멈추지 않게).
 //  - 변경(그 밖 메서드): 상대 프로세스를 전체 프로세스에서 찾아 아래 중 하나면 에이전트로 거절하고, **찾지 못하거나 판정이 실패하면
 //    거절한다(fail-closed)** — "에이전트가 아님을 확인한 연결만" 결재·루틴·설정·대화 시작을 바꾼다.
@@ -33,7 +33,8 @@
 //    켜면 연결 소유 pid(netstat)의 실행 파일이 브라우저·웹뷰 목록일 때만 변경을 받는다.
 //  - 리눅스: 다른 OS 계정의 소켓(리버스 프록시 등)은 위협 모델(같은 계정의 에이전트) 밖이라 통과.
 // 남은 우회(정직 표기): 중간 프로세스를 살려 둔 이중 fork(그룹·표지를 사람 쪽으로 유지), argv[0]/실행 파일 경로 위장, osascript로 사람
-// WKWebView를 몰아 호출, 리눅스에서 세션을 새로 만들고 표지 env까지 지운 고아(setsid + env -i). 근본 대책은 기동 비밀·OS 샌드박스(후속).
+// WKWebView를 몰아 호출, 리눅스에서 세션을 새로 만들고 표지 env까지 지운 고아(setsid + env -i), 전달 헤더와 비루프백 Host를 붙이고 기기 세션 파일의 토큰으로 만든
+// sb-* 쿠키를 실은 직접 요청(프록시 뒤 원격 요청과 구별되지 않는다 — 2026-12-05 분리 검수 Nit). 근본 대책은 기동 비밀·OS 샌드박스(후속).
 // 운영자 끄기: ARGO_AGENT_PEER_CHECK=off(부팅 때 읽음). Windows는 반대로 ARGO_AGENT_PEER_CHECK=on이어야 켜진다.
 // 비용: 연결(소켓)·종류(읽기/변경)당 한 번 판정하고 소켓에 묶는다(keep-alive 재사용). 변경 판정은 새 연결마다 lsof·ps 각 1~2회(실측 median 107ms),
 //   읽기 판정은 자손만 조회(실측 새 연결 +88ms, 캐시 히트는 0). 살아 있는 자식이 하나도 없으면(유휴) 읽기는 조회 없이 통과한다(trackChildren).
@@ -301,8 +302,8 @@ const MSG = {
     en: 'Could not verify which program sent this request, so the change was blocked. Please try again from the Argo app or your browser.',
   },
   proxy_loopback_host: {
-    ko: '프록시를 거친 요청은 이 컴퓨터 주소(localhost)를 쓸 수 없습니다. 프록시의 주소로 접속해 주세요.',
-    en: 'Requests that come through a proxy cannot use this computer\'s own address (localhost). Open Argo at the proxy\'s address instead.',
+    ko: '프록시를 거친 요청이 이 컴퓨터 주소(localhost)를 내세워 막았습니다. 프록시가 원래 주소(Host)를 그대로 넘기게 설정하고, 그 주소로 접속해 주세요.',
+    en: 'A request that came through a proxy claimed this computer\'s own address (localhost), so it was blocked. Set the proxy to pass the original Host through, and open Argo at that address.',
   },
 };
 // 응답 상태 — 기본 403. 프록시를 거친 루프백 Host는 "잘못 온 요청"(421, 로컬 모드 미들웨어의 invalid host와 같은 상태)이다.
