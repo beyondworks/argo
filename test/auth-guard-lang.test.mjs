@@ -25,6 +25,7 @@ const EXPECT = {
   auth_required: { status: 401, ko: '로그인이 필요합니다', en: 'Sign in to continue' },
   cross_origin: { status: 403, ko: '교차 출처 요청은 허용되지 않습니다', en: 'Cross-origin requests are not allowed' },
   tenant_only: { status: 403, ko: '이 서버는 다른 계정 전용입니다', en: 'This server is dedicated to another account' },
+  remote_owner_only: { status: 403, ko: '이 Argo에 로그인된 계정만 원격으로 접속할 수 있습니다 — Argo가 설치된 컴퓨터에서 쓰는 계정으로 로그인해 주세요', en: 'Only the account signed in on this Argo can connect remotely — sign in with the account used on that computer' },
   company_not_found: { status: 404, ko: '회사를 찾을 수 없습니다', en: 'Company not found' },
   company_linked: { status: 403, ko: '이 회사는 계정에 연결되어 있습니다 — 로그인해 주세요', en: 'This company is linked to an account — please sign in' },
   company_forbidden: { status: 403, ko: '이 회사에 접근할 권한이 없습니다', en: 'You do not have access to this company' },
