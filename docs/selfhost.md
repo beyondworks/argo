@@ -46,6 +46,10 @@ curl -fsSL https://github.com/beyondworks/argo-agent/releases/latest/download/in
   `ssh -L 3001:127.0.0.1:3001 user@서버` 후 브라우저에서 `http://localhost:3001`
 - **포트를 공개로 열지 말 것.** 무인증 공개 = 회사(에이전트·기억·자격) 전체가 인터넷에 노출된다.
   공개 접근이 필요하면 인증 모드(Supabase env로 빌드) — 후속 문서.
+- **리버스 프록시를 앞에 두면 원래 Host를 그대로 넘길 것.** 서버는 Host가 `localhost`·`127.0.0.1`인 요청만 이 컴퓨터의 요청으로 본다.
+  프록시를 거친 요청(X-Forwarded-* 같은 전달 헤더가 붙은 요청)이 그 주소를 내세우면 421로 거절한다 — 원격에서 Host를 위조해 이 컴퓨터인 척하는 길을 막는다.
+  전달 헤더를 붙이지 않으면서 Host를 서버 주소로 바꿔 넘기는 구성(nginx 기본 `proxy_pass` 등)은 원격 요청과 이 컴퓨터의 요청을 가를 수 없어 **지원하지 않는다.**
+  인증 모드에서 프록시 주소로 들어온 사용자는 이 서버에 로그인된 계정(이 컴퓨터에서 로그인한 계정)과 같은 계정일 때만 접속된다.
 - 기본 서버 타르볼은 **로컬 1인 모드**다. 기기 간 동기화·팀 메신저 에이전트 브리지는 같은 Supabase에 로그인한 인증 모드에서 동작한다. 아래 회사 서버 절의 재빌드 절차가 필요하다.
 - 지원 배포물: 데스크톱 Argo·Argo Messenger는 macOS Apple Silicon/Intel 및 Windows x64, 셀프호스트 타르볼은 Linux x64다. Linux용 Messenger 데스크톱이나 ARM Linux 타르볼을 제공한다는 뜻은 아니다.
 
