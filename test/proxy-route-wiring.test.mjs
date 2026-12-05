@@ -5,7 +5,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,21 +17,27 @@ const OTHER = 'u-other';
 const REMOTE = 'mac.tail0000.ts.net:8001';
 const LOCAL = '127.0.0.1:3001';
 const fakes = [];
-after(async () => { for (const f of fakes) await f.close(); });
+const roots = [];
+after(async () => { for (const f of fakes) await f.close(); for (const r of roots) await rm(r, { recursive: true, force: true }); });
 
 /** 가짜 Supabase(쿠키·코드 교환이 cookieUser로 풀린다) + 주인(OWNER) 기기 세션과 OWNER 소유 회사 하나를 깐 임시 루트. */
 async function setup(cookieUser) {
   const fake = await startFakeSupabase({ plan: 'pro', userId: cookieUser }); fakes.push(fake);
   const session = { access_token: 'h.p.s', refresh_token: 'rt-v', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: cookieUser, email: `${cookieUser}@example.test`, aud: 'authenticated', role: 'authenticated' } };
-  fake.fault = (req, path) => (path === '/auth/v1/verify' ? { status: 200, body: session } : null); // /auth/confirm의 verifyOtp
-  const root = await mkdtemp(join(tmpdir(), 'argo-proxy-wiring-'));
+  const logouts = []; // /auth/v1/logout 요청의 scope — 로그아웃이 끝내는 범위(local = 그 세션만, global = 그 계정의 모든 세션·기기 세션 토큰까지 폐기)
+  fake.fault = (req, path) => {
+    if (path === '/auth/v1/verify') return { status: 200, body: session }; // /auth/confirm의 verifyOtp
+    if (path === '/auth/v1/logout') { logouts.push(new URL(req.url, 'http://fake').searchParams.get('scope') ?? '(없음)'); return { status: 204, body: {} }; }
+    return null;
+  };
+  const root = await mkdtemp(join(tmpdir(), 'argo-proxy-wiring-')); roots.push(root);
   mkdirSync(join(root, 'co-own'), { recursive: true });
   writeFileSync(join(root, 'co-own', 'company.json'), JSON.stringify({ id: 'co-own', name: '주인 회사', ownerId: OWNER }));
   writeFileSync(join(root, '.device-session.json'), JSON.stringify({ url: fake.url, anonKey: 'anon-fixture', access_token: 'dev.p.s', refresh_token: 'rt-dev', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: OWNER, email: `${OWNER}@example.test` } }), { mode: 0o600 });
   writeFileSync(join(root, '.device-id'), 'fixture-mac-0001');
   const ref = new URL(fake.url).hostname.split('.')[0];
   const sbCookie = { [`sb-${ref}-auth-token`]: JSON.stringify(session) };
-  return { fake, root, sbCookie, ref };
+  return { fake, root, sbCookie, ref, logouts };
 }
 
 function runChild(root, fake, body) {
@@ -137,24 +143,26 @@ for (const [route, url] of [['callback', `https://${REMOTE}/auth/callback?code=c
   });
 }
 
-// 로그아웃 — 같은 출처(Origin = Host) POST. 기기 세션 파일이 남는가.
-const signoutProbe = (host) => `
-globalThis.__argoTestReq = ${JSON.stringify({ host })};
+// 로그아웃 — 같은 출처(Origin = Host) POST, 쿠키 세션을 실어 보낸다(세션이 있어야 Supabase에 로그아웃 요청이 간다). 기기 세션 파일이 남는가, 로그아웃 범위는 무엇인가.
+const signoutProbe = (host, cookies = {}) => `
+globalThis.__argoTestReq = ${JSON.stringify({ host, cookies })};
 const route = await import(${JSON.stringify(new URL('../app/auth/signout/route.js', import.meta.url).href)});
 const proto = ${JSON.stringify(host)}.startsWith('127.') ? 'http' : 'https';
-const res = await route.POST(new NextRequest(proto + '://' + ${JSON.stringify(host)} + '/auth/signout', { method: 'POST', headers: { host: ${JSON.stringify(host)}, origin: proto + '://' + ${JSON.stringify(host)} } }));
+const res = await route.POST(new NextRequest(proto + '://' + ${JSON.stringify(host)} + '/auth/signout', { method: 'POST', headers: { host: ${JSON.stringify(host)}, origin: proto + '://' + ${JSON.stringify(host)}, cookie: ${JSON.stringify(Object.entries(cookies).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '))} } }));
 out.status = res.status;
 out.markerCleared = res.cookies.getAll().some((c) => c.name === 'argo-device' && !c.value);
 `;
 
-test('로그아웃 배선(/auth/signout) — 원격 Host는 기기 세션을 지우지 않고, 이 컴퓨터에서는 종전대로 지운다', async () => {
+test('로그아웃 배선(/auth/signout) — 원격 Host는 그 세션만(scope local) 끝내고 기기 세션을 지우지 않는다. 이 컴퓨터에서는 종전대로(전체 종료 + 기기 세션 삭제)', async () => {
   const remote = await setup(OWNER);
-  const r1 = await runChild(remote.root, remote.fake, signoutProbe(REMOTE));
+  const r1 = await runChild(remote.root, remote.fake, signoutProbe(REMOTE, remote.sbCookie));
   assert.equal(r1.status, 303);
-  assert.ok(existsSync(join(remote.root, '.device-session.json')), '원격 로그아웃 뒤에도 이 컴퓨터의 Argo는 로그인 상태');
+  assert.deepEqual(remote.logouts, ['local'], '원격 로그아웃은 그 세션만 — global이면 같은 계정의 기기 세션 토큰까지 서버에서 폐기되어 컴퓨터의 Argo도 로그아웃된다(재검수 Important)');
+  assert.ok(existsSync(join(remote.root, '.device-session.json')), '기기 세션 파일은 그대로');
   assert.equal(r1.markerCleared, false);
   const local = await setup(OWNER);
-  const r2 = await runChild(local.root, local.fake, signoutProbe(LOCAL));
+  const r2 = await runChild(local.root, local.fake, signoutProbe(LOCAL, local.sbCookie));
+  assert.deepEqual(local.logouts, ['global'], '이 컴퓨터의 로그아웃은 종전대로 전체 종료');
   assert.equal(r2.status, 303);
   assert.equal(existsSync(join(local.root, '.device-session.json')), false, '이 컴퓨터의 로그아웃은 기기 세션을 지운다(종전)');
   assert.equal(r2.markerCleared, true);
