@@ -128,6 +128,15 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   useEffect(() => {
     try { const d = localStorage.getItem(draftKey); if (d) setInput((cur) => cur || d); } catch { /* 사파리 프라이빗 등 — 보존은 부가기능이라 실패해도 무시 */ }
   }, [draftKey]);
+  // 데크 「제안」 단추 — ?draft=문장 이 붙어 오면 그 문장을 입력창에 넣는다(보내지는 않음). 주소에서는 바로 지운다(유건 2026-12-08 표 2 B-2)
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href); const d = u.searchParams.get('draft');
+      if (!d) return;
+      setInput(d); u.searchParams.delete('draft'); window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+      setTimeout(() => inputRef.current?.focus(), 0);
+    } catch { /* 주소 읽기 실패 — 제안 문장만 못 넣는다 */ }
+  }, [ws, slug]);
   useEffect(() => {
     try { if (input) localStorage.setItem(draftKey, input); else localStorage.removeItem(draftKey); } catch { /* 저장 불가 환경 — 무시 */ }
   }, [input, draftKey]);

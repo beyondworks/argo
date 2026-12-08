@@ -391,6 +391,18 @@ function Shell({ children, params }) {
   // 고정은 company.json.crewPinned(slug 배열). 아코디언 접힘 상태는 localStorage 유지.
   // 사이드바 검색(유건 2026-12-08 「메인 좌측 패널 돋보기 누르면 검색 가능해야해」) — null = 닫힘. 이름·직무·팀에서 찾고, 찾는 동안은 팀 접힘을 무시한다.
   const [sideQ, setSideQ] = useState(null);
+  // 결재 대기 수 · 휴지통 수 — 에이미 사이드바 「결정 대기 N」·「휴지통 N」(유건 2026-12-08 표 2 B-6). 결재는 30초마다, 데크에서 처리하면 바로
+  const [pendingN, setPendingN] = useState(0);
+  const [trashN, setTrashN] = useState(0);
+  useEffect(() => {
+    const loadP = () => api(`/api/companies/${ws}/approvals`).then((d) => setPendingN((d.approvals ?? []).filter((a) => (a.status ?? 'pending') === 'pending').length)).catch(() => {});
+    const loadT = () => api(`/api/companies/${ws}/trash`).then((d) => setTrashN(d.items?.length ?? 0)).catch(() => {});
+    loadP(); loadT();
+    const id = setInterval(loadP, 30000);
+    const both = () => { loadP(); loadT(); };
+    window.addEventListener('argo:approvals', loadP); window.addEventListener('argo:refresh', both);
+    return () => { clearInterval(id); window.removeEventListener('argo:approvals', loadP); window.removeEventListener('argo:refresh', both); };
+  }, [ws]);
   // 데크 에이전트 카드의 「외 N명」 — 사이드바 검색을 연다(사람 수가 많을 때 찾는 길)
   useEffect(() => { const on = () => setSideQ(''); window.addEventListener('argo:side-search', on); return () => window.removeEventListener('argo:side-search', on); }, []);
   const sideQn = (sideQ ?? '').trim().toLowerCase();
@@ -463,6 +475,10 @@ function Shell({ children, params }) {
           </button>
         </div>
         {sideQn && !listAgents.length && <p className="side-search-empty">{t('nav.searchNone')}</p>}
+        {/* 결재 대기 — 에이미 「결정 대기 N」 줄. 누르면 데크 오른쪽 결재 대기로 */}
+        <Link href={L(`/c/${ws}#approvals`)} className="nav-item side-pending">
+          <Icon name="check" size={15} /><span style={{ flex: 1 }}>{t('home.pendingTitle')}</span>{pendingN > 0 && <span className="side-count">{pendingN}</span>}
+        </Link>
         {/* 회사 메뉴 — 다른 테마는 사이드바에, 에이미 룩은 왼쪽 레일(.look-rail)에 그린다(유건 2026-12-08 「왼쪽 레일에는 데크, 회의실, 경쟁시안 등등 현재 메뉴 넣고, 패널에 에이전트 목록 넣으면」).
             두 자리가 같은 목록(navMenu)을 쓰고, 어느 쪽을 보일지는 CSS(app/aimee-look.css)만 정한다. */}
         <div className="side-nav">
@@ -629,6 +645,10 @@ function Shell({ children, params }) {
             <span style={{ flex: 1 }}>{t('nav.feedback')}</span>
           </button>
         )}
+        {/* 휴지통 — 지운 대화(설정 › 기기·데이터의 보관함). 에이미 사이드바 맨 아래 「휴지통 N」 */}
+        <Link href={L(`/c/${ws}/settings?tab=devices#trash`)} className="nav-item side-trash">
+          <Icon name="trash" size={15} /><span style={{ flex: 1 }}>{t('nav.trash')}</span>{trashN > 0 && <span className="side-count">{trashN}</span>}
+        </Link>
         <Link
           href={L(`/c/${ws}/settings`)}
           onClick={navClick(`/c/${ws}/settings`)}

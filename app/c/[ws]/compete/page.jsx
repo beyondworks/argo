@@ -331,16 +331,16 @@ export default function Compete({ params }) {
               <button className="btn btn-primary btn-icon" disabled={busy || !prompt.trim() || !pickedCrew || pickedModels.length < 2} aria-label={t('compete.start')}>
                 {busy ? <ArgoSpinner size={14} /> : <Icon name="send" size={15} />}
               </button>
-            <div className="composer-tools compete-tools" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'nowrap', minWidth: 0 }}>
+            <div className="composer-tools compete-tools" style={{ display: 'flex', alignItems: 'center', gap: '6px 14px', flexWrap: 'wrap', minWidth: 0 }}>
               {/* 라벨 열 공유 grid — 두 행의 박스 좌측 라인이 정렬된다(모델 선택 왼편 기준, 유건 지시 2026-07-21).
                   드롭다운은 전부 DropUp(위로 열림) — 하단 배치라 네이티브 select 팝업이 아래로 열려 잘렸다. */}
               {/* 크루·모델 선택을 한 줄로(유건 2026-08-23) — 좁으면 줄바꿈 */}
               {/* 그룹 minWidth:0 — flex 아이템 자동 최소치(내용 min-content)가 좁은 유효 폭(배율 2,
                   1280 창 실측 열 106 CSS px)에서 DropUp 바닥(148)을 그대로 전파해 문서 가로 넘침을
                   만든다(실측 1283>1264 → 해제 후 1264=1264). DropUp 자체 클램프(ui.jsx)와 한 세트. */}
-              <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
+              <div className="compete-picks" style={{ display: 'flex', gap: '6px 14px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
                 <span className="ce-k compete-k">{t('compete.pick')}</span>
-                <div style={{ display: 'flex', gap: 2, flexWrap: 'nowrap', alignItems: 'center', minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
                   {/* 크루 1명 — 등록된 모든 크루 중 선택 */}
                   <DropUp value={pickedCrew} disabled={busy} width={220} placeholder="—"
                     groups={[{ items: agents.map((a) => ({ value: a.slug, label: `${a.name} · ${a.role}` })) }]}
@@ -350,7 +350,7 @@ export default function Compete({ params }) {
                   )}
                 </div>
                 <span className="ce-k compete-k">{t('compete.pickModels')}</span>
-                <div style={{ display: 'flex', gap: 2, flexWrap: 'nowrap', alignItems: 'center', minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
                   {/* 슬롯 — 연결된 러너의 모델만, 러너별 그룹. 다른 슬롯이 고른 모델은 비활성(중복 방지). */}
                   {runners === null ? <Skeleton h={28} w={220} /> : (() => {
                     const connected = (runners ?? []).filter((r) => r.authed && !r.hidden && r.models?.length); // 숨김 러너(gemini)는 새 경쟁에 못 세운다

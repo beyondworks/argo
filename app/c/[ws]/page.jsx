@@ -15,7 +15,8 @@ import { approvalExpandDefault, approvalOwnerMayDecide } from '../../lib/approva
 import styles from './deck.module.css';
 import { Board, AddWidget, useDeckBoard } from './board.jsx'; // 데크 위젯 보드(에이미 보드, 2026-12-08)
 import { installDeckMock } from './deck-mock.mjs'; // 시안용 ?mock=1(개발 서버 전용)
-import { UsageWidget, TasksWidget, TeamWidget, RoutinesWidget, MailWidget, MemoryWidget, RecentActivity } from './deck-widgets.jsx';
+import { UsageWidget, TasksWidget, RoutinesWidget, MemoryWidget, RecentActivity } from './deck-widgets.jsx';
+import { SleepButton, AwaySummary, ApprovalQueue, Suggestions } from './deck-side.jsx';
 import { useTheme } from '../../theme';
 import { tidy as tidyRows } from './board-layout.mjs';
 import { gistLabel } from '../../lib/gist-display.mjs'; // 메신저 머리말을 뗀 요약(UX-A08)
@@ -118,13 +119,10 @@ export default function Deck({ params }) {
   // 위젯 — 지금 데크의 블록을 그대로 하나씩 감싼다(마크업 변경 없음). 배치·끌기·크기 조절은 board.jsx(에이미 보드).
   const metricSkel = <Skeleton h={150} style={{ borderRadius: 18 }} />;
   const agentsAll = data?.agents ?? [];
-  const agentsOrNull = data ? agentsAll : null; // 불러오는 중이면 null(위젯이 스켈레톤을 그린다)
   const widgets = {
     usage: { title: t('home.usage'), render: () => <UsageWidget ws={ws} limits={data?.limits} notice={glass ? <AiKeyBanner ws={ws} agents={agentsAll} inline /> : null} /> },
     tasks: { title: t('home.tasks'), render: () => <TasksWidget ws={ws} agents={agentsAll} /> },
-    team: { title: t('home.team'), render: () => <TeamWidget ws={ws} agents={agentsOrNull} /> },
     routines: { title: t('home.routines'), render: () => <RoutinesWidget ws={ws} agents={agentsAll} /> },
-    mailbox: { title: t('home.mail'), render: () => <MailWidget ws={ws} /> },
     memory: { title: t('deck.memory'), render: () => (glass ? <MemoryWidget ws={ws} count={data?.memoryCount} learned={learnedThisWeek(docs)} memories={memories} /> : stats ? (
                 <div className="metric card invert fade-up">
                   <div className="metric-top">
@@ -270,7 +268,7 @@ export default function Deck({ params }) {
   // 글래스 테마 위젯 목록 — 사장님이 할 행동으로 이어지는 것만(유건 2026-12-08 「실질적으로 생산성에 도움 안되는 것들은 이 테마에서 제외하자」).
   // 뺀 것: 명패(내부 키 노출)·토큰(사용량과 겹침)·에이전트 수(에이전트 위젯과 겹침)·기억 연결·구성·일별 기억·별자리(기억 화면에 있음).
   // 다른 테마는 종전 카드를 그대로 고를 수 있다.
-  const GLASS_ONLY = ['usage', 'tasks', 'team', 'routines', 'mailbox', 'memory'];
+  const GLASS_ONLY = ['usage', 'tasks', 'routines', 'memory']; // 에이전트·쪽지함은 뺐다(유건 2026-12-08 표 1)
   const shownWidgets = glass ? Object.fromEntries(Object.entries(widgets).filter(([id]) => GLASS_ONLY.includes(id))) : widgets;
   const boardRows = glass ? tidyRows(board.rows.map((r) => r.map((c) => ({ ...c, items: c.items.filter((i) => GLASS_ONLY.includes(i.id)) })).filter((c) => c.items.length))) : board.rows;
   const hour = new Date().getHours();
@@ -288,6 +286,7 @@ export default function Deck({ params }) {
             {editing ? t('board.doneShort') : t('board.editShort')}
           </button>
           <AddWidget rows={boardRows} commit={board.commit} widgets={shownWidgets} onReset={board.reset} />
+          {glass && <SleepButton ws={ws} />}{/* 에이미 「잠자기」(표 2 B-4) */}
         </div>
 
         {!glass && <AiKeyBanner ws={ws} agents={data?.agents ?? []} />}{/* 글래스는 「오늘 사용량」 안에서 말한다(띠 배너 대신 주인 위젯, 규칙 7-9) */}
@@ -367,6 +366,12 @@ export default function Deck({ params }) {
           <span className="wrow-main"><span className="insight-name">{data?.company?.name ?? ''}</span>
             <span className="wrow-sub">{data ? t('home.crewSummary', { n: agentsAll.length }) : <Skeleton h={10} w={120} />}</span></span>
         </div>
+        {glass ? (<>
+          {/* 3판(유건 2026-12-08 표 1·2): 자리 비운 사이(잠자기와 한 묶음) · 결재 대기(그 자리에서 처리) · 제안. 아침 조회·최근 활동은 이 둘로 바꿨다 */}
+          <AwaySummary ws={ws} />
+          <ApprovalQueue ws={ws} agents={agentsAll} />
+          <Suggestions ws={ws} agents={agentsAll} />
+        </>) : (<>
         <section className="insight-sec">
           <h2 className="insight-title"><Icon name="check" size={15} />{t('deck.approvalsTitle')}</h2>
           <ApprovalsCard ws={ws} agents={agentsAll} />
@@ -380,6 +385,7 @@ export default function Deck({ params }) {
           <h2 className="insight-title"><Icon name="pulse" size={15} />{t('home.activity')}</h2>
           <RecentActivity ws={ws} agents={agentsAll} />
         </section>
+        </>)}
       </aside>
     </div>
   );

@@ -80,7 +80,11 @@ export function UsageWidget({ ws, limits, notice = null }) {
               ))}
             </ul>
           ) : (
-            <span className="wusage-foot"><span className="chip">{RUNNER_LABELS[cur.runner] ?? cur.runner}</span></span>
+            /* 에이미 오늘 사용량 바닥 — 왼쪽 러너 로고, 오른쪽 「구독」 표지(한도 창은 구독 러너에만 있다, 유건 2026-12-08 표 2 B-5) */
+            <span className="wusage-foot">
+              {RUNNER_LOGO_SVG[cur.runner] ? <span className="runner-logo" aria-label={RUNNER_LABELS[cur.runner] ?? cur.runner} dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[cur.runner] }} /> : <span className="wusage-name">{RUNNER_LABELS[cur.runner] ?? cur.runner}</span>}
+              <span className="chip wusage-sub">{t('home.sub')}</span>
+            </span>
           )}
         </div>
       ) : (
@@ -108,7 +112,10 @@ export function TasksWidget({ ws, agents }) {
             <li key={`${r.slug}-${r.ts ?? r.started}`}>
               <Link href={`/c/${ws}/crew/${r.slug}`} className="wrow">
                 <Avatar name={name(r.slug)} sm />
-                <span className="wrow-main one-line"><span className="wrow-title">{name(r.slug)}</span><span className="wrow-sub">{r.gist || r.msg || ''}</span></span>
+                <span className="wrow-main"><span className="wrow-line"><span className="wrow-title">{name(r.slug)}</span><span className="wrow-sub">{r.gist || r.detail || r.msg || ''}</span></span>
+                  {/* 진행 막대 — 에이미 「진행 중인 대화」의 단계 막대(유건 2026-12-08 표 2 B-3). 끝 단계 수를 모르므로 지금까지 한 단계 수와 걸린 시간만 말하고, 막대는 흐르는 모양 */}
+                  <span className="wprog"><span className="wprog-bar" aria-hidden="true"><span /></span><span className="wprog-text">{[r.steps?.length ? t('home.stepsDone', { n: r.steps.length }) : null, r.startedAt ? timeAgo(r.startedAt, lang) : null].filter(Boolean).join(' · ')}</span></span>
+                </span>
                 <span className="wrow-live"><span className="dot" />{t('tasks.running')}</span>
               </Link>
             </li>
@@ -126,25 +133,6 @@ export function TasksWidget({ ws, agents }) {
           {d?.recent?.[0] && <span className="wrow-sub">{t('home.lastTask', { name: name(d.recent[0].slug), t: timeAgo(d.recent[0].ts, lang) })}</span>}
         </div>
       )}
-    </WCard>
-  );
-}
-
-/** 에이전트 — 크루 몇 명과 역할, 영입 이동 */
-export function TeamWidget({ ws, agents }) {
-  const { t } = useLang();
-  if (agents === null) return ( // 불러오는 중 — 「0명·아직 없습니다」로 거짓 빈 상태를 보이지 않는다
-    <WCard icon="user" tone="team" title={t('home.team')}><SkelRows n={3} /></WCard>
-  );
-  return (
-    <WCard icon="user" tone="team" title={t('home.team')} aside={<button type="button" className="chip wlink" onClick={() => window.dispatchEvent(new Event('argo:side-search'))}>{agents.length > 3 ? `${t('home.teamCount', { n: 3 })}+` : t('home.teamCount', { n: agents.length })} <Icon name="arrow" size={11} /></button>}>
-      {agents.length ? (
-        <ul className="wlist">
-          {agents.slice(0, 3).map((a) => (
-            <li key={a.slug}><Link href={`/c/${ws}/crew/${a.slug}`} className="wrow"><Avatar name={a.name} orb={a.orb} sm /><span className="wrow-main one-line"><span className="wrow-title">{a.name}</span><span className="wrow-sub">{a.role}</span></span></Link></li>
-          ))}
-        </ul>
-      ) : <div className="wempty left"><p>{t('deck.noCrewYet')}</p></div>}
     </WCard>
   );
 }
@@ -170,21 +158,6 @@ export function RoutinesWidget({ ws, agents }) {
   );
 }
 
-/** 쪽지함 — 보낼 차례를 기다리는 쪽지 수 */
-export function MailWidget({ ws }) {
-  const { t } = useLang();
-  const m = useLive(`/api/companies/${ws}/mail`, 30000, (x) => ({ pending: x.pending?.length ?? 0, dead: x.dead?.length ?? 0 }));
-  return (
-    <WCard icon="mail" tone="mail" title={t('home.mail')}
-      aside={<Link href={`/c/${ws}/mail`} className="chip wlink">{t('home.open')} <Icon name="arrow" size={11} /></Link>}>
-      {(m?.pending ?? 0) + (m?.dead ?? 0) > 0 ? (
-        <div className="wbig"><span className="wbig-num">{m.pending}</span><span className="wbig-label">{t('home.mailPending')}</span>
-          {m.dead > 0 && <span className="chip danger" style={{ marginLeft: 'auto' }}>{t('home.mailFailed', { n: m.dead })}</span>}</div>
-      ) : <div className="wempty left"><p>{t('home.mailEmpty')}</p></div>}
-    </WCard>
-  );
-}
-
 /** 기억 — 기억 수 + 이번 주 배운 주제 + 최근 세 건(옛 데크의 기억 지표와 최근 기억 표를 하나로) */
 export function MemoryWidget({ ws, count, learned, memories }) {
   const { t, lang } = useLang();
@@ -194,7 +167,7 @@ export function MemoryWidget({ ws, count, learned, memories }) {
       {learned > 0 && <p className="wnote">{t('deck.learnedTopics', { n: learned })}</p>}
       {memories?.length ? (
         <ul className="wlist">
-          {memories.slice(0, 3).map((m) => (
+          {memories.slice(0, 2).map((m) => (
             <li key={m.rel}><Link href={`/c/${ws}/vault?doc=${encodeURIComponent(m.rel)}`} className="wrow"><Icon name="doc" size={14} /><span className="wrow-main"><span className="wrow-title">{m.title}</span></span><span className="wrow-meta">{timeAgo(m.mtime, lang)}</span></Link></li>
           ))}
         </ul>

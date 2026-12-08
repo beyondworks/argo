@@ -871,7 +871,7 @@ function TrashCard({ ws }) {
   }
   const view = listView(items, loadFailed);
   return (
-    <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div id="trash" className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <span className="card-title">{t('settings.trash')}{items?.length ? ` · ${items.length}` : ''}</span>
       <p style={{ fontSize: 12.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t('settings.trash.desc')}</p>
       {view === 'error' ? (

@@ -169,7 +169,7 @@ export function clean(raw, known, fallback) {
     같은 비율을 Argo 위젯으로. 옛 데크 지표·기억 위젯은 「위젯 추가」에서 다시 놓을 수 있다(숨김일 뿐 지우지 않음). */
 export const DECK_DEFAULT = [
   [{ w: 5, items: [{ id: 'usage', h: 232 }] }, { w: 7, items: [{ id: 'tasks', h: 232 }] }],
-  // 쪽지함은 기본 배치에서 뺀다 — 정상일 때 「기다리는 쪽지가 없어요」만 보이는 운영 점검판이라(유건 2026-12-08 「쪽지함 진행해」). 「추가」로 다시 넣을 수 있다.
-  [{ w: 6, items: [{ id: 'team', h: 216 }] }, { w: 6, items: [{ id: 'routines', h: 216 }] }],
+  // 에이전트(왼쪽 패널과 같은 목록)·쪽지함(대부분 빈 카드)은 뺐다 — 유건 2026-12-08 「표 1은 권장안대로」. 기억은 North Star 핵심이라 남긴다.
+  [{ w: 6, items: [{ id: 'routines', h: 216 }] }, { w: 6, items: [{ id: 'memory', h: 216 }] }],
 ];
-export const DECK_WIDGETS = ['usage', 'tasks', 'team', 'routines', 'mailbox', 'memory', 'crew', 'links', 'mix', 'recent', 'daily', 'graph', 'nameplate', 'tokens'];
+export const DECK_WIDGETS = ['usage', 'tasks', 'routines', 'memory', 'crew', 'links', 'mix', 'recent', 'daily', 'graph', 'nameplate', 'tokens'];
