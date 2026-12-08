@@ -1467,3 +1467,6 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 112px), transparent calc(100% - 52px));
           mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 112px), transparent calc(100% - 52px));
 }
+/* 「Hire an agent —」(Ask Argo보다 길다) — 큰 제목 글자가 입력 줄 폭에 맞춰 준다. 1512에서는 종전 44px, 좁은 창(1100)에서 잘리던 것(「Hire an ag」) 방지 */
+:root[data-theme^='aimee'] .deck-ask { container-type: inline-size; }
+:root[data-theme^='aimee'] .deck-ask .input-bar input { font-size: clamp(24px, 6.6cqi, 44px); }

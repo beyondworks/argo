@@ -1349,7 +1349,7 @@ const DICT = {
   'deck.notes': ['지식 노트', 'Knowledge Notes'],
   'deck.hirePlaceholder': ['어떤 전문가가 필요하세요? — 예: 뉴스레터를 쓰는 시니어 에디터', 'What expert do you need? — e.g. a senior editor for newsletters'],
   'deck.options': ['옵션', 'Options'],
-  'deck.hireBtn': ['에이전트 영입', 'Hire agents'],
+  'deck.hireBtn': ['영입', 'Hire'], // 제목이 「Hire an agent」라 단추는 짧게(같은 말 두 번 금지)
   'deck.optionsLabel': ['옵션', 'Options'],
   'deck.namePlaceholder': ['이름 (비우면 자동 작명)', 'Name (auto-generated if empty)'],
   'deck.teamPlaceholder': ['팀 (예: 마케팅)', 'Team (e.g. Marketing)'],
@@ -1429,7 +1429,7 @@ const DICT = {
   'home.greetEvening': ['좋은 저녁이에요', 'Good evening'],
   'home.greetNight': ['늦은 밤이에요', 'Working late'],
   'home.usage': ['오늘 사용량', "Today's usage"],
-  'home.askPlaceholder': ['Ask Argo —', 'Ask Argo —'], // 유건 2026-12-08 「아래에는 영문, Ask Argo로 넣고」 — 두 언어 모두 영문
+  'home.askPlaceholder': ['Hire an agent —', 'Hire an agent —'], // 유건 2026-12-08 「제안대로 해봐」(Ask Argo → 에이전트를 만드는 곳이라 Hire). 두 언어 모두 영문은 앞선 지시(「아래에는 영문」) 유지
   'home.usageEmpty': ['러너를 연결하면 사용 한도가 보여요.', 'Connect a runner to see its usage limit.'],
   'home.connect': ['설정에서 연결하기', 'Connect in Settings'],
   'home.tasks': ['진행 중인 작업', 'Active work'],
