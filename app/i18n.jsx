@@ -280,7 +280,7 @@ const DICT = {
   'room.emptyTitle': ['누구와 회의할까요?', 'Who should join the meeting?'],
   'room.placeholderShort': ['@이름 안건 · / 명령', '@name topic · / commands'], // 폰 폭처럼 긴 안내가 입력창 한 줄에 안 들어갈 때(회의실 화면이 재서 고른다)
   'room.mentionOnly': ['이름 뒤에 안건을 적어 주세요 — 이름만으로는 보내지 않습니다', 'Add the topic after the name — a mention alone is not sent'],
-  'room.newMsgs': ['새 메시지 ↓', 'New messages ↓'],
+  'room.newMsgs': ['새 메시지로', 'Jump to new messages'],
   'room.hint': ['멘션이 없으면 첫 번째 에이전트가 답합니다. @all을 붙이면 모든 에이전트가 발언합니다. 회의 내용은 자동으로 회사 기억(일지)에 남습니다.', 'No mention → the first agent replies. @all calls everyone. Everything lands in company memory automatically.'],
   'room.end': ['회의 마치기 — 회의록 남기기', 'End meeting — file the minutes'],
   'room.new': ['새 회의 — 지금 회의는 진행 중으로', 'New meeting — keep this one open'],
@@ -1671,6 +1671,7 @@ const DICT = {
   'chat.copyAnswer': ['답변 복사', 'Copy answer'],
   'chat.me': ['나', 'Me'],
   'chat.copyTurn': ['이 차례 복사 (질문과 답변)', 'Copy this turn (question and answer)'],
+  'chat.toBottom': ['맨 아래로', 'Jump to latest'],
   'chat.meta.sent': ['보냄 {n}', 'Sent {n}'],
   'chat.meta.recv': ['받음 {n}', 'Received {n}'],
   'chat.copiedTurn': ['이 차례를 복사했어요', 'Copied this turn'],

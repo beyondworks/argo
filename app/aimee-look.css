@@ -1458,3 +1458,12 @@
 :root[data-theme^='aimee'] .side-art-field select { background-color: rgba(0, 0, 0, 0.05) !important; }
 :root[data-theme='aimee-dark'] .side-art-field select { background-color: rgba(255, 255, 255, 0.07) !important; }
 @media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .side-art-field select { background-color: rgba(255, 255, 255, 0.07) !important; } }
+/* 맨 아래로 — 리퀴드 글래스 알약 */
+:root[data-theme^='aimee'] .to-bottom { background: var(--lg-sheen), var(--lg-pill); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair), var(--lg-shadow); }
+@media (hover: hover) { :root[data-theme^='aimee'] .to-bottom:hover { background: var(--lg-sheen), var(--lg-pill-hover); } }
+:root[data-theme^='aimee'] .to-bottom:active { background: var(--lg-sheen), var(--lg-pill-hover); }
+/* 「맨 아래로」가 보일 때는 아래 페이드를 단추 자리까지 늘린다 — 단추 뒤로 글자가 읽히지 않게(유건 2026-12-08 「글씨 있는 곳에 뒤 요소 안비치게」, 에이미 .convo:has(> .to-bottom)) */
+:root[data-theme^='aimee'] .thread.has-down {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 112px), transparent calc(100% - 52px));
+          mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 112px), transparent calc(100% - 52px));
+}

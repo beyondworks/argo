@@ -2926,3 +2926,11 @@ form.chat-input > .composer-tools { flex: 1 0 100%; order: 3; margin: 6px -6px -
 .side-art-menu { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
 .side-art-field { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 8px; font-size: 13px; color: var(--fg-2); }
 .side-art-field select { min-width: 0; height: 30px; padding: 0 28px 0 12px; border: 0; border-radius: 999px; background-color: var(--card-2); color: var(--fg); font: inherit; font-size: 13px; -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>"); background-repeat: no-repeat; background-position: right 10px center; background-size: 13px; cursor: pointer; }
+/* 맨 아래로(대화) — 입력창 위 가운데 둥근 단추(에이미 .to-bottom 결: 36 원, 떠 있는 면, 화살표) */
+.to-bottom { position: absolute; top: -46px; left: 50%; transform: translateX(-50%); z-index: 5; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: var(--card); color: var(--fg); box-shadow: 0 0 0 1px var(--border-soft), 0 6px 18px -6px rgba(0, 0, 0, 0.25); cursor: pointer; animation: to-bottom-in 160ms ease-out; }
+@media (hover: hover) { .to-bottom:hover { background: var(--card-2); } }
+.to-bottom:active { background: var(--card-2); transform: translateX(-50%) scale(0.96); }
+@keyframes to-bottom-in { from { opacity: 0; transform: translateX(-50%) translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .to-bottom { animation: none; } }
+.to-bottom.in-scroll { top: auto; bottom: 12px; }
+.to-bottom-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 0 2px var(--card); }

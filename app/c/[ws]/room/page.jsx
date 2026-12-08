@@ -166,11 +166,13 @@ export default function Room({ params }) {
   const scrollRef = useRef(null);
   const atBottomRef = useRef(true);
   const [unseen, setUnseen] = useState(false);
+  const [far, setFar] = useState(false); // 위로 240px 넘게 올려 읽는 중 — 「맨 아래로」 단추(대화창과 같은 규칙, 유건 2026-12-08)
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;
     const onScroll = () => {
       atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       if (atBottomRef.current) setUnseen(false);
+      const f = el.scrollHeight - el.scrollTop - el.clientHeight > 240; setFar((v) => (v === f ? v : f));
     };
     // 본문 그림이 늦게 그려져 콘텐츠가 자라도 하단 추종 중이면 따라 내려간다(대화창 그림 — 크루 채팅과 같은 규칙). load는 버블링하지 않아 캡처로.
     const onLoad = (e) => { if (e.target?.tagName === 'IMG' && atBottomRef.current) endRef.current?.scrollIntoView({ block: 'end' }); };
@@ -702,10 +704,10 @@ export default function Room({ params }) {
             </div>
           )}
         </div>
-        {unseen && !viewing && (
-          <button type="button" onClick={jumpToLatest} className="btn btn-primary sm"
-            style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', boxShadow: 'var(--shadow-float)', zIndex: 5 }}>
-            {t('room.newMsgs')}
+        {/* 맨 아래로 — 대화창과 같은 둥근 단추. 새 메시지가 아래에 있으면 점을 단다(종전 「새 메시지 ↓」 글자 단추를 바꿈) */}
+        {(unseen || far) && !viewing && (
+          <button type="button" onClick={jumpToLatest} className="to-bottom in-scroll" aria-label={unseen ? t('room.newMsgs') : t('chat.toBottom')} data-tip={unseen ? t('room.newMsgs') : t('chat.toBottom')}>
+            <Icon name="arrowDown" size={16} />{unseen && <span className="to-bottom-dot" aria-hidden="true" />}
           </button>
         )}
         </div>

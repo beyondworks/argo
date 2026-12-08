@@ -376,6 +376,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   const pinRef = useRef(null);      // 상단에 붙일 내 메시지의 mid — 전송 직후 1회 소비
   const msgRefs = useRef(new Map()); // mid → DOM 노드
   const atBottomRef = useRef(true);  // 하단 근처면 새 내용을 따라간다. 위로 올려 읽는 중이면 끌어내리지 않는다.
+  const [showDown, setShowDown] = useState(false); // 「맨 아래로」 단추 — 한 화면의 1/4쯤(240px) 넘게 올려 읽을 때만 보인다(에이미 .to-bottom, 유건 2026-12-08)
   const spacerRef = useRef(null);    // 하단 여백 — 스크롤 기준(콘텐츠 바닥)에서 이 높이를 뺀다
   // 여백 높이는 "핀 메시지부터 한 화면을 정확히 채울 만큼"만 동적으로 잡는다(스크롤 효과에서 계산).
   // v0.1.21의 고정 100vh + 유지(spacerHold) 방식은 턴이 끝난 뒤 화면 하나 크기의 빈 공간이 남아
@@ -458,7 +459,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   useEffect(() => {
     const el = threadRef.current;
     if (!el) return;
-    const onScroll = () => { atBottomRef.current = contentBottom(el) - el.scrollTop - el.clientHeight < 80; };
+    const onScroll = () => { atBottomRef.current = contentBottom(el) - el.scrollTop - el.clientHeight < 80; const far = contentBottom(el) - el.scrollTop - el.clientHeight > 240; setShowDown((v) => (v === far ? v : far)); };
     onScroll();
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
@@ -1038,7 +1039,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
       </div>
       )}
 
-      <div className="thread" ref={threadRef} style={{ gridRow: 2, overflowY: 'auto', minHeight: 0 }}>
+      <div className={`thread${showDown ? ' has-down' : ''}`} ref={threadRef} style={{ gridRow: 2, overflowY: 'auto', minHeight: 0 }}>
         {/* 안쪽 레인만 중앙정렬 — .thread(스크롤 컨테이너)는 컬럼 전체폭이라 스크롤바가 우측 끝에 고정된다.
             레인 래퍼가 flex 컬럼이어야 메시지 간 gap·유저버블 우측정렬(align-self)이 유지된다(.thread의 flex를 이 레인이 이어받음). */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20, width: '100%', maxWidth: LANE, margin: '0 auto' }}>
@@ -1305,7 +1306,14 @@ export default function CrewChat({ params, embedded = false, onClose }) {
         </div>
       ) : (
       // 하단 고정 행(grid auto) — 스레드는 위 1fr 행에서 자체 스크롤되므로 컴포저는 겹침 없이 항상 하단. sticky·스크림 불필요(스크롤 시 입력창 뒤로 콘텐츠가 비치던 버그 제거).
-      <div style={{ gridRow: 3, width: '100%', maxWidth: LANE, margin: '0 auto', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ gridRow: 3, width: '100%', maxWidth: LANE, margin: '0 auto', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8, position: 'relative' }}>
+        {/* 맨 아래로 — 입력창 바로 위 가운데. 누르면 대화 끝으로 부드럽게 내려가고, 바닥에 닿으면 사라진다 */}
+        {showDown && (
+          <button type="button" className="to-bottom" aria-label={t('chat.toBottom')} data-tip={t('chat.toBottom')}
+            onClick={() => { const el = threadRef.current; if (!el) return; atBottomRef.current = true; el.scrollTo({ top: contentBottom(el) - el.clientHeight, behavior: 'smooth' }); }}>
+            <Icon name="arrowDown" size={16} />
+          </button>
+        )}
         {(att.length > 0 || uploading) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {att.map((a, i) => (
