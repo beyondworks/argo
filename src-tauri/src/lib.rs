@@ -227,6 +227,7 @@ fn start_boot(handle: &tauri::AppHandle, boot: Boot) {
     let plan = match boot {
         Boot::Adopt(p) => {
             auto_update::set_server_port(p);
+            mail_confirm::set_port(0); // 입양한 서버에는 공개 키를 주지 않았다(server 방식) — 그 서버에 확인 창 글을 묻지 않는다
             boot_status(handle, "started", "server already running", Some(p));
             return;
         }

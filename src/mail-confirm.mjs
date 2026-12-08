@@ -2,21 +2,23 @@
 //
 // 흐름(화면 왕복 1회 추가): ① POST email/confirm { op, account, ...그 op의 본문 } → 서버가 본문의 digest를 계산하고 nonce·만료(2분)를 발급
 //   ② 사람 확인 ③ send/draftSend/purge 본문에 confirmation: { nonce, sig | token }를 실어 보낸다 → 서버가 digest를 다시 계산해 맞을 때만 한 번 쓴다.
+// digest에는 화면 본문뿐 아니라 서버가 확인 때 읽은 실제 대상도 묶는다(bind): 초안 보내기는 그 초안 원문의 해시, 원문 첨부 다시 싣기는 그 첨부 바이트 해시,
+// 휴지통 비우기는 확인 때 휴지통에 있던 메일 id 목록(그 목록만 지운다).
 // 두 방식:
 //  - native(데스크톱 앱이 띄운 서버 — env ARGO_CONFIRM_PUBKEY가 있다): 앱(Rust, src-tauri/src/mail_confirm.rs)이 OS 확인 창을 띄우고, 사람이 누르면
-//    앱 메모리에만 있는 Ed25519 비밀 키로 서명한다. 서버는 공개 키로 검증한다. 에이전트(같은 OS 계정의 사이드카 자식)는 앱 메모리·웹뷰 IPC에 닿지 않아
-//    서명을 만들 수 없다 — 서버 HTTP를 흉내 내도 보내지 못한다. 이 방식에서는 서버 토큰을 받지 않는다.
-//  - server(브라우저·상주 서버·개발 — 공개 키 없음): 서버가 HMAC 토큰을 바로 준다. 바인딩(1회·2분·op·계정·내용)은 같지만, agent-peer를 넘은 에이전트는
-//    confirm을 먼저 부르면 토큰을 얻는다 — 이 방식의 막는 힘은 agent-peer(방지턱) + 두 단계 왕복뿐이다(PR에 적음).
-// 상태는 프로세스 메모리(발급 200개까지, 2분) — 서버를 다시 켜면 진행 중 확인은 사라지고 다시 확인하면 된다. 파일·DB 쓰기 0.
+//    앱 메모리에만 있는 Ed25519 비밀 키로 서명한다. 서버는 공개 키로 검증한다. 이 방식에서는 서버 토큰을 받지 않는다.
+//  - server(브라우저·상주 서버·개발 — 공개 키 없음): 서버가 HMAC 토큰을 바로 준다.
+// 막는 범위(정직 표기): HTTP만 쓰는 에이전트를 막는다. 같은 OS 계정에서 셸을 쓰는 에이전트는 회사 금고(.connector-secrets.json)의 구글 토큰을 읽어
+// 구글에 직접 보낼 수 있다 — 이 모듈이 막지 못한다(후속: 토큰을 OS 키체인·사이드카 메모리로 옮기기).
+// 상태는 프로세스 메모리(회사당 20개·전체 500개, 2분) — 꽉 차면 새 발급을 거절한다(남의 진행 중 확인을 밀어내지 않게). 파일·DB 쓰기 0.
 import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, verify as edVerify } from 'node:crypto';
 import { GoogleError } from './google-account.mjs';
 
 export const CONFIRM_OPS = Object.freeze(['send', 'draftSend', 'purge']);
 export const CONFIRM_TTL_MS = 120_000;
-const MAX_PENDING = 200;
+const MAX_PER_WS = 20, MAX_TOTAL = 500;
 const HMAC_KEY = randomBytes(32); // 서버 토큰 서명 — 프로세스마다 새로(파일에 두지 않는다)
-const pending = new Map(); // nonce → { ws, op, account, digest, exp }
+const pending = new Map(); // nonce → { ws, op, account, digest, exp, bind, title, text, lang }
 const used = new Map();    // nonce → exp(쓴 것 — 「이미 썼다」를 알려 주려고 만료까지만)
 const cerr = (code, status) => new GoogleError(code, status);
 
@@ -25,25 +27,25 @@ let nowFn = () => Date.now();
 export function _setConfirmClock(fn = null) { nowFn = fn ?? (() => Date.now()); }
 export function _confirmReset() { pending.clear(); used.clear(); }
 
-const sha = (s) => createHash('sha256').update(s).digest('hex');
+export const sha = (x) => createHash('sha256').update(x).digest('hex');
 const s = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
 const sortedIds = (v) => (Array.isArray(v) ? [...new Set(v.map(String))].sort() : null);
 
-/** 확인이 묶이는 내용(순수) — 서버가 실제로 쓰는 칸만. 첨부는 이름·형식·데이터 해시. 같은 본문이면 같은 값, 한 글자라도 바뀌면 다른 값 */
-export function confirmDigest(op, account, body = {}) {
+/** 확인이 묶이는 내용(순수) — 서버가 실제로 쓰는 칸만 + 서버가 읽은 대상(bind). 한 글자라도 바뀌면 다른 값 */
+export function confirmDigest(op, account, body = {}, bind = null) {
   let canon;
   if (op === 'send') {
-    canon = { v: 1, op, account: s(account), to: s(body.to), cc: s(body.cc), subject: s(body.subject), text: s(body.text), html: s(body.html),
+    canon = { v: 2, op, account: s(account), to: s(body.to), cc: s(body.cc), subject: s(body.subject), text: s(body.text), html: s(body.html),
       threadId: s(body.threadId), inReplyTo: s(body.inReplyTo), references: s(body.references), draftId: s(body.draftId),
       attachments: (Array.isArray(body.attachments) ? body.attachments : []).map((a) => ({ name: s(a?.name), type: s(a?.type), data: sha(s(a?.data)) })),
       carry: body.carry && typeof body.carry === 'object' ? { id: s(body.carry.id), from: s(body.carry.from) } : null,
       keep: Array.isArray(body.keep) ? body.keep.map((k) => ({ name: s(k?.name), size: Number(k?.size) || 0 })) : null };
   } else if (op === 'draftSend') {
-    canon = { v: 1, op, account: s(account), draftId: s(body.draftId) };
+    canon = { v: 2, op, account: s(account), draftId: s(body.draftId) };
   } else if (op === 'purge') {
-    canon = { v: 1, op, account: s(account), ids: sortedIds(body.ids), keep: sortedIds(body.keep) };
+    canon = { v: 2, op, account: s(account), ids: sortedIds(body.ids), keep: sortedIds(body.keep) };
   } else throw cerr('input', 400);
-  return sha(JSON.stringify(canon));
+  return sha(JSON.stringify({ ...canon, bind: bind ?? null }));
 }
 
 /** 서명·토큰 대상 줄 — 앱(Rust mail_confirm::message)과 같은 모양 */
@@ -63,16 +65,16 @@ function sweep(now) {
   for (const [n, exp] of used) if (exp <= now) used.delete(n);
 }
 
-/** 확인 발급 — { nonce, op, account, digest, exp, mode, token? }. 계정 확인은 호출부(mail.mjs) 몫 */
-export function issueConfirm(ws, op, account, body, { title = '', text = '' } = {}) {
+/** 확인 발급 — { nonce, op, account, digest, exp, mode, token? }. 계정 확인·bind 읽기는 호출부(mail.mjs) 몫. 꽉 차면 confirm_busy(429) */
+export function issueConfirm(ws, op, account, body, { title = '', text = '', bind = null, lang = 'ko' } = {}) {
   if (!CONFIRM_OPS.includes(op)) throw cerr('input', 400);
   const now = nowFn();
   sweep(now);
-  while (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value); // 가장 오래된 것부터
+  if (pending.size >= MAX_TOTAL || [...pending.values()].filter((e) => e.ws === ws).length >= MAX_PER_WS) throw cerr('confirm_busy', 429);
   const nonce = randomBytes(18).toString('base64url');
-  const digest = confirmDigest(op, account, body);
+  const digest = confirmDigest(op, account, body, bind);
   const exp = now + CONFIRM_TTL_MS;
-  pending.set(nonce, { ws, op, account: s(account), digest, exp, title: s(title), text: s(text) });
+  pending.set(nonce, { ws, op, account: s(account), digest, exp, bind, title: s(title), text: s(text), lang: lang === 'en' ? 'en' : 'ko' });
   const mode = confirmMode();
   return { nonce, op, account: s(account), digest, exp, mode, ...(mode === 'server' ? { token: hmac(confirmMessage(nonce, op, s(account), digest, exp)) } : {}) };
 }
@@ -81,20 +83,28 @@ export function issueConfirm(ws, op, account, body, { title = '', text = '' } = 
 export function confirmView(ws, nonce) {
   const e = pending.get(String(nonce ?? ''));
   if (!e || e.ws !== ws || e.exp <= nowFn()) throw cerr('not_found', 404);
-  return { op: e.op, account: e.account, digest: e.digest, exp: e.exp, title: e.title, body: e.text };
+  return { op: e.op, account: e.account, digest: e.digest, exp: e.exp, title: e.title, body: e.text, lang: e.lang };
+}
+
+/** 확인이 있는지·nonce가 살아 있는지만 미리 본다(쓰지 않는다) — 비싼 준비(첨부 받기·초안 읽기) 전에 빨리 거절하려고 */
+export function peekConfirm(ws, body = {}) {
+  const c = body?.confirmation;
+  if (!c || typeof c !== 'object' || typeof c.nonce !== 'string' || !c.nonce) throw cerr('confirm_required', 403);
+  const e = pending.get(c.nonce);
+  if (!e) { sweep(nowFn()); throw used.has(c.nonce) ? cerr('confirm_used', 409) : cerr('confirm_invalid', 403); }
+  return e;
 }
 
 /**
- * 확인 쓰기 — 맞으면 그 nonce를 없애고(1회) 통과, 아니면 GoogleError:
- *  confirm_required(확인 없음) · confirm_invalid(서명·토큰 틀림, 모르는 nonce) · confirm_used(이미 씀) · confirm_expired(2분 지남) · confirm_mismatch(op·계정·내용이 다름).
+ * 확인 쓰기 — 맞으면 그 nonce를 없애고(1회) 그 확인의 bind를 돌려준다, 아니면 GoogleError:
+ *  confirm_required(확인 없음) · confirm_invalid(서명·토큰 틀림, 모르는 nonce) · confirm_used(이미 씀) · confirm_expired(2분 지남) · confirm_mismatch(op·계정·회사·내용이 다름).
  * 틀린 시도도 그 nonce를 태운다(사람이 확인한 nonce로 다른 내용을 맞혀 보는 길을 막는다).
+ * bind: 지금 서버가 읽은 대상(확인 때와 같아야 한다). storedBind=true면 확인 때 읽어 둔 bind를 그대로 쓴다(휴지통 비우기 — 그 목록만 지운다).
  */
-export function consumeConfirm(ws, op, account, body = {}) {
+export function consumeConfirm(ws, op, account, body = {}, { bind = null, storedBind = false } = {}) {
   const c = body?.confirmation;
-  if (!c || typeof c !== 'object' || typeof c.nonce !== 'string' || !c.nonce) throw cerr('confirm_required', 403);
+  const e = peekConfirm(ws, body);
   const now = nowFn();
-  const e = pending.get(c.nonce);
-  if (!e) { sweep(now); throw used.has(c.nonce) ? cerr('confirm_used', 409) : cerr('confirm_invalid', 403); }
   pending.delete(c.nonce);
   used.set(c.nonce, e.exp);
   if (e.exp <= now) throw cerr('confirm_expired', 409);
@@ -107,5 +117,6 @@ export function consumeConfirm(ws, op, account, body = {}) {
     ok = timingSafeEqual(Buffer.from(c.token.toLowerCase(), 'hex'), Buffer.from(hmac(msg), 'hex'));
   }
   if (!ok) throw cerr('confirm_invalid', 403);
-  if (e.ws !== ws || e.op !== op || e.account !== s(account) || e.digest !== confirmDigest(op, account, body)) throw cerr('confirm_mismatch', 409);
+  if (e.ws !== ws || e.op !== op || e.account !== s(account) || e.digest !== confirmDigest(op, account, body, storedBind ? e.bind : bind)) throw cerr('confirm_mismatch', 409);
+  return e.bind;
 }

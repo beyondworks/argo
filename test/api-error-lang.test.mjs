@@ -118,6 +118,7 @@ const EXPECT = {
   mail_confirm_invalid: { status: 403, ko: '확인이 올바르지 않습니다 — 다시 확인해 주세요', en: 'The confirmation is not valid — confirm again' },
   mail_confirm_used: { status: 409, ko: '이미 쓴 확인입니다 — 같은 메일이 두 번 나가지 않게 다시 확인해 주세요', en: 'This confirmation was already used — confirm again so nothing is sent twice' },
   mail_confirm_expired: { status: 409, ko: '확인한 지 2분이 지났습니다 — 다시 확인해 주세요', en: 'More than 2 minutes passed since you confirmed — confirm again' },
+  mail_confirm_busy: { status: 429, ko: '확인 대기가 너무 많습니다 — 잠시 뒤 다시 시도해 주세요', en: 'Too many pending confirmations — try again shortly' },
   mail_confirm_mismatch: { status: 409, ko: '확인한 내용과 보내려는 내용이 다릅니다 — 바뀐 내용으로 다시 확인해 주세요', en: 'What you confirmed differs from what is being sent — confirm the changed content again' },
 };
 

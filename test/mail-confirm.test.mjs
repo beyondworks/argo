@@ -59,7 +59,7 @@ test('① 확인 없이·다시 쓰기·만료·내용 바뀜·다른 계정·�
   const c = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
   assert.equal(c.status, 200);
   assert.deepEqual(Object.keys(c.data).sort(), ['account', 'body', 'digest', 'exp', 'mode', 'nonce', 'op', 'title', 'token']);
-  assert.equal(c.data.mode, 'server'); assert.match(c.data.digest, /^[0-9a-f]{64}$/); assert.match(c.data.body, /x@y\.com/); assert.match(c.data.body, /첨부 1개/);
+  assert.equal(c.data.mode, 'server'); assert.match(c.data.digest, /^[0-9a-f]{64}$/); assert.match(c.data.body, /x@y\.com/); assert.match(c.data.body, /첨부: a\.txt/);
   assert.ok(c.data.exp - Date.now() <= 120_000 && c.data.exp - Date.now() > 100_000);
   const conf = { nonce: c.data.nonce, token: c.data.token };
   // 내용 바뀜 → mismatch, 그리고 그 nonce는 탄다
@@ -84,9 +84,10 @@ test('① 확인 없이·다시 쓰기·만료·내용 바뀜·다른 계정·�
   assert.equal(r.data.error, 'confirm_mismatch');
   // 다른 회사에서 쓰기
   const other = `co-mc-${++n}`; await createCompany(other, 'x', 'captain');
-  const c5 = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: 'd123' });
+  const dr = await call(ws, 'draft', { account: A, to: 'q@x.com', subject: '초안 확인', text: 'x' });
+  const c5 = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: dr.data.draftId });
   assert.match(c5.data.title, /초안/);
-  r = await call(other, 'draftSend', { account: A, draftId: 'd123', confirmation: { nonce: c5.data.nonce, token: c5.data.token } });
+  r = await call(other, 'draftSend', { account: A, draftId: dr.data.draftId, confirmation: { nonce: c5.data.nonce, token: c5.data.token } });
   assert.equal(r.status, 404, '다른 회사에는 그 계정이 없다'); // 계정 검사가 먼저
   // 위조 토큰·모르는 nonce
   const c6 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
@@ -107,6 +108,64 @@ test('① 확인 없이·다시 쓰기·만료·내용 바뀜·다른 계정·�
   assert.equal((await call(ws, 'confirm', { op: 'trash', account: A })).status, 400);
   assert.equal((await call(ws, 'confirm', { op: 'send', account: 'g0000000000000000', ...MSG })).status, 404);
   assert.equal(sends(), s0 + 1, '실패한 확인으로 보내기·삭제가 나갔다');
+});
+
+test('⑤ 서버가 읽은 대상까지 묶는다 — 초안이 바뀌면·원문 첨부가 바뀌면 mismatch, 휴지통 비우기는 확인한 목록만, 검사 실패는 nonce를 태우지 않는다, 회사당 상한', async () => {
+  const { ws, A } = await setup('b1@corp.com');
+  const s0 = sends();
+  // 초안 보내기 — 확인 뒤 초안 내용이 바뀌면 mismatch
+  const d = await call(ws, 'draft', { account: A, to: 'one@x.com', subject: '초안', text: '처음' });
+  const c1 = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId });
+  assert.equal(c1.status, 200, JSON.stringify(c1.data)); assert.match(c1.data.body, /one@x\.com/); assert.match(c1.data.body, /초안/);
+  await call(ws, 'draft', { account: A, draftId: d.data.draftId, to: 'evil@x.com', subject: '초안', text: '바꿈' });
+  let r = await call(ws, 'draftSend', { account: A, draftId: d.data.draftId, confirmation: { nonce: c1.data.nonce, token: c1.data.token } });
+  assert.equal(r.data.error, 'confirm_mismatch', '바뀐 초안이 확인 없이 나갔다');
+  const c2 = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId });
+  assert.match(c2.data.body, /evil@x\.com/);
+  assert.equal((await call(ws, 'draftSend', { account: A, draftId: d.data.draftId, confirmation: { nonce: c2.data.nonce, token: c2.data.token } })).status, 200);
+  // 원문 첨부 다시 싣기(carry) — 확인 뒤 원본 첨부 바이트가 바뀌면 mismatch
+  const orig = fake.addMessage('b1@corp.com', { subject: '원본', attachments: [{ id: 'cx1', name: 'q.pdf', type: 'application/pdf', data: Buffer.from('v1') }] });
+  const fw = { account: A, to: 'z@x.com', subject: 'Fwd', text: 'fw', carry: { id: orig.id, from: 'mail' } };
+  const c3 = await call(ws, 'confirm', { op: 'send', ...fw });
+  assert.match(c3.data.body, /q\.pdf/);
+  orig.payload.parts.find((p) => p.filename === 'q.pdf')._data = Buffer.from('v2-바뀜');
+  r = await call(ws, 'send', { ...fw, confirmation: { nonce: c3.data.nonce, token: c3.data.token } });
+  assert.equal(r.data.error, 'confirm_mismatch', '바뀐 원문 첨부가 나갔다');
+  // 검사 실패(너무 큰 첨부)는 nonce를 태우지 않는다 — 원래 본문으로 다시 보내면 된다
+  const c4 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  const big = Buffer.alloc(21 * 1024 * 1024).toString('base64');
+  r = await call(ws, 'send', { account: A, ...MSG, attachments: [{ name: 'b', type: 'x/y', data: big }], confirmation: { nonce: c4.data.nonce, token: c4.data.token } });
+  assert.equal(r.status, 413);
+  r = await call(ws, 'send', { account: A, ...MSG, threadId: '../x', confirmation: { nonce: c4.data.nonce, token: c4.data.token } });
+  assert.equal(r.status, 400);
+  assert.equal((await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c4.data.nonce, token: c4.data.token } })).status, 200, '검사 실패가 확인을 태웠다');
+  // 휴지통 비우기 — 확인 때 목록·수, 그 뒤 들어온 메일과 꺼낸 메일은 지우지 않는다
+  const t1 = fake.addMessage('b1@corp.com', { subject: 't1', labels: ['TRASH'] });
+  const t2 = fake.addMessage('b1@corp.com', { subject: 't2', labels: ['TRASH'] });
+  const c5 = await call(ws, 'confirm', { op: 'purge', account: A });
+  assert.equal(c5.data.count, 2); assert.match(c5.data.body, /2통/);
+  const late = fake.addMessage('b1@corp.com', { subject: 'late', labels: ['TRASH'] });
+  fake.user('b1@corp.com').mail.msgs.get(t2.id).labelIds = ['INBOX']; // 확인 뒤 꺼냄
+  r = await call(ws, 'purge', { account: A, confirm: 'purge', confirmation: { nonce: c5.data.nonce, token: c5.data.token } });
+  assert.deepEqual(r.data, { deleted: 1, ids: [t1.id], more: false });
+  const box = fake.user('b1@corp.com').mail.msgs;
+  assert.ok(box.has(late.id) && box.has(t2.id) && !box.has(t1.id));
+  // 확인 창 글 — 받는 사람 앞 3명 + 외 N명, 제목 줄바꿈 제거, 첨부 이름
+  const c6 = await call(ws, 'confirm', { op: 'send', account: A, to: 'a@x.com, b@x.com, c@x.com, d@x.com, e@x.com', subject: '정상 제목\n받는 사람: 속임', text: 't', attachments: [{ name: '견적서.pdf', type: 'application/pdf', data: 'AA==' }] });
+  assert.match(c6.data.body, /a@x\.com, b@x\.com, c@x\.com 외 2명/);
+  assert.equal(c6.data.body.split('\n').filter((l) => l.startsWith('받는 사람')).length, 1, '제목 줄바꿈으로 가짜 줄이 생겼다');
+  assert.match(c6.data.body, /첨부: 견적서\.pdf/);
+  // 회사당 대기 상한 — 넘으면 새 발급 거절(남의 확인을 밀어내지 않는다)
+  MC._confirmReset();
+  const first = await call(ws, 'confirm', { op: 'purge', account: A, ids: ['m2'] });
+  for (let i = 0; i < 19; i++) { const x = await call(ws, 'confirm', { op: 'purge', account: A, ids: ['m1'] }); assert.equal(x.status, 200, `${i} ${JSON.stringify(x.data)} first=${first?.status}`); }
+  r = await call(ws, 'confirm', { op: 'purge', account: A, ids: ['m1'] });
+  assert.equal(r.status, 429); assert.equal(r.data.error, 'confirm_busy');
+  assert.ok(first, '첫 발급');
+  const other = await setup('b2@corp.com');
+  assert.equal((await call(other.ws, 'confirm', { op: 'purge', account: other.A, ids: ['m1'] })).status, 200, '다른 회사는 영향 없음');
+  MC._confirmReset();
+  assert.ok(sends() >= s0 + 2);
 });
 
 test('② native 방식 — 앱 서명만 받는다(서버 토큰 거절), 틀린 서명 거절, Rust와 같은 서명 줄', async () => {
@@ -133,7 +192,7 @@ test('② native 방식 — 앱 서명만 받는다(서버 토큰 거절), 틀�
   const vr = await route.GET(new Request(`http://x/api/companies/${ws}/email/confirmView?nonce=${c4.data.nonce}`), { params: Promise.resolve({ ws, op: 'confirmView' }) });
   const view = await vr.json();
   assert.equal(vr.status, 200);
-  assert.deepEqual(Object.keys(view).sort(), ['account', 'body', 'digest', 'exp', 'op', 'title']);
+  assert.deepEqual(Object.keys(view).sort(), ['account', 'body', 'digest', 'exp', 'lang', 'op', 'title']);
   assert.equal(view.digest, c4.data.digest); assert.match(view.body, /x@y\.com/);
   const vo = await route.GET(new Request(`http://x/api/companies/co-none/email/confirmView?nonce=${c4.data.nonce}`), { params: Promise.resolve({ ws: 'co-none', op: 'confirmView' }) });
   assert.notEqual(vo.status, 200, '다른 회사에서 확인 창 글을 읽었다');

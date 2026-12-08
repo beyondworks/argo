@@ -53,8 +53,6 @@ fn token_ok(s: &str, max: usize) -> bool {
 pub struct ConfirmRequest {
     ws: String,
     nonce: String,
-    ok: Option<String>,
-    cancel: Option<String>,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -65,6 +63,18 @@ struct View {
     exp: u64,
     title: String,
     body: String,
+    lang: Option<String>,
+}
+
+/// 단추 글은 앱이 정한다(웹뷰가 넘긴 글을 쓰지 않는다) — 서버가 준 화면 언어(ko|en)와 op로
+fn labels(op: &str, lang: Option<&str>) -> (&'static str, &'static str) {
+    let en = lang == Some("en");
+    match (op, en) {
+        ("purge", false) => ("영구 삭제", "취소"),
+        ("purge", true) => ("Delete", "Cancel"),
+        (_, false) => ("보내기", "취소"),
+        (_, true) => ("Send", "Cancel"),
+    }
 }
 
 fn view_ok(v: &View) -> bool {
@@ -102,7 +112,7 @@ fn fetch_view(ws: &str, nonce: &str) -> Result<View, String> {
     parse_response(&buf)
 }
 
-/// 화면이 부른다: invoke('mail_confirm', { req: { ws, nonce, ok?, cancel? } }) → 서명 hex.
+/// 화면이 부른다: invoke('mail_confirm', { req: { ws, nonce } }) → 서명 hex. 단추 글은 앱이 언어·op로 정한다.
 /// 사람이 취소하면 Err("denied"), 키·서버가 없으면 Err("unavailable"), 확인이 없거나 지났으면 Err("status 404").
 #[tauri::command]
 pub async fn mail_confirm(app: tauri::AppHandle, req: ConfirmRequest) -> Result<String, String> {
@@ -114,14 +124,13 @@ pub async fn mail_confirm(app: tauri::AppHandle, req: ConfirmRequest) -> Result<
     let (ws, nonce) = (req.ws.clone(), req.nonce.clone());
     let view = tauri::async_runtime::spawn_blocking(move || fetch_view(&ws, &nonce)).await.map_err(|e| e.to_string())??;
     let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
-    let ok = clip(req.ok.as_deref().unwrap_or("OK"), 20);
-    let cancel = clip(req.cancel.as_deref().unwrap_or("Cancel"), 20);
+    let (ok, cancel) = labels(&view.op, view.lang.as_deref());
     let dialog = app
         .dialog()
         .message(clip(&view.body, 1200))
         .title(clip(&view.title, 120))
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(ok, cancel));
+        .buttons(MessageDialogButtons::OkCancelCustom(ok.to_string(), cancel.to_string()));
     let yes = tauri::async_runtime::spawn_blocking(move || dialog.blocking_show()).await.map_err(|e| e.to_string())?;
     if !yes {
         return Err("denied".into());
@@ -166,5 +175,13 @@ mod tests {
         let bad_digest = ok.replace(&"0".repeat(64), "zz");
         assert!(parse_response(bad_digest.as_bytes()).is_err());
         assert!(!token_ok("a\nb", 64));
+    }
+
+    #[test]
+    fn button_labels_are_fixed_by_op_and_lang() {
+        assert_eq!(labels("send", Some("ko")), ("보내기", "취소"));
+        assert_eq!(labels("draftSend", Some("en")), ("Send", "Cancel"));
+        assert_eq!(labels("purge", None), ("영구 삭제", "취소"));
+        assert_eq!(labels("purge", Some("en")), ("Delete", "Cancel"));
     }
 }

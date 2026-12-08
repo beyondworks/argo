@@ -266,6 +266,7 @@ export async function startFakeGoogle({ clientId = 'cid.apps.googleusercontent.c
         const d = box.drafts.get(m[1]); if (!d) return gErr(res, 404, 'not found');
         if (M === 'DELETE') { box.drafts.delete(d.id); box.msgs.delete(d.mid); res.writeHead(204); return res.end(); }
         if (M === 'PUT') { const mime = rawOf(bodyJson()); if (!mime) return gErr(res, 400, 'raw'); d.mime = mime; return json(res, 200, { id: d.id, message: { id: d.mid } }); }
+        if (M === 'GET' && q.get('format') === 'raw') return json(res, 200, { id: d.id, message: { id: d.mid, raw: Buffer.from(d.mime).toString('base64url') } });
         if (M === 'GET') return json(res, 200, { id: d.id, message: full(msgOf(d.mid)) });
       }
       return miss();

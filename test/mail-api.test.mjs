@@ -374,7 +374,7 @@ test('⑤ 보내기·초안 — From은 계정 주소로 고정, 헤더 주입 �
   // 너무 큰 첨부 → too_big, 보내지 않는다
   const sentBefore = fake.st.reqs.filter((q) => q.path.endsWith('/messages/send')).length;
   const big = Buffer.alloc(21 * 1024 * 1024).toString('base64');
-  assert.equal((await confirmed(ws, 'send', { account: A, to: 'x@y.com', text: 'x', attachments: [{ name: 'b', type: 'application/zip', data: big }] })).status, 413);
+  assert.equal((await call(ws, 'confirm', { op: 'send', account: A, to: 'x@y.com', text: 'x', attachments: [{ name: 'b', type: 'application/zip', data: big }] })).status, 413, '너무 큰 첨부는 확인 단계에서 거절');
   assert.equal(fake.st.reqs.filter((q) => q.path.endsWith('/messages/send')).length, sentBefore);
   // 요청 제한이면 보내기를 다시 보내지 않는다(두 번 나가지 않게)
   fake.st.rate.set('send@corp.com', 1);
