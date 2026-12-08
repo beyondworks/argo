@@ -1528,3 +1528,7 @@
 :root[data-theme^='aimee'] .rdot.next { background: #b9c21c; box-shadow: 0 0 0 3px rgba(185, 194, 28, 0.22); }
 :root[data-theme='aimee-dark'] .rdot.next { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); }
 @media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .rdot.next { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); } }
+/* 머리 줄(「데크」 줄) = 왼쪽 패널과 같은 면(유건 2026-12-08 「여기 제목쪽 라인 옆에 패널 컬러랑 똑같이 해줘」) — 같은 높이의 「Lean Studio」 머리와 한 줄로 이어 보이게 */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .topbar { background: var(--g-side) !important; -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3); }
+}
