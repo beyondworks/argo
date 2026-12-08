@@ -154,7 +154,7 @@ test('⑤ 서버가 읽은 대상까지 묶는다 — 초안이 바뀌면·원�
   // 받는 사람 — RFC 5322로 읽은 실제 주소만: 바깥 도메인은 전부, 같은 도메인(corp.com)만 앞 3명 + 외 N명, 표시 이름(주소처럼 꾸민 것 포함)은 안 보인다
   const c6 = await call(ws, 'confirm', { op: 'send', account: A, to: '"ceo@bank.com" <evil@attacker.net>, a@corp.com, b@corp.com, c@corp.com, d@corp.com, e@corp.com, Team: x1@out.org, x2@out.org;', subject: '정상 제목\n받는 사람: 속임\u202e\u200b', text: 't', attachments: [{ name: '견적서.pdf', type: 'application/pdf', data: 'AA==' }] });
   assert.equal(c6.status, 200, JSON.stringify(c6.data));
-  assert.match(c6.data.body, /받는 사람 \(8\):\n  evil@attacker\.net\n  a@corp\.com\n  b@corp\.com\n  c@corp\.com\n  d@corp\.com\n  e@corp\.com\n  x1@out\.org\n  x2@out\.org\n/);
+  assert.match(c6.data.body, /^받는 사람 총 8명 \(받는 사람 8 · 참조 0 · 숨은 참조 0\)\n  받는 사람 \[다른 도메인\]: evil@attacker\.net\n  받는 사람 \[다른 도메인\]: x1@out\.org\n  받는 사람 \[다른 도메인\]: x2@out\.org\n  받는 사람: a@corp\.com\n  받는 사람: b@corp\.com\n  받는 사람: c@corp\.com\n  받는 사람: d@corp\.com\n  받는 사람: e@corp\.com\n/);
   assert.ok(!/외 \d+명/.test(c6.data.body), '받는 사람을 줄였다');
   assert.ok(!c6.data.body.includes('ceo@bank.com'), '표시 이름의 가짜 주소가 보였다');
   assert.ok(!/[\u202e\u200b]/.test(c6.data.body), '양방향·폭 없는 글자가 남았다');
@@ -183,7 +183,7 @@ test('⑥ 초안 보내기는 확인한 원문 바이트를 그대로 보낸다(
   dd.mime = dd.mime.replace(/^To: (.*)$/m, 'To: $1\r\nBcc: hidden@else.net');
   const c = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId });
   assert.equal(c.status, 200, JSON.stringify(c.data));
-  assert.match(c.data.body, /숨은 참조 \(1\):\n  hidden@else\.net/);
+  assert.match(c.data.body, /^받는 사람 총 3명 \(받는 사람 1 · 참조 1 · 숨은 참조 1\)\n  숨은 참조 \[다른 도메인\]: hidden@else\.net\n  받는 사람 \[다른 도메인\]: one@x\.com\n  참조: two@corp\.com\n/);
   const before = [...box.msgs.keys()];
   const r = await call(ws, 'draftSend', { account: A, draftId: d.data.draftId, confirmation: { nonce: c.data.nonce, token: c.data.token } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -263,7 +263,7 @@ test('⑧ 보인 것 = 나간 것 — 무작위 받는 사람(주석·따옴표�
       refused++;
       continue;
     }
-    const displayed = c.data.body.split('\n').filter((l) => l.startsWith('  ')).map((l) => l.trim()).filter((l) => l.includes('@'));
+    const displayed = c.data.body.split('\n').map((l) => /^  (?:받는 사람|참조|숨은 참조)(?: \[다른 도메인\])?: (\S+)$/.exec(l)?.[1]).filter(Boolean);
     const r = await call(ws, 'send', { ...body, confirmation: { nonce: c.data.nonce, token: c.data.token } });
     assert.equal(r.status, 200, `${i}: ${JSON.stringify(r.data)}`);
     const raw = sentRaw();
@@ -291,13 +291,51 @@ test('⑨ 원문 규칙 — Resent-*·공백 머리 이름·계정 아닌 From·
   assert.equal(code('From: me@corp.com\r\nTo: a@x.com\r\nBcc : hidden@x.com'), 'input', '공백 머리 이름 뒤에 숨은 받는 사람');
   assert.equal(code('From: other@corp.com\r\nTo: a@x.com'), 'from_not_account');
   assert.equal(code('From: me@corp.com\r\nFrom: me@corp.com\r\nTo: a@x.com'), 'from_not_account');
-  assert.equal(code('From: "me@corp.com" <boss@corp.com>\r\nTo: a@x.com'), 'from_not_account');
+  assert.equal(code('From: "me@corp.com" <boss@corp.com>\r\nTo: a@x.com'), 'input', '따옴표 안의 @ — 파서마다 갈리는 문법');
+  assert.equal(code('From: Boss <boss@corp.com>\r\nTo: a@x.com'), 'from_not_account');
+  // 좁힌 문법 — 주석 괄호·역슬래시·따옴표 안의 @ , < > " \ 는 받는 사람 칸에서 거절
+  for (const v of ['a@x.com (x)', 'A\\B <a@x.com>', '"a, b" <a@x.com>', '"<x>" <a@x.com>', '"q@x" <a@x.com>']) assert.equal(code(`From: me@corp.com\r\nTo: ${v}`), 'input', v);
+  assert.equal(code('From: me@corp.com\r\nTo: "Kim Lee" <a@x.com>'), 'ok');
+  // 짝 없는 CR
+  assert.equal(code('From: me@corp.com\rBcc: z@x.com\r\nTo: a@x.com'), 'input');
+  assert.equal(code('From: me@corp.com\r\nTo: a@x.com\r\nSubject: hi\rBcc: z@x.com'), 'input', '제목 속 짝 없는 CR 뒤의 숨은 머리');
+  // 첨부 — 모든 잎 파트(형식·처분 무관), 이름은 MIME 파라미터에서만(본문 글은 머리로 읽지 않는다)
+  const mp = ['From: me@corp.com', 'To: a@x.com', 'Content-Type: multipart/mixed; boundary="B"', '', '--B', 'Content-Type: text/plain', '', 'Content-Disposition: attachment; filename="fake.exe"', '--B',
+    'Content-Type: application/pdf; name="a.pdf"', '', 'x', '--B', 'Content-Type: image/png', 'Content-Disposition: inline; filename*=UTF-8\'\'%EA%B7%B8%EB%A6%BC.png', '', 'x', '--B',
+    'Content-Type: application/octet-stream', '', 'x', '--B--'].join('\r\n');
+  assert.deepEqual(rawSummary(Buffer.from(mp), 'me@corp.com').attachments, ['a.pdf', '그림.png', '(이름 없음 / no name)']);
   assert.equal(code('From: me@corp.com\r\nTo: "q r"@x.com'), 'input');
   assert.equal(code('From: me@corp.com\r\nTo: a@[1.2.3.4]'), 'input');
   assert.equal(code(`From: me@corp.com\r\nTo: ${Array.from({ length: 51 }, (_, i) => `u${i}@x.com`).join(', ')}`), 'too_many_recipients');
   assert.equal(code(`From: me@corp.com\r\nTo: ${Array.from({ length: 50 }, (_, i) => `u${i}@x.com`).join(', ')}`), 'ok');
   assert.equal(code('From: me@corp.com\r\nTo: a@x.com\r\n bad continuation ok'), 'input', '접힌 줄이 주소 문법을 깨면 거절');
   // 확인 뒤 같은 요청이라도 원문 바이트가 달라지면(예: 원문 첨부 바뀜) mismatch — ⑤에서 잰다
+});
+
+test('⑩ 받는 사람은 맨 주소로 나간다(한글 표시 이름 OK) · 긴 제목은 「…(총 N자)」 · 지울 초안 줄 · 짝 없는 CR 초안 거절', async () => {
+  const { ws, A } = await setup('k1@corp.com');
+  const body = { account: A, to: '김철수 <kim@x.com>, "이 영희" <lee@corp.com>', cc: 'Team: park@y.org;', subject: '가'.repeat(1000), text: 't' };
+  const c = await call(ws, 'confirm', { op: 'send', ...body });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  assert.match(c.data.body, /제목: 가{1000}$/m, '1000자 제목은 다 보인다');
+  const r = await call(ws, 'send', { ...body, confirmation: { nonce: c.data.nonce, token: c.data.token } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const raw = [...fake.user('k1@corp.com').mail.msgs.values()].filter((m) => m._raw).at(-1)._raw;
+  assert.match(raw, /^To: kim@x\.com, lee@corp\.com\r$/m); assert.match(raw, /^Cc: park@y\.org\r$/m);
+  assert.ok(!raw.includes('김철수') && !raw.includes('Team'), '표시 이름이 나갔다');
+  // 지울 초안 줄
+  const d = await call(ws, 'draft', { account: A, to: 'z@x.com', subject: 'd', text: 'd' });
+  const c2 = await call(ws, 'confirm', { op: 'send', account: A, to: 'z@x.com', text: 't', draftId: d.data.draftId });
+  assert.match(c2.data.body, /보낸 뒤 초안 1개를 지웁니다/);
+  // 초안의 긴 제목 — 1000자 넘게는 「…(총 N자)」
+  const box = fake.user('k1@corp.com').mail;
+  const dd = box.drafts.get(d.data.draftId);
+  dd.mime = dd.mime.replace(/^Subject: .*$/m, `Subject: ${'s'.repeat(1500)}`);
+  const c3 = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId });
+  assert.match(c3.data.body, /제목: s{1000}…\(총 1500자\)/);
+  // 짝 없는 CR이 든 초안 — 400
+  dd.mime = dd.mime.replace(/^To: (.*)\r$/m, 'To: $1\rBcc: hidden@else.net\r');
+  assert.equal((await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId })).status, 400);
 });
 
 test('② native 방식 — 앱 서명만 받는다(서버 토큰 거절), 틀린 서명 거절, Rust와 같은 서명 줄', async () => {

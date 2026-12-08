@@ -228,7 +228,7 @@ async function messageOf(ws, gm, m) {
   const extra = await carried(gm, m.carry, m.keep);
   const attachments = [...partsOf(m.attachments), ...extra];
   return {
-    from: address, to: strict(m.to, 5000), cc: strict(m.cc, 5000), subject: strict(m.subject, 1000), text: strict(m.text, 2_000_000),
+    from: address, to: bareList(strict(m.to, 5000)), cc: bareList(strict(m.cc, 5000)), subject: strict(m.subject, 1000), text: strict(m.text, 2_000_000),
     html: m.html ? strict(m.html, 5_000_000) : undefined,
     inReplyTo: strict(m.inReplyTo, 1000), references: strict(m.references, 5000), attachments,
   };
@@ -246,29 +246,97 @@ function mimeOf(msg) {
 }
 
 /**
- * 나갈 원문(RFC 5322 메시지 바이트)에서 확인 창에 보일 것을 읽는다 — **보낼 바이트 그대로**에서 읽으므로 보인 것과 나가는 것이 다를 수 없다.
- * 거절(400): 머리 이름 앞뒤 공백·콜론 없는 머리 줄, Resent-* 머리, From이 계정 주소 하나가 아님(별칭 확인 불가 — from_not_account),
- * 받는 사람 칸을 RFC 5322 주소 목록으로 못 읽음·따옴표 local-part·도메인 리터럴(점 원자 주소만), 받는 사람 0명, 50명 초과(too_many_recipients).
- * 반환 { from, to[], cc[], bcc[], subject, attachments[] } — 받는 사람은 줄이거나 합치지 않고 전부(중복만 하나로)
+ * 화면이 넣은 받는 사람 칸 → 나갈 머리 값: **맨 주소(addr-spec)만** ', '로(표시 이름·주석·그룹 이름은 버린다). 표시 이름의 한글 등 8비트 글자는 읽되 버린다.
+ * 읽지 못하거나 점 원자 주소가 아니면 400. 빈 칸은 ''.
  */
-export function rawSummary(raw, account) {
-  const text = Buffer.isBuffer(raw) ? raw.toString('latin1') : String(raw);
-  const cut = text.search(/\r?\n\r?\n/);
-  const head = cut < 0 ? text : text.slice(0, cut);
+function bareList(v) {
+  if (!String(v ?? '').trim()) return '';
+  const r = parseAddressList(v, { allow8bit: true });
+  if (!r.ok) throw fail('input', 400);
+  for (const mb of r.mailboxes) if (!PLAIN_ADDR.test(mb.address)) throw fail('input', 400);
+  return [...new Set(r.mailboxes.map((mb) => mb.address))].join(', ');
+}
+
+/** 머리 블록 하나(줄 시작부터 빈 줄까지) → { fields: [[이름(소문자), 값]], body }. 접힌 줄을 잇고, 이름에 공백·콜론 없는 줄이 있으면 400 */
+function headerBlock(text) {
+  const m = /\r?\n\r?\n/.exec(text);
+  const head = m ? text.slice(0, m.index) : text;
+  const body = m ? text.slice(m.index + m[0].length) : '';
   const lines = [];
   for (const l of head.split(/\r?\n/)) {
     if (/^[ \t]/.test(l)) { if (!lines.length) throw fail('input', 400); lines[lines.length - 1] += ` ${l.trim()}`; continue; }
     if (!l) continue;
-    const m = /^([!-9;-~]+):/.exec(l); // 머리 이름 = 콜론 앞의 보이는 ASCII(공백 없음)
-    if (!m) throw fail('input', 400);
+    if (!/^[!-9;-~]+:/.test(l)) throw fail('input', 400); // 머리 이름 = 콜론 앞의 보이는 ASCII(공백 없음)
     lines.push(l);
   }
-  const fields = lines.map((l) => { const k = l.indexOf(':'); return [l.slice(0, k).toLowerCase(), l.slice(k + 1)]; });
+  return { fields: lines.map((l) => { const c = l.indexOf(':'); return [l.slice(0, c).toLowerCase(), l.slice(c + 1).trim()]; }), body };
+}
+/** 'type/sub; a=b; c="d e"' → { type, params } — 따옴표 안의 ';'를 나누지 않는다 */
+function headerParams(v) {
+  const parts = [];
+  let cur = '', q = false;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (c === '\\' && q && i + 1 < v.length) { cur += v[++i]; continue; }
+    if (c === '"') { q = !q; continue; }
+    if (c === ';' && !q) { parts.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  parts.push(cur);
+  const params = {};
+  for (const x of parts.slice(1)) { const e = x.indexOf('='); if (e > 0) params[x.slice(0, e).trim().toLowerCase()] = x.slice(e + 1).trim(); }
+  return { type: parts[0].trim().toLowerCase(), params };
+}
+/** MIME 파라미터 파일 이름 — RFC 2231 filename*(charset''퍼센트) 먼저, 그다음 filename/name(인코딩 단어). 이름 글 안의 글은 해석하지 않는다 */
+function paramName(params) {
+  for (const k of ['filename*', 'name*']) {
+    const v = params[k];
+    if (v) { const m = /^([\w-]*)'[^']*'(.*)$/.exec(v); if (m) { try { return Buffer.from(decodeURIComponent(m[2]), 'utf8').toString('utf8'); } catch { /* 아래 */ } } }
+  }
+  for (const k of ['filename', 'name']) if (params[k]) return decodeWords(params[k]);
+  return '';
+}
+/** MIME 잎 파트(본문 글 칸이 아닌 것 = 첨부)를 모두 — 깊이 10·파트 100까지. 본문 글은 머리로 읽지 않는다 */
+function mimeAttachments(text, depth = 0, out = []) {
+  if (depth > 10 || out.length > 100) throw fail('input', 400);
+  const { fields, body } = headerBlock(text);
+  const get = (k) => fields.filter(([n]) => n === k).map(([, v]) => v).join('; ');
+  const ct = headerParams(get('content-type') || 'text/plain');
+  const cd = headerParams(get('content-disposition') || '');
+  if (ct.type.startsWith('multipart/')) {
+    const b = ct.params.boundary;
+    if (!b) throw fail('input', 400);
+    const parts = [];
+    let cur = null;
+    for (const line of body.split(/\r?\n/)) {
+      if (line === `--${b}` || line === `--${b}--`) { if (cur !== null) parts.push(cur.join('\r\n')); cur = line === `--${b}--` ? null : []; if (line === `--${b}--`) break; continue; }
+      if (cur !== null) cur.push(line);
+    }
+    for (const part of parts) mimeAttachments(part, depth + 1, out);
+    return out;
+  }
+  const name = paramName(cd.params) || paramName(ct.params);
+  const textBody = (ct.type === 'text/plain' || ct.type === 'text/html') && cd.type !== 'attachment' && !name;
+  if (depth > 0 && !textBody) out.push(name || '(이름 없음 / no name)');
+  return out;
+}
+
+/**
+ * 나갈 원문(RFC 5322 메시지 바이트)에서 확인 창에 보일 것을 읽는다 — **보낼 바이트 그대로**에서 읽으므로 보인 것과 나가는 것이 다를 수 없다.
+ * 거절(400 input): 짝 없는 CR, 머리 이름 앞뒤 공백·콜론 없는 머리 줄, Resent-* 머리, 받는 사람·보낸 사람 칸의 주석 괄호·역슬래시·
+ * 「@ , < > " \」가 든 따옴표 글, RFC 5322로 못 읽음, 점 원자 주소가 아닌 주소(따옴표 local-part·도메인 리터럴), 받는 사람 0명.
+ * From이 계정 주소 하나가 아니면 from_not_account, 받는 사람 50명 초과면 too_many_recipients.
+ */
+export function rawSummary(raw, account) {
+  const text = Buffer.isBuffer(raw) ? raw.toString('latin1') : String(raw);
+  if (/\r(?!\n)/.test(text)) throw fail('input', 400); // 짝 없는 CR — 읽는 쪽마다 줄을 다르게 나눌 수 있다
+  const { fields } = headerBlock(text);
   if (fields.some(([k]) => k.startsWith('resent-'))) throw fail('input', 400);
   const all = (name) => fields.filter(([k]) => k === name).map(([, v]) => v);
   const addrs = (name) => {
     const out = [];
     for (const v of all(name)) {
+      if (/[()\\]/.test(v) || [...v.matchAll(/"([^"]*)"/g)].some((m) => /[@,<>"\\]/.test(m[1]))) throw fail('input', 400); // 파서마다 갈리는 문법은 받지 않는다
       const r = parseAddressList(v);
       if (!r.ok) throw fail('input', 400);
       for (const mb of r.mailboxes) { if (!PLAIN_ADDR.test(mb.address)) throw fail('input', 400); out.push(mb.address.toLowerCase()); }
@@ -281,24 +349,29 @@ export function rawSummary(raw, account) {
   const n = new Set([...to, ...cc, ...bcc]).size;
   if (!n) throw fail('input', 400);
   if (n > MAX_RECIPIENTS) throw fail('too_many_recipients', 400);
-  const attachments = [...text.matchAll(/Content-Disposition:[ \t]*attachment[^\r\n]*(?:\r?\n[ \t][^\r\n]*)*/gi)].map((m0) => {
-    const v = m0[0].replace(/\r?\n[ \t]+/g, ' ');
-    const star = /filename\*=UTF-8''([^;\s]+)/i.exec(v);
-    if (star) { try { return oneLine(decodeURIComponent(star[1])).slice(0, 120); } catch { /* 아래 */ } }
-    const q = /filename="([^"]*)"/i.exec(v);
-    return oneLine(decodeWords(q ? q[1] : '')).slice(0, 120) || 'file';
-  });
-  return { from: from[0], to, cc, bcc, subject: oneLine(decodeWords(all('subject').join(' '))).slice(0, 300), attachments };
+  const subject = oneLine(decodeWords(all('subject').join(' ')));
+  return { from: from[0], to, cc, bcc, subject, attachments: mimeAttachments(text).map((x) => oneLine(x)) };
 }
-/** 확인 창 글 — 받는 사람은 한 줄에 한 명씩 전부 */
-function summaryText(sm, en, kind) {
-  const list = (label, xs) => (xs.length ? [`${label} (${xs.length}):`, ...xs.map((x) => `  ${x}`)] : []);
+const SUBJECT_SHOW = 1000, NAME_SHOW = 200;
+const shown = (v, max, en) => (v.length <= max ? v : `${v.slice(0, max)}…(${en ? `${v.length} chars` : `총 ${v.length}자`})`);
+/**
+ * 확인 창 글 — 첫 줄 받는 사람 총수(To·Cc·Bcc), 그다음 숨은 참조 → 계정과 다른 도메인 → 나머지 순서로 주소를 한 줄에 하나씩 전부.
+ * 제목·첨부 이름은 다 보이고, 너무 길면 「…(총 N자)」로 자른 것을 드러낸다. 보낸 뒤 지울 초안이 있으면 그 줄.
+ */
+function summaryText(sm, en, { kind, deletesDraft = false, account = '' } = {}) {
+  const own = String(account).slice(String(account).lastIndexOf('@') + 1).toLowerCase();
+  const dom = (x) => x.slice(x.lastIndexOf('@') + 1);
+  const total = new Set([...sm.to, ...sm.cc, ...sm.bcc]).size;
+  const L = { to: en ? 'To' : '받는 사람', cc: en ? 'Cc' : '참조', bcc: en ? 'Bcc' : '숨은 참조' };
+  const rows = [...sm.bcc.map((x) => [L.bcc, x]), ...[...sm.to.map((x) => [L.to, x]), ...sm.cc.map((x) => [L.cc, x])].sort((a, b) => Number(dom(a[1]) === own) - Number(dom(b[1]) === own))];
   return [
+    en ? `Recipients: ${total} in total (To ${sm.to.length} · Cc ${sm.cc.length} · Bcc ${sm.bcc.length})` : `받는 사람 총 ${total}명 (받는 사람 ${sm.to.length} · 참조 ${sm.cc.length} · 숨은 참조 ${sm.bcc.length})`,
+    ...rows.map(([label, x]) => `  ${label}${dom(x) !== own ? (en ? ' [other domain]' : ' [다른 도메인]') : ''}: ${x}`),
     `${en ? 'From' : '보내는 계정'}: ${sm.from}`,
-    ...list(en ? 'To' : '받는 사람', sm.to), ...list(en ? 'Cc' : '참조', sm.cc), ...list(en ? 'Bcc' : '숨은 참조', sm.bcc),
-    `${en ? 'Subject' : '제목'}: ${sm.subject || (en ? '(no subject)' : '(제목 없음)')}`,
-    ...list(en ? 'Attachments' : '첨부', sm.attachments),
+    `${en ? 'Subject' : '제목'}: ${sm.subject ? shown(sm.subject, SUBJECT_SHOW, en) : (en ? '(no subject)' : '(제목 없음)')}`,
+    ...(sm.attachments.length ? [`${en ? 'Attachments' : '첨부'} (${sm.attachments.length}):`, ...sm.attachments.map((x) => `  ${shown(x, NAME_SHOW, en)}`)] : []),
     ...(kind === 'draft' ? [en ? '(sent exactly as saved in Drafts)' : '(임시 보관함에 저장된 그대로 보냅니다)'] : []),
+    ...(deletesDraft ? [en ? 'Deletes 1 draft after sending' : '보낸 뒤 초안 1개를 지웁니다'] : []),
   ].join('\n');
 }
 /** 초안 원문 — { raw(base64url), threadId, hash } */
@@ -545,14 +618,14 @@ export const MAIL_OPS = {
       const mime = mimeOf(await messageOf(ws, gm, body)); // 보낼 때와 같은 길·같은 한도로 만든 바이트
       bind = { raw: sha(mime) };
       title = en ? 'Send this email?' : '이 메일을 보낼까요?';
-      text = summaryText(rawSummary(mime, address), en, 'send');
+      text = summaryText(rawSummary(mime, address), en, { kind: 'send', deletesDraft: !!body.draftId, account: address });
     } else if (op === 'draftSend') {
       gid(body.draftId);
       const gm = await gmailFor(ws, account);
       const d = await draftRaw(gm, body.draftId); // 초안이 없으면 not_found — 확인 창을 띄우지 않는다
       bind = { raw: d.hash };
       title = en ? 'Send this draft?' : '이 초안을 보낼까요?';
-      text = summaryText(rawSummary(Buffer.from(d.raw, 'base64url'), address), en, 'draft');
+      text = summaryText(rawSummary(Buffer.from(d.raw, 'base64url'), address), en, { kind: 'draft', account: address });
     } else {
       if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.length && body.ids.length <= 1000)) throw fail('input', 400);
       if (body.ids !== undefined) body.ids.forEach(gid);

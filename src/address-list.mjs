@@ -10,7 +10,7 @@ const ATEXT = /[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]/;
 const MAX_LEN = 20_000;
 
 /** 글자 → 토큰: atom(점 포함 dot-atom 조각은 파서가 이어 붙인다)·quoted·dliteral·특수 문자. 주석과 공백은 버린다 */
-function lex(input) {
+function lex(input, { allow8bit = false } = {}) {
   const s = String(input ?? '');
   if (s.length > MAX_LEN) return { error: 'too_long' };
   const out = [];
@@ -52,9 +52,10 @@ function lex(input) {
       continue;
     }
     if ('<>@,:;.'.includes(c)) { out.push({ t: c }); i++; continue; }
-    if (ATEXT.test(c)) {
+    const at = (ch) => ATEXT.test(ch) || (allow8bit && ch > '\u007f' && !/[\p{Cc}\p{Cf}\p{Z}]/u.test(ch));
+    if (at(c)) {
       let j = i;
-      while (j < s.length && ATEXT.test(s[j])) j++;
+      while (j < s.length && at(s[j])) j++;
       out.push({ t: 'a', v: s.slice(i, j) });
       i = j;
       continue;
@@ -65,8 +66,9 @@ function lex(input) {
 }
 
 /** RFC 5322 주소 목록을 읽는다 */
-export function parseAddressList(input) {
-  const lx = lex(input);
+/** opts.allow8bit — 화면 입력 전용: 표시 이름의 한글 등 8비트 글자를 atom으로 읽는다(주소 자체는 호출부가 ASCII 점 원자로 다시 검사한다) */
+export function parseAddressList(input, opts = {}) {
+  const lx = lex(input, opts);
   if (lx.error) return { ok: false, error: lx.error };
   const tk = lx.tokens;
   let p = 0;
