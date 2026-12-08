@@ -222,7 +222,7 @@ test('사례: CSRF — 다른 사이트에서 온 쓰기는 거절, 표지 파�
   assert.equal(await readFile(tagsFile, 'utf8'), before);
 });
 
-test('표지 파일을 못 읽거나 깨졌으면 쓰기는 멈추고 파일을 그대로 둔다(빈 값으로 덮지 않는다 — 검수 HIGH-1), 목록은 빈 표지로 보인다', async () => {
+test('표지 파일을 못 읽거나 깨졌으면 쓰기는 멈추고 빈 값으로 덮지 않는다(검수 HIGH-1), 목록은 빈 표지로 보인다', async () => {
   const tagsFile = join(P.root, core.TAGS_FILE);
   await mkFolder(WS, '보존 폴더');
   await patch(WS, { rels: ['files/inbox-보고서.pdf'], folder: '보존 폴더' });
@@ -239,13 +239,18 @@ test('표지 파일을 못 읽거나 깨졌으면 쓰기는 멈추고 파일을 
     }
   } finally { await chmod(tagsFile, 0o600); }
   assert.equal(await readFile(tagsFile, 'utf8'), good, '권한 오류 뒤에도 그대로');
-  await writeFile(tagsFile, '{"v":1,"folders":[{"name":"보존 폴더"'); // 깨진 내용(쓰다 만 판)
-  const r2 = await patch(WS, { rels: ['projects/20261208_리서치/표.xlsx'], hidden: true });
-  assert.equal(r2.status, 500); assert.equal(r2.body.errorCode, 'artifact_failed');
-  assert.equal(await readFile(tagsFile, 'utf8'), '{"v":1,"folders":[{"name":"보존 폴더"', '깨진 파일도 옮기거나 덮지 않는다(동기화가 정상본으로 되돌릴 수 있게)');
+  const broken = '{"v":1,"folders":[{"name":"보존 폴더"';
+  await writeFile(tagsFile, broken); // 깨진 내용(쓰다 만 판)
   const g = await list(WS);
   assert.equal(g.status, 200); assert.deepEqual(g.body.folders, []);
-  assert.deepEqual((await readdir(P.root)).filter((n) => n.includes('corrupt')), [], 'GET이 .corrupt-로 옮기지 않는다');
+  assert.equal(await readFile(tagsFile, 'utf8'), broken, 'GET은 깨진 파일을 옮기거나 고치지 않는다');
+  const r2 = await patch(WS, { rels: ['projects/20261208_리서치/표.xlsx'], hidden: true });
+  assert.equal(r2.status, 500); assert.equal(r2.body.errorCode, 'artifact_failed');
+  const backups = (await readdir(P.root)).filter((n) => n.startsWith(`${core.TAGS_FILE}.corrupt-`));
+  assert.equal(backups.length, 1, '쓰기는 깨진 파일을 .corrupt-로 옮기고 멈춘다(동기화 손상 자가 치유가 타게 — 재검수 LOW-1)');
+  assert.equal(await readFile(join(P.root, backups[0]), 'utf8'), broken, '증거 보존');
+  await assert.rejects(readFile(tagsFile), { code: 'ENOENT' }, '빈 값으로 덮어쓰지 않았다');
+  await rm(join(P.root, backups[0]));
   await writeFile(tagsFile, good);
   await patch(WS, { rels: ['files/inbox-보고서.pdf'], folder: null });
 });

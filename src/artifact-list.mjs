@@ -12,7 +12,7 @@ import { readdir, readFile, lstat, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { paths, getDeviceId } from './workspace.mjs';
 import { withLock } from './mutex.mjs';
-import { writeJsonAtomic } from './jsonstore.mjs';
+import { writeJsonAtomic, readJson } from './jsonstore.mjs';
 import { isSecretNameRel } from './secretbox.mjs';
 import { listAgents } from './hub.mjs';
 import { sanitizeFileSlug, isReservedSlug, ROOM_FILE_SLUG } from './slug.mjs';
@@ -190,11 +190,10 @@ export async function readTags(wsId) {
   try { return cleanTags(JSON.parse(await readFile(tagsPath(wsId), 'utf8'))); } catch { return cleanTags(null); }
 }
 /** 쓰기용 — 파일이 없을 때만 빈 표지다. 권한·입출력 오류·깨진 내용이면 멈춘다(빈 값에 한 줄 더해 덮으면 폴더·표지 전부가 사라지고
-    그 판이 다른 기기로 올라간다 — 검수 HIGH-1 재현). 깨진 파일은 그대로 둔다. */
+    그 판이 다른 기기로 올라간다 — 검수 HIGH-1 재현). 깨진 파일은 readJson이 .corrupt-<ts>로 옮긴 뒤 멈춘다 — 그대로 두면 동기화가 깨진 판을
+    "로컬 변경"으로 올려 다른 기기도 굳고, 옮기면 동기화의 손상 자가 치유(원격 정상본 받기)가 탄다(재검수 LOW-1). */
 async function readTagsForWrite(wsId) {
-  let raw;
-  try { raw = await readFile(tagsPath(wsId), 'utf8'); } catch (e) { if (e?.code === 'ENOENT') return cleanTags(null); throw e; }
-  return cleanTags(JSON.parse(raw)); // 깨졌으면 SyntaxError → artifact_failed
+  return cleanTags(await readJson(tagsPath(wsId), null));
 }
 
 const FOLDER_MAX = 60;
