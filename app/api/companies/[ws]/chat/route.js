@@ -50,9 +50,9 @@ export async function POST(req, { params }) {
     const { ws } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
     const { slug, message, sessionId, attachments: rawAtt, quotes: rawQuotes } = await req.json();
-    // 인용(quotes, src/chat-quotes.mjs) — 있으면 입력 글은 비어도 된다(인용만 보내기). 없으면(null 포함) 종전 경로 그대로:
-    // 옛 화면이 인용을 글에 합쳐 보내는 경우도 여기서는 보통 글이다.
-    const hasQuotes = rawQuotes !== undefined && rawQuotes !== null;
+    // 인용(quotes, src/chat-quotes.mjs) — 있으면 입력 글은 비어도 된다(인용만 보내기). 없으면(null·빈 배열 포함) 종전 경로 그대로:
+    // 화면이 늘 목록을 실어 보내도 인용이 없는 보통 글은 400이 아니다. 옛 화면이 인용을 글에 합쳐 보내는 경우도 여기서는 보통 글이다.
+    const hasQuotes = rawQuotes !== undefined && rawQuotes !== null && !(Array.isArray(rawQuotes) && rawQuotes.length === 0);
     if (!slug || (!hasQuotes && !message?.trim())) {
       return Response.json({ error: 'slug와 message가 필요합니다' }, { status: 400 });
     }

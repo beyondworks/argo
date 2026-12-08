@@ -54,7 +54,6 @@ test('라우트 검사 — 형식이 틀린 quotes는 400 + errorCode, 러너·�
     ['문자열', 'abc', 'chat_quotes_invalid'],
     ['객체', { text: 'a' }, 'chat_quotes_invalid'],
     ['숫자', 3, 'chat_quotes_invalid'],
-    ['빈 배열', [], 'chat_quotes_invalid'],
     ['21개', Array.from({ length: 21 }, () => ok), 'chat_quotes_too_many'],
     ['text 없음', [{ note: 'n' }], 'chat_quotes_invalid'],
     ['text 공백만', [{ text: ' \n\t ' }], 'chat_quotes_invalid'],
@@ -80,6 +79,7 @@ test('라우트 검사 — 형식이 틀린 quotes는 400 + errorCode, 러너·�
   assert.equal(r.status, 400, 'quotes와 함께 온 message는 문자열이어야 한다');
   assert.equal(r.body.errorCode, 'chat_quotes_invalid');
   assert.equal((await post('q-bad', { slug: 'alpha', message: '  ' })).status, 400, 'quotes 없는 빈 글은 종전처럼 400');
+  assert.equal((await post('q-bad', { slug: 'alpha', message: '', quotes: [] })).status, 400, '빈 인용 목록 + 빈 글도 종전처럼 400');
   assert.equal(stub.state.calls.length, 0, '러너를 부르지 않는다');
   await assert.rejects(readFile(threadFile('q-bad')), /ENOENT/, '스레드 파일을 쓰지 않는다');
 });
@@ -140,12 +140,12 @@ test('지시문 — 인용만(입력 글 없음)·회사 언어 en·둘 다 보�
 test('옛 경로 — quotes 없이 합친 글을 보내면 종전 그대로(지시문 = message.trim(), 줄 모양 동일, 응답에 userMsg 없음)', async () => {
   await seed('q-legacy');
   const merged = legacyMerged([{ quote: '옛 인용', note: '옛 코멘트' }], '옛 본문');
-  for (const quotes of [undefined, null]) {
-    const r = await post('q-legacy', { slug: 'alpha', message: `\n${merged}  `, ...(quotes === null ? { quotes } : {}) });
+  for (const quotes of [undefined, null, []]) { // 빈 배열 = 인용 없음(화면이 늘 목록을 실어 보내도 보통 글은 종전 그대로)
+    const r = await post('q-legacy', { slug: 'alpha', message: `\n${merged}  `, ...(quotes !== undefined ? { quotes } : {}) });
     assert.equal(r.status, 200);
     assert.equal(r.body.userMsg, undefined);
   }
-  assert.deepEqual(stub.state.calls.map((c) => c.prompt), [merged, merged]);
+  assert.deepEqual(stub.state.calls.map((c) => c.prompt), [merged, merged, merged]);
   for (const line of await userLines('q-legacy')) {
     assert.deepEqual(Object.keys(line).sort(), ['text', 'ts', 'turnId', 'who'], '옛 줄 모양(인용 필드 없음)');
     assert.equal(line.text, merged);
