@@ -355,7 +355,8 @@ export async function saveTrace(wsId, slug, data, { now = Date.now } = {}) {
   await withLock(`trace-index:${wsId}:${sanitizeFileSlug(slug)}`, async () => {
     const idx = await readJsonLenient(indexOf(wsId, slug), null);
     const items = idx && typeof idx.items === 'object' && idx.items ? idx.items : {};
-    items[data.id] = { n: body.n, ms: body.ms, ok: body.ok, at: body.endedAt ?? now(), source: body.source };
+    const kinds = kindCounts(data.steps); // 줄이기 전 단계로 센다(200KB 상한이 가운데 단계를 빼도 종류 수는 그대로)
+    items[data.id] = { n: body.n, ms: body.ms, ok: body.ok, at: body.endedAt ?? now(), source: body.source, ...(kinds ? { kinds } : {}) };
     const kept = await pruneTraces(dirOf(wsId, slug), items, { now });
     await writeJsonAtomic(indexOf(wsId, slug), { v: 1, items: kept });
   });
@@ -436,7 +437,52 @@ export async function traceSummaries(wsId, slug, ids) {
   const want = [...new Set((ids ?? []).filter((x) => TRACE_ID_RE.test(String(x))))];
   if (!want.length) return {};
   const items = await indexItems(wsId, slug);
-  return Object.fromEntries(want.filter((id) => items[id]).map((id) => [id, { n: items[id].n, ms: items[id].ms, ok: items[id].ok }]));
+  return Object.fromEntries(want.filter((id) => items[id]).map((id) => {
+    const k = cleanKinds(items[id].kinds); // 옛 index 줄(kinds 없음)은 그대로 { n, ms, ok } — 화면은 'N단계'로 그린다
+    return [id, { n: items[id].n, ms: items[id].ms, ok: items[id].ok, ...(k ? { kinds: k } : {}) }];
+  }));
+}
+
+/* ─── 단계 종류 — Aimee 작업 묶음 요약(renderer/lib/format.ts toolKind·summarizeWork)과 같은 분류 ───
+   화면의 접힌 줄 "명령 2개 · 파일 1개 읽음 · 생각"이 이 수를 그린다(유건 요청 2026-12-08 「Aimee 코드 가져다 쓰면 되는걸?」).
+   Aimee 규칙: 생각 = think, memory_* = memory, 하위 작업·MCP 도구 = tool, 그 밖은 이름으로(Bash=command, Read=read, Glob·Grep=search,
+   WebFetch·WebSearch=web, Write·Edit·NotebookEdit=write), 모르는 이름은 Aimee의 이름 정규식 순서 그대로. */
+export const STEP_KINDS = ['think', 'command', 'read', 'search', 'web', 'write', 'memory', 'tool'];
+const EXACT_KIND = {
+  Bash: 'command', Read: 'read', Glob: 'search', Grep: 'search', LS: 'search',
+  WebFetch: 'web', WebSearch: 'web', Write: 'write', Edit: 'write', MultiEdit: 'write', NotebookEdit: 'write',
+};
+/** 단계 하나의 종류(순수) — STEP_KINDS 중 하나. 어떤 값이 와도 던지지 않는다. */
+export function stepKind(step) {
+  if (!step || typeof step !== 'object') return 'tool';
+  if (step.kind === 'think') return 'think';
+  const name = typeof step.name === 'string' ? step.name : '';
+  const bare = name.startsWith('mcp__') ? name.split('__').slice(2).join('__') : name; // mcp__서버__도구 → 도구(기억 도구 판정용)
+  if (/^memory_/.test(bare)) return 'memory'; // Aimee 노드 기억 도구와 같은 이름 규칙
+  if (step.kind === 'task' || /^(agent|goal)_/.test(name)) return 'tool'; // 하위 작업(Task·Agent·TodoWrite)·자체 도구 — Aimee contract agent → tool
+  if (Object.hasOwn(EXACT_KIND, name)) return EXACT_KIND[name];
+  if (name.startsWith('mcp__')) return 'tool'; // Aimee contract mcp → tool
+  const n = name.toLowerCase();
+  if (/(bash|shell|exec|command|run|terminal)/.test(n)) return 'command';
+  if (/(web|fetch|browse|search_web)/.test(n)) return 'web';
+  if (/(grep|glob|search|find|ls|list)/.test(n)) return 'search';
+  if (/(read|view|cat|open)/.test(n)) return 'read';
+  if (/(write|edit|patch|apply|create|delete|multiedit)/.test(n)) return 'write';
+  return 'tool';
+}
+/** 단계 목록 → 종류별 수(순수). 0인 키는 넣지 않고, 하나도 없으면 null. */
+export function kindCounts(steps) {
+  if (!Array.isArray(steps)) return null;
+  const out = {};
+  for (const s of steps) { const k = stepKind(s); out[k] = (out[k] ?? 0) + 1; }
+  return Object.keys(out).length ? out : null;
+}
+/** index에서 읽은 kinds 다듬기 — 아는 키·양의 정수만(손상된 index가 화면에 이상한 값을 넘기지 않게). */
+function cleanKinds(k) {
+  if (!k || typeof k !== 'object') return null;
+  const out = {};
+  for (const key of STEP_KINDS) if (Number.isInteger(k[key]) && k[key] > 0) out[key] = k[key];
+  return Object.keys(out).length ? out : null;
 }
 
 /* ─── 러너별 매핑 ─── */
