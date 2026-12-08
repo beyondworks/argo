@@ -73,6 +73,9 @@ export const API_MSG = {
   company_name_required: { status: 400, ko: '이름이 필요합니다', en: 'A name is required' },
   company_budget_invalid: { status: 400, ko: '예산은 0 이상의 숫자', en: 'Budget must be a number of 0 or more' },
   company_lang_invalid: { status: 400, ko: '언어는 ko 또는 en이어야 합니다', en: 'Language must be ko or en' },
+  // 회사 기본 모델(PUT defaultModel, 2026-12-08) — 기본 러너의 모델 목록 밖 id·기본 러너 없이 모델만 고른 경우
+  company_default_model_invalid: { status: 400, ko: '기본 러너에서 쓸 수 없는 모델입니다 — 목록에서 다시 골라 주세요', en: 'That model is not available on the default runner — pick one from the list' },
+  company_default_model_no_runner: { status: 400, ko: '기본 모델을 고르려면 먼저 기본 러너를 골라 주세요', en: 'Pick a default runner before choosing a default model' },
   vault_bad_request: { status: 400, ko: 'rel·content가 필요합니다', en: 'rel and content are required' },
   vault_note_only: { status: 400, ko: '주제 노트만 수정할 수 있습니다', en: 'Only topic notes can be edited' },
   vault_doc_not_found: { status: 404, ko: '문서를 찾을 수 없습니다', en: 'Document not found' },

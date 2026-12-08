@@ -234,9 +234,10 @@ test('D2. 모델 저장 검증 — 러너 목록 밖 id는 저장 시점에 거�
 test('D3. 배선 핀 — chat.mjs가 modelFallback을 두 반환 경로에 싣고, 두 catch가 surfaceRunnerFailure를 지난다', async () => {
   const src = await readFile(join(ROOT, 'src', 'chat.mjs'), 'utf8');
   assert.equal((src.match(/\.\.\.modelFallbackInfo \}/g) ?? []).length, 2, 'CLI·SDK 반환 둘 다');
-  assert.match(src, /const modelFallbackInfo = \(!resolved\.fellBack && wantModel && !knownHere\)/);
+  // 모델 판정은 한 곳(catalog-remote resolveTurnModel — 회사 기본 모델 2026-12-08). 고지 조건 자체의 행동은 test/company-default-model.test.mjs가 바꾸기 전 식과 대조해 잠근다
+  assert.match(src, /const modelFallbackInfo = turnModel\.modelFallback \? \{ modelFallback: turnModel\.modelFallback \} : \{\}/);
   assert.equal((src.match(/await surfaceRunnerFailure\(/g) ?? []).length, 2, 'CLI·SDK catch 둘 다');
-  assert.match(src, /const wantModel = normalizeModelId\(runner, modelOverride \|\| meta\.model\)/, 'alias가 실행 경로에도 적용');
+  assert.match(src, /resolveTurnModel\(runner, \{ explicit: modelOverride \|\| meta\.model, fellBack: !!resolved\.fellBack,/, 'alias가 실행 경로에도 적용(resolveTurnModel 안의 normalizeModelId)');
   const thread = await readFile(join(ROOT, 'src', 'thread.mjs'), 'utf8');
   assert.equal((thread.match(/\.\.\.\(modelFallback \? \{ modelFallback \} : \{\}\)/g) ?? []).length, 2, '크루 메시지 두 push 지점');
   const route = await readFile(join(ROOT, 'app', 'api', 'companies', '[ws]', 'chat', 'route.js'), 'utf8');

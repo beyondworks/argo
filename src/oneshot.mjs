@@ -8,7 +8,7 @@ import { nativeOneShot, nativeRunnerEnabled } from './engine/native-query.mjs'; 
 import { paths } from './workspace.mjs';
 import { beginOneShot } from './turn-abort.mjs'; // 앱 셸 자동 업데이트의 작업 중 확인(app/api/app-busy)이 단발 실행도 세게
 import { loadCapabilities } from './capabilities.mjs';
-import { effectiveModels, normalizeModelId, loadRemoteCatalog, openrouterFallbackModel } from './runners/catalog-remote.mjs'; // 오버레이 반영(분리 검수 MEDIUM-3)
+import { effectiveModels, normalizeModelId, loadRemoteCatalog, openrouterFallbackModel, resolveTurnModel } from './runners/catalog-remote.mjs'; // 오버레이 반영(분리 검수 MEDIUM-3)
 import { runnerStatus, unsupportedMethodStatus, unsupportedMethodNotice, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, DEEPSEEK_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, RUNNERS, authExcludedNoRunnerMsg, excludeWith, externalExec, grokCreditNotice, isGrokCreditError, isProcessCrash, isOpenRouterCreditError, isOpenRouterLimitError, isSwallowedSdkError, resolveRunner, runnerCredEnv, sdkEnvFor, visibleRunnerNamesLine, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL } from './runners.mjs';
 
 /** 단발 프롬프트 1회 실행 — resolveRunner로 가용 러너를 고르고(SDK 또는 벤더 CLI), 실패하면 그 러너를
@@ -107,11 +107,19 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
       : runner === 'gemini' ? (known(want) ? want : GEMINI_DEFAULT_MODEL)
       : runner === 'codex' ? (known(want) ? want : CODEX_DEFAULT_MODEL)
       : (model || null);
+    // 회사 기본 모델(설정 → 기본 러너·모델) — 호출자가 모델을 넘기지 않았고 러너를 고정하지 않은(pin·only 없음) 원샷이 회사 기본 러너로 돌 때만.
+    // 판정은 크루 턴과 같은 한 곳(resolveTurnModel): 다른 러너로 돌면 쓰지 않고, 단종 id는 대체 id로, 목록 밖 id는 버려 위 러너 기본(osModel)으로 돈다.
+    // 게이트 모델(유료 요금제 전용 등)은 원샷에 쓰지 않는다 — 크루 턴과 달리 원샷에는 게이트 강등 재시도가 없어, 권한 없는 계정이면 영입 카드·루틴 초안이
+    // 실패하거나 자가치유로 다른 벤더로 넘어간다(분리 검수 MEDIUM). 그때는 종전처럼 러너 기본.
+    const coPick = (!model && !pin && !only)
+      ? resolveTurnModel(runner, { defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '' }).eff : '';
+    const coModel = coPick && !effectiveModels(runner).find((m) => m.id === coPick)?.gated ? coPick : '';
+    const sendModel = coModel || osModel;
     if (onText) try { onText(null); } catch { /* 호출자 오류가 실행을 끊지 않게 */ } // 흘려받기 새 시작 — 크래시 재시도로 다시 들어오면 호출자가 모은 글자를 비운다
     if (nativeRunnerEnabled(runner)) {
       // 네이티브 엔진(P-A') — 도구 없는 단발 호출. 오류는 `API Error: <status> …`로 던져 아래 catch(자가치유·안내)가 그대로 받는다.
       let r;
-      try { r = await nativeOneShot({ env: sdkEnv, model: osModel, prompt, signal: ac.signal, lang }); }
+      try { r = await nativeOneShot({ env: sdkEnv, model: sendModel, prompt, signal: ac.signal, lang }); }
       catch (e) {
         // SDK 경로는 삼킨 오류 텍스트를 아래에서 openrouter-credit/limit 접두로 승격하지만 네이티브는 바로 throw라 승격 지점을 지나지
         // 않았다(분리 검수 HIGH-2: 429가 말없이 타 벤더 자가치유로 갈아탐 — 2R 검수 M1 위반). 같은 접두로 승격해 같은 catch 갈래를 태운다.
@@ -138,7 +146,7 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
         // openrouter는 카탈로그 검증 — 호출자가 넘긴 타 러너용 모델(예: consolidate의 claude-haiku
         // 하드코딩)이 그대로 나가면 OpenRouter에 없는 id라 400으로 전멸한다(2R 검수 H1: openrouter-only
         // 회사의 기억 정리 100% 실패). 카탈로그 밖 id는 기본 모델로 강등(chat.mjs 경로와 동일 원칙).
-        ...(osModel ? { model: osModel } : {}),
+        ...(sendModel ? { model: sendModel } : {}),
         ...sdkTune,
         ...(onText ? { includePartialMessages: true } : {}), // 흘려받기 — 받은 글자 조각을 호출자에게 바로 넘긴다
       },
