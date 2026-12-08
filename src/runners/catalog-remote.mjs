@@ -20,6 +20,10 @@ import { writeJsonAtomic } from '../jsonstore.mjs';
 import { DEFAULT_CONTEXT_TOKENS } from '../engine/compact.mjs';
 
 export const SCHEMA = 1;
+/** 원격 카탈로그에 칸을 실어도 되는 러너 — v0.1.129까지의 앱이 아는 러너만. 그 판들의 validateOverlay는 모르는 러너 칸이 하나라도 있으면 오버레이
+    전체를 버린다(폐기 별칭이 옛 앱에서 모두 사라진다). 생성(scripts/gen-model-catalog.mjs)과 발행 관문(scripts/release-assets.mjs)이 같이 쓴다.
+    새 러너(deepseek, 2026-12-08)는 넣지 않는다 — 별칭이 필요해지면 그 판들이 충분히 사라진 뒤 더한다. */
+export const OVERLAY_RUNNERS_V1 = Object.freeze(['claude', 'codex', 'gemini', 'antigravity', 'kimi', 'openrouter', 'grok', 'glm']);
 export const CATALOG_TTL_MS = 20 * 60_000; // Hermes DEFAULT_TTL_MINUTES = 20과 같은 값
 export const REMOTE_CATALOG_URL = 'https://github.com/beyondworks/argo-agent/releases/latest/download/model-catalog.json';
 export const cacheFile = () => join(process.env.ARGO_CACHE_DIR || join(homedir(), '.argo', 'cache'), 'model-catalog.json');
@@ -34,7 +38,10 @@ export function validateOverlay(o) {
   if (!o || typeof o !== 'object' || o.schema !== SCHEMA || !o.runners || typeof o.runners !== 'object') return null;
   const runners = {};
   for (const [rid, spec] of Object.entries(o.runners)) {
-    if (!RUNNERS[rid] || !spec || typeof spec !== 'object') return null;
+    // 이 판이 모르는 러너 칸은 건너뛴다(앞으로 붙는 러너 대비). 예전엔 오버레이 전체를 버려, 새 러너(deepseek, 2026-12-08)를 실은 카탈로그를 받은
+    // 옛 앱이 다른 러너의 폐기 별칭까지 잃었다. 아는 러너의 칸 모양이 틀리면 그대로 전체 거절(부분 수용 없음).
+    if (!Object.hasOwn(RUNNERS, rid)) continue;
+    if (!spec || typeof spec !== 'object') return null;
     const add = Array.isArray(spec.add) ? spec.add : [];
     const retire = Array.isArray(spec.retire) ? spec.retire : [];
     const alias = spec.alias && typeof spec.alias === 'object' ? spec.alias : {};

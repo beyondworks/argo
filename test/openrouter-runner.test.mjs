@@ -22,14 +22,15 @@ test('등록: sdk-compat 계열 + BYOK apikey 단일 (CLI 래핑 금지)', () =>
   assert.ok(RUNNER_AUTH.openrouter?.keyUrl?.includes('openrouter.ai'));
 });
 
-test('카탈로그: 스모크 전수 통과 유료 10종·무료 2종 + 기본 모델 포함 + 첫 항목=기본(러너 전환 관례)', () => {
+test('카탈로그: 스모크 전수 통과 유료 10종·무료 1종 + 기본 모델 포함 + 첫 항목=기본(러너 전환 관례)', () => {
   const ids = (RUNNERS.openrouter.models ?? []).map((m) => m.id);
   // 유료 = 2026-07-27 스모크 8/8 + 2026-09-01 스모크 3/3(x-ai/grok-4.6·z-ai/glm-5.3·google/gemini-3.7-flash).
   // 이 수를 올리려면 scripts/openrouter-smoke.mjs 실키 통과가 선행돼야 한다(같은 날 anthropic/claude-fable-5.1은
   // 402 잔액으로 미등재 — 통과 전엔 세지 않는다).
   // 2026-09-08: deepseek/deepseek-v4-pro 404 "Model not found"(서빙 종료) 제거 → 10.
   assert.equal(ids.filter((i) => !i.endsWith(':free')).length, 10, '유료 10종 — 스모크 확정본(8/8 + 3/3 − deepseek-v4-pro 404)');
-  assert.equal(ids.filter((i) => i.endsWith(':free')).length, 2, '무료 2종 — 크레딧 0 체험 진입로(2026-09-08 재스모크: minimax-m3·m2.7 404 무료 종료 제거, nemotron-3.5-lightning 2/2 편입·온보딩 기본)');
+  // 2026-12-08: nemotron-3-super:free가 벤더 목록에서 사라져(11-16부터, 12-08 재확인) 코드 목록에서도 뺐다 — 무료 1종(온보딩 기본).
+  assert.equal(ids.filter((i) => i.endsWith(':free')).length, 1, '무료 1종 — 크레딧 0 체험 진입로(nemotron-3.5-lightning, 온보딩 기본)');
   // 스모크 스크립트의 기본 후보 목록이 카탈로그와 어긋나면 "인자 없이 돌린 스모크 통과"가 거짓 안심이 된다(검수 MEDIUM-3)
   const smoke = readFileSync(new URL('../scripts/openrouter-smoke.mjs', import.meta.url), 'utf8');
   for (const id of ids) assert.ok(smoke.includes(`'${id}'`), `스모크 CANDIDATES에 카탈로그 id 누락: ${id}`);
@@ -200,9 +201,9 @@ test('강등 목적지 단일 관문 — :free id는 무료(온보딩 기본)로
   // 온보딩 기본이 오버레이로 죽었을 때: alias 목적지가 add돼 있으면 그리로, 없으면 첫 유효 무료 모델로 — 죽은 상수가 벤더로 나가지 않는다
   const aliased = validateOverlay({ schema: 1, runners: { openrouter: { add: [{ id: 'v/alive:free', label: 'a', free: true }], retire: [OPENROUTER_ONBOARD_MODEL], alias: { [OPENROUTER_ONBOARD_MODEL]: 'v/alive:free' } } } });
   assert.equal(openrouterFallbackModel('x/dead:free', aliased), 'v/alive:free');
-  const broken = validateOverlay({ schema: 1, runners: { openrouter: { add: [], retire: [OPENROUTER_ONBOARD_MODEL], alias: { [OPENROUTER_ONBOARD_MODEL]: 'v/never-added:free' } } } });
-  const firstFree = RUNNERS.openrouter.models.find((m) => m.free && m.id !== OPENROUTER_ONBOARD_MODEL)?.id;
-  assert.ok(firstFree, '코드 카탈로그 무료 2종 이상 전제(1종이면 이 단언은 성립 불가 — 카탈로그 주석 참고)');
+  // 다른 무료 모델은 오버레이 add로 둔다(코드 목록의 무료는 2026-12-08부터 1종) — alias 목적지가 아닌 무료 모델로 내려가는 갈래를 그대로 본다
+  const broken = validateOverlay({ schema: 1, runners: { openrouter: { add: [{ id: 'v/other:free', label: 'o', free: true }], retire: [OPENROUTER_ONBOARD_MODEL], alias: { [OPENROUTER_ONBOARD_MODEL]: 'v/never-added:free' } } } });
+  const firstFree = 'v/other:free';
   assert.equal(openrouterFallbackModel('x/dead:free', broken), firstFree, 'alias 목적지 미등재면 같은 티어 첫 유효 모델');
   assert.equal(openrouterFallbackModel('paid/dead', broken), OPENROUTER_DEFAULT_MODEL, '유료 강등은 무료 오버레이 사고에 영향받지 않는다');
   const chat = await readFile(new URL('../src/chat.mjs', import.meta.url), 'utf8');

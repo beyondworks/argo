@@ -33,7 +33,7 @@ for (const product of ['argo', 'argo-messenger']) {
     if (product === 'argo') {
       unlinkSync(join(dir, 'model-catalog.json'));
       assert.throws(() => releaseManifest(dir, product, '1.2.3'));
-      for (const invalid of ['', 'invalid JSON', 'null', '{}', JSON.stringify({ schema: 1, runners: [] }), JSON.stringify({ schema: 1, runners: { unknown: {} } }), JSON.stringify({ schema: 1, runners: { openrouter: { add: [{ id: '' }] } } })]) {
+      for (const invalid of ['', 'invalid JSON', 'null', '{}', JSON.stringify({ schema: 1, runners: [] }), JSON.stringify({ schema: 1, runners: { unknown: {} } }), JSON.stringify({ schema: 1, runners: { deepseek: { add: [], retire: [], alias: {} } } }) /* 새 앱 러너 — v0.1.129까지의 앱은 오버레이 전체를 버린다 */, JSON.stringify({ schema: 1, runners: { openrouter: { add: [{ id: '' }] } } })]) {
         put('model-catalog.json', invalid);
         assert.throws(() => releaseManifest(dir, product, '1.2.3'), `catalog: ${invalid}`);
       }

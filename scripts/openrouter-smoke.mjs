@@ -14,7 +14,7 @@ const BASE = process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api';
 const CANDIDATES = process.argv.slice(2).length ? process.argv.slice(2) : [
   // 카탈로그와 동기화(2026-09-08) — 이 목록이 낡으면 인자 없는 실행이 신규 등재분을 검증하지 않는다(검수 MEDIUM-3).
   // 카탈로그를 바꾸면 여기도 같이: RUNNERS.openrouter.models의 id 전부.
-  'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3-super-120b-a12b:free',
+  'nvidia/nemotron-3.5-lightning:free',
   'anthropic/claude-haiku-4.5', 'openai/gpt-5.5', 'google/gemini-3.7-flash', 'x-ai/grok-4.6', 'x-ai/grok-4.5',
   'minimax/minimax-m3', 'qwen/qwen3.7-max', 'moonshotai/kimi-k3', 'z-ai/glm-5.3', 'z-ai/glm-5.2',
 ];
