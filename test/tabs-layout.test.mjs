@@ -62,8 +62,8 @@ test('설정 — 카드 20개가 정확히 한 탭에만, 순서는 작은 카�
     assert.equal(cardCount(row), 1, `${solo} 행에는 카드 하나`);
   }
   // 짝지은 행: 회사 정보+제원(2), 언어·크루 언어·배율(3), 기기·업데이트·권한(3), 내보내기·보관함(2)
-  assert.equal(cardCount(rows.find((r) => r.includes('onSubmit={saveName}'))), 2, '회사 정보·제원 한 행');
-  assert.equal(cardCount(rows.find((r) => r.includes('<LanguageCard />'))), 3, '언어·크루 언어·배율 한 행');
+  assert.equal(cardCount(rows.find((r) => r.includes('onSubmit={saveName}'))), 1, '회사 정보 한 행 — 제원 카드는 뺐다(유건 2026-12-08 「제원 빼」)');
+  assert.equal(cardCount(rows.find((r) => r.includes('<LanguageCard />'))), 2, '언어(화면 언어 + 에이전트 응답 언어를 한 카드로 합침, 유건 2026-12-08 「언어카드 하나에 에이전트 응답 언어까지 합쳐」)·배율 한 행');
   assert.equal(cardCount(rows.find((r) => r.includes('<DevicesCard'))), 3, '기기·업데이트·권한 한 행');
   assert.equal(cardCount(rows.find((r) => r.includes('<ExportCard'))), 2, '내보내기·보관함 한 행');
   assert.match(src, /<Tabs label=\{t\('settings\.tab\.label'\)\} value=\{tab\} onChange=\{setTab\} className="settings-tabs"/, '공용 Tabs 배선');
@@ -71,7 +71,7 @@ test('설정 — 카드 20개가 정확히 한 탭에만, 순서는 작은 카�
   for (const id of ids) assert.match(src, new RegExp(`\\{tab === '${id}' && \\(\\n\\s*<div className="cardcols" data-tab-pane="${id}">`), `${id} 게이트 = pane`);
   assert.equal((src.match(/\{tab === '/g) ?? []).length, 5, '탭 조건은 정확히 5개(false && 같은 앞세움 없음)');
   assert.equal((src.match(/<div className="cardcols" data-tab-pane="/g) ?? []).length, 5, '탭 본문 5개 전부 행 묶음(.cardcols > .cardrow)');
-  assert.equal((src.match(/<div className="cardrow">/g) ?? []).length, 20, '행 수: 일반 5(회사정보·언어묶음·풀오토·테마·가져오기)·AI 1·연결 5(알림 받을 메신저·텔레그램·슬랙·메신저·커넥터)·기기 7(터미널 명령 argo 한 행 추가)·위험 2(보관한 회사 되돌리기 2026-10-05)');
+  assert.equal((src.match(/<div className="cardrow">/g) ?? []).length, 21, '행 수: 일반 5(회사정보·언어묶음·풀오토·테마·가져오기)·AI 2(기본 러너·모델 2026-12-08 「설정쪽에서 기본 러너와 모델 선택해놓는 기능」)·연결 5(알림 받을 메신저·텔레그램·슬랙·메신저·커넥터)·기기 7(터미널 명령 argo 한 행 추가)·위험 2(보관한 회사 되돌리기 2026-10-05)');
   assert.doesNotMatch(src, /gridColumn: '1 \/ -1'/, '카드 안 전폭 인라인 잔재 없음(행이 폭을 정한다)');
   assert.doesNotMatch(src, /function Section\(/, '옛 Section 래퍼 제거');
 });

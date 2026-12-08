@@ -15,7 +15,9 @@ import { sideParam, withSide } from '../split.mjs';
 import { useSplitAlive } from '../split-alive';
 import styles from './responsive.module.css';
 import { dispZoom } from '../zoom-math.mjs'; // 표시 배율 — 커서(뷰포트 px)→CSS px 환산(#334)
-import { vaultSaveOutcome, stripFrontmatter } from './vault-doc.mjs'; // 편집 충돌 판정(F6)·읽기 화면 frontmatter 제거(UX-A11)
+import { vaultSaveOutcome, stripFrontmatter } from './vault-doc.mjs';
+import { useTheme } from '../../../theme';
+import { ImportCard } from '../import-card'; // 기억 설정 탭 — 옵시디언 볼트 가져오기(유건 2026-12-08 「볼트 가져오기도 이 쪽에 있으면 좋지」) // 편집 충돌 판정(F6)·읽기 화면 frontmatter 제거(UX-A11)
 
 const GRAPH_TAB = { id: 'graph', kind: 'graph', root: null };
 const MAX_TABS = 10;
@@ -173,6 +175,119 @@ function Vault({ params }) {
   // 트리 클릭: 기본 = 포커스 창에서 열기, ⌘/Alt 클릭 = 옆 창에 열기(옵시디언 ⌘클릭 관례)
   const rowOpen = (rel, e) => openDoc(rel, { split: !!(e?.metaKey || e?.altKey) });
   const graphActive = activeTab?.kind === 'graph';
+
+  // ── 에이미 기억 결(유건 2026-12-08 「기억 페이지도 Aimee 디자인으로 적용해줘」) — 글래스 테마만.
+  //    탐색기는 왼쪽 패널(에이전트 목록 자리, layout의 #argo-side-slot)로, 본문은 「◎ 기억 N개」 머리 + 그래프가 채우고,
+  //    문서·점검·기억 설정은 오른쪽 창의 탭으로 연다(닫으면 그래프만). 다른 테마는 아래 종전 화면 그대로.
+  const { theme } = useTheme();
+  const glass = String(theme ?? '').startsWith('aimee');
+  const [slot, setSlot] = useState(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => { if (!glass) { setSlot(null); return; } let n = 0; const find = () => { const el = document.getElementById('argo-side-slot'); if (el) setSlot(el); else if (n++ < 20) setTimeout(find, 100); }; find(); }, [glass]);
+  if (glass) {
+    const pane = panes[0];
+    const graphTab = pane.tabs.find((tb) => tb.kind === 'graph') ?? GRAPH_TAB;
+    const sideTabs = panes.flatMap((p) => p.tabs).filter((tb) => tb.kind !== 'graph');
+    const sideActive = sideTabs.find((tb) => tb.id === pane.active) ?? sideTabs[sideTabs.length - 1] ?? null;
+    const paneOf = (tabId) => (panes.find((p) => p.tabs.some((tb) => tb.id === tabId)) ?? pane).id;
+    const openSettings = () => openTab({ id: 'settings', kind: 'settings' });
+    const closeAll = () => { setPanes([{ id: 1, tabs: [graphTab], active: 'graph' }]); setFocusPane(1); setWide(false); };
+    const tabTitle = (tb) => (tb.kind === 'settings' ? t('vault.settingsTab') : tb.kind === 'compose' ? t('vault.knowledgeNote') : (docs ?? []).concat(projects ?? []).find((d) => d.rel === tb.rel)?.title ?? tb.rel.split('/').pop());
+    const DOTS = ['#8bd17c', '#a78bfa', '#f59e7b', '#5ec8e5', '#f472b6', '#facc15', '#60a5fa', '#34d399'];
+    const tree = (
+      <div className="vs-tree">
+        <div className="vs-head">
+          <span className="vs-title">{t('nav.memory')}</span>
+          <button className="vs-tb" onClick={() => setSort((x) => (x === 'mtime' ? 'name' : 'mtime'))} aria-label={sort === 'mtime' ? t('vault.sortTime') : t('vault.sortName')} data-tip={sort === 'mtime' ? t('vault.sortTime') : t('vault.sortName')}><Icon name="sort" size={14} /></button>
+          <button className="vs-tb" onClick={() => setTreeGen((g) => g + 1)} aria-label={t('vault.collapseAll')} data-tip={t('vault.collapseAll')}><Icon name="collapse" size={14} /></button>
+          <button className="vs-tb" onClick={openCompose} aria-label={t('vault.writeNote')} data-tip={t('vault.writeNote')}><Icon name="plus" size={14} /></button>
+        </div>
+        <label className="vs-search"><Icon name="search" size={13} />
+          <input suppressHydrationWarning value={q} onChange={(e) => setQ(e.target.value.toLowerCase())} placeholder={t('vault.searchTree')} aria-label={t('vault.searchTree')} {...imeGuard} />
+        </label>
+        {consolidateMsg && <p className="vs-msg">{consolidateMsg}</p>}
+        <div className="vs-scroll">
+          {docs === null ? <Skeleton h={140} /> : (<>
+            {q && visible.length === 0 && visibleProjects.length === 0 && <p className="vs-msg">{t('vault.noMemoryMatch')}</p>}
+            <Folder label={t('vault.tree.notes')} icon="doc" count={notes.length} gen={treeGen}>
+              {sortDocs(notes).map((d) => <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+            </Folder>
+            <Folder label={t('vault.tree.projects')} icon="folder" count={visibleProjects.length} gen={treeGen}>
+              {projectGroups.map(([name, files], gi) => (
+                <Folder key={name} label={splitFolderLabel(name).title} title={name} icon="folder" count={files.length} dot={DOTS[gi % DOTS.length]} gen={treeGen}>
+                  {files.map((d) => d.binary ? (
+                    <a key={d.rel} className="row" download href={`/api/companies/${ws}/files?rel=${encodeURIComponent(d.rel)}&download=1`}
+                      onClick={artifactDownload(`/api/companies/${ws}/files?rel=${encodeURIComponent(d.rel)}`, d.rel.split('/').pop())}
+                      style={{ textDecoration: 'none', color: 'inherit', paddingLeft: 21 }} title={`${fmtSize(d.size)} · ${t('vault.download')}`}>
+                      <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{d.title}</span>
+                    </a>
+                  ) : <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+                </Folder>
+              ))}
+            </Folder>
+            <Folder label={t('vault.tree.conversations')} icon="pulse" count={convs.length} gen={treeGen}>
+              {sortDocs(convs).map((d) => <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+            </Folder>
+            <Folder label={t('vault.tree.journal')} icon="clock" count={journals.length} gen={treeGen}>
+              {sortDocs(journals).map((d) => <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+            </Folder>
+            {docs.length === 0 && (projects?.length ?? 0) === 0 && <p className="vs-msg">{t('vault.empty')}</p>}
+          </>)}
+        </div>
+        <div className="vs-foot">
+          <button className="row" onClick={consolidate} disabled={consolidating} data-tip={t('vault.consolidateHint')}>{consolidating ? <Spinner size={13} /> : <Icon name="bolt" size={15} />}<span>{t('vault.checkup')}</span></button>
+          <button className={`row${sideActive?.kind === 'settings' ? ' active' : ''}`} onClick={openSettings}><Icon name="settings" size={15} /><span>{t('vault.settingsTab')}</span></button>
+        </div>
+      </div>
+    );
+    return (
+      <div className="vg">
+        {slot ? createPortal(tree, slot) : null}
+        <div className="vg-main">
+          <div className="vg-head">
+            <Icon name="memory" size={16} />
+            <span className="vg-title">{t('nav.memory')}</span>
+            <span className="vg-sub">{docs ? t('vault.headCount', { n: docs.length, p: projects?.length ?? 0 }) : ''}</span>
+            <button className="vs-tb" onClick={openSettings} aria-label={t('vault.settingsTab')} data-tip={t('vault.settingsTab')}><Icon name="settings" size={14} /></button>
+            {graphTab.root && <button className="chip vg-back" onClick={() => openGraph(null)}>{t('graph.backToAll')}</button>}
+          </div>
+          <div className="vg-graph">
+            {docs === null || !meta ? <Skeleton h={320} style={{ margin: 18 }} /> : (
+              <Graph2D key={graphTab.root ?? 'all'} docs={docs} agents={meta.agents ?? []} onSelectDoc={(rel) => openDoc(rel)} focusRel={graphTab.root} height="100%" />
+            )}
+          </div>
+        </div>
+        {sideActive && (
+          <div className={`vg-side${wide ? ' wide' : ''}`}>
+            <div className="vg-tabs" role="tablist">
+              {sideTabs.map((tb) => (
+                <div key={tb.id} role="tab" aria-selected={tb.id === sideActive.id} className={`vg-tab${tb.id === sideActive.id ? ' on' : ''}`} onClick={() => activateTab(paneOf(tb.id), tb.id)} title={tabTitle(tb)}>
+                  {tb.kind === 'doc' && <span className="vs-dot" style={{ background: DOTS[Math.abs([...tb.rel].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % DOTS.length] }} aria-hidden="true" />}
+                  {tb.kind === 'settings' && <Icon name="settings" size={13} />}
+                  <span className="vg-tab-title">{tabTitle(tb)}</span>
+                  <button className="vg-tab-x" onClick={(e) => { e.stopPropagation(); closeTab(paneOf(tb.id), tb.id); }} aria-label={t('vault.closeTab')}><Icon name="plus" size={12} style={{ transform: 'rotate(45deg)' }} /></button>
+                </div>
+              ))}
+              <span style={{ flex: 1 }} />
+              <button className="vs-tb" onClick={() => setWide((v) => !v)} aria-label={t(wide ? 'vault.narrow' : 'vault.widen')} data-tip={t(wide ? 'vault.narrow' : 'vault.widen')}><Icon name={wide ? 'collapse' : 'external'} size={13} /></button>
+              <button className="vs-tb" onClick={closeAll} aria-label={t('vault.closeSide')} data-tip={t('vault.closeSide')}><Icon name="plus" size={14} style={{ transform: 'rotate(45deg)' }} /></button>
+            </div>
+            <div className="vg-body">
+              {sideActive.kind === 'settings' ? (
+                <div className="vg-settings"><ImportCard ws={ws} /></div>
+              ) : sideActive.kind === 'compose' ? (
+                <ComposeView ws={ws} t={t} onSaved={async (rel) => { await loadDocs(); closeTab(paneOf('compose'), 'compose'); openDoc(rel); window.dispatchEvent(new Event('argo:refresh')); }} onCancel={() => closeTab(paneOf('compose'), 'compose')} />
+              ) : (
+                <DocView key={sideActive.rel} ws={ws} rel={sideActive.rel} docs={docs} projects={projects} t={t}
+                  onOpen={(rel) => openDoc(rel)} onGraph={() => openGraph(sideActive.rel)} onChanged={loadDocs}
+                  onDeleted={() => { closeTab(paneOf(sideActive.id), sideActive.id); loadDocs(); }} />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -471,15 +586,18 @@ function splitFolderLabel(name) {
 }
 
 /** 폴더 행 — 옵시디언/VS Code 탐색기: 캐럿 + 이름. 카운트·아이콘·칩 없음. gen이 바뀌면(모두 접기) 접힌다(루트 제외). */
-function Folder({ label, title, open: initialOpen = false, root = false, gen = 0, children }) {
+function Folder({ label, title, open: initialOpen = false, root = false, gen = 0, icon = null, count = null, dot = null, children }) {
   const [open, setOpen] = useState(root || initialOpen);
   useEffect(() => { if (gen > 0 && !root) setOpen(false); }, [gen, root]);
   return (
     <div>
-      <button className="row" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={title ?? label}>
+      <button className={`row${icon ? ' vs-folder' : ''}`} onClick={() => setOpen((v) => !v)} aria-expanded={open} title={title ?? label}>
         {/* 선 쉐브론 — 채운 ▸ 금지(유건 2026-12-08) */}
         <span aria-hidden="true" style={{ display: 'inline-flex', width: 12, flex: 'none', justifyContent: 'center', transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .12s', color: 'var(--fg-3)' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
+        {icon && <span className="vs-folder-icon" aria-hidden="true"><Icon name={icon} size={15} /></span>}
         <span style={{ minWidth: 0, flex: 1, fontWeight: root ? 600 : 500, color: 'var(--fg)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{label}</span>
+        {count != null && <span className="vs-count">{count}</span>}
+        {dot && <span className="vs-dot" style={{ background: dot }} aria-hidden="true" />}
       </button>
       {open && <div className="tree-kids">{children}</div>}
     </div>

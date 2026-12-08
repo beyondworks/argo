@@ -301,14 +301,21 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
         star4(plain, q.x, q.y, r * 1.35);
       }
       const dim = anyFocus ? 0.22 : 1;
-      ctx.fillStyle = `rgba(${INK}, ${(OBS ? 0.42 : 0.5) * dim})`; ctx.fill(plain);
+      if (OBS) { // 에이미 기억 그래프 결(유건 2026-12-08 「기억 페이지도 Aimee 디자인으로」) — 흰 점 무리에 은은한 빛(바탕이 비치는 안개)
+        ctx.save(); ctx.shadowColor = `rgba(${INK}, ${0.55 * dim})`; ctx.shadowBlur = 10;
+        ctx.fillStyle = `rgba(${INK}, ${0.62 * dim})`; ctx.fill(plain); ctx.restore();
+      } else { ctx.fillStyle = `rgba(${INK}, ${0.5 * dim})`; ctx.fill(plain); }
       for (const [i, q, r, f] of specials) {
         const n = graph.nodes[i];
         const a = anyFocus ? Math.max(f, 0.22) : 1;
-        if (OBS) { // 옵시디언 결 — 크루·허브·뿌리·호버는 라임 점, 그 밖의 특별 점은 회색. 광륜·십자 빛살 없음
-          const lit = n.type === 'agent' || hubs.has(i) || i === rootIdx || (anyFocus && f > 0.5);
-          ctx.fillStyle = lit ? `rgba(${ACCENT}, ${0.95 * a})` : `rgba(${INK}, ${0.45 * a})`;
-          const cp = new Path2D(); star4(cp, q.x, q.y, r * (hubs.has(i) || i === rootIdx ? 1.7 : 1.4)); ctx.fill(cp);
+        if (OBS) { // 에이미 결 — 허브·뿌리·크루는 더 밝고 큰 흰 점 + 빛, 지금 보는 묶음(호버·초점)만 강조색(라임) 빛
+          const hot = anyFocus && f > 0.5;
+          const big = hubs.has(i) || i === rootIdx;
+          ctx.save();
+          ctx.shadowColor = hot ? `rgba(${ACCENT}, ${0.9 * a})` : `rgba(${INK}, ${0.7 * a})`; ctx.shadowBlur = big || hot ? 18 : 12;
+          ctx.fillStyle = hot ? `rgba(${ACCENT}, ${0.95 * a})` : `rgba(${INK}, ${(big || n.type === 'agent' ? 0.95 : 0.7) * a})`;
+          const cp = new Path2D(); star4(cp, q.x, q.y, r * (big ? 1.9 : 1.5)); ctx.fill(cp);
+          ctx.restore();
           continue;
         }
         if (n.type === 'agent') { // 크루 = 다이아몬드 표식(별과 모양으로 구분 — 색을 더 안 쓴다)

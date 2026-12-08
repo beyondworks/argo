@@ -1532,3 +1532,56 @@
 @media (min-width: 901px) {
   :root[data-theme^='aimee'] .topbar { background: var(--g-side) !important; -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3); }
 }
+
+/* ==== 기억 화면 — 에이미 기억 결(유건 2026-12-08 「기억 페이지도 Aimee 디자인으로 적용해줘」 「볼트 가져오기도 이 쪽에 있으면 좋지」) ==== */
+/* 왼쪽 패널: 에이전트 목록 대신 기억 탐색기(기억 화면이 #argo-side-slot에 그려 넣는다) */
+:root[data-theme^='aimee'] .side.on-vault :is(.side-team, .side-skel, .side-hire, .side-pending) { display: none !important; }
+:root[data-theme^='aimee'] .side-slot { display: contents; }
+:root[data-theme^='aimee'] .vs-tree { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: 6px; margin-top: 2px; }
+:root[data-theme^='aimee'] .vs-head { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px 0 10px; }
+:root[data-theme^='aimee'] .vs-title { flex: 1; font-size: 15px; font-weight: 600; color: var(--fg); }
+:root[data-theme^='aimee'] .vs-tb { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fg-2); cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vs-tb:hover { background: var(--g-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .vs-tb:active { background: var(--g-hover); color: var(--fg); }
+:root[data-theme^='aimee'] .vs-search { display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 4px; padding: 0 12px; border-radius: 10px; background: var(--g-hover); color: var(--fg-3); }
+:root[data-theme^='aimee'] .vs-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+:root[data-theme^='aimee'] .vs-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 0; }
+:root[data-theme^='aimee'] .vs-msg { margin: 4px 10px; font-size: 12px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vs-tree .row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+:root[data-theme^='aimee'] .vs-tree .row.active { background: var(--g-hover); }
+@media (hover: hover) { :root[data-theme^='aimee'] .vs-tree .row:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .vs-tree .row:active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .vs-folder-icon { flex: none; display: inline-flex; color: var(--fg-2); }
+:root[data-theme^='aimee'] .vs-count { flex: none; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .vs-dot { flex: none; width: 6px; height: 6px; border-radius: 999px; }
+:root[data-theme^='aimee'] .vs-tree .tree-kids { padding-left: 12px; }
+:root[data-theme^='aimee'] .vs-tree .when { display: none; }
+:root[data-theme^='aimee'] .vs-foot { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--g-hair); }
+:root[data-theme^='aimee'] .vs-foot .row > svg, :root[data-theme^='aimee'] .vs-foot .row > span:first-child { color: var(--fg-2); }
+/* 휴지통 줄은 기억 탐색기 아래 「점검·기억 설정」과 겹치지 않게 그대로 맨 아래 */
+:root[data-theme^='aimee'] .side.on-vault .side-trash { margin-top: 0; }
+/* 본문: 머리(◎ 기억 N개) + 그래프가 칸을 채우고, 문서·점검·설정은 오른쪽 창 */
+:root[data-theme^='aimee'] .content-row > .content:has(> .vg) { padding: 0 !important; overflow: hidden; }
+:root[data-theme^='aimee'] .vg { display: flex; gap: 12px; height: 100%; min-height: 0; padding: 14px; }
+:root[data-theme^='aimee'] .vg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+:root[data-theme^='aimee'] .vg-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; color: var(--fg); }
+:root[data-theme^='aimee'] .vg-title { font-size: 15px; font-weight: 600; }
+:root[data-theme^='aimee'] .vg-sub { font-size: 12.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .vg-back { margin-left: 8px; cursor: pointer; }
+:root[data-theme^='aimee'] .vg-graph { position: relative; flex: 1; min-height: 0; }
+:root[data-theme^='aimee'] .vg-side { flex: 0 0 min(44%, 640px); min-width: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--lg-sheen), var(--lg-fill); box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair); overflow: hidden; }
+:root[data-theme^='aimee'] .vg-side.wide { flex-basis: 100%; }
+:root[data-theme^='aimee'] .vg:has(.vg-side.wide) .vg-main { display: none; }
+:root[data-theme^='aimee'] .vg-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 6px; border-bottom: 1px solid var(--lg-hair); }
+:root[data-theme^='aimee'] .vg-tab { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; height: 30px; padding: 0 6px 0 10px; border-radius: 8px; color: var(--fg-2); font-size: 13px; cursor: pointer; }
+:root[data-theme^='aimee'] .vg-tab.on { background: var(--g-hover); color: var(--fg); }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-tab:hover { color: var(--fg); } }
+:root[data-theme^='aimee'] .vg-tab:active { color: var(--fg); }
+:root[data-theme^='aimee'] .vg-tab-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme^='aimee'] .vg-tab-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-3); cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-tab-x:hover { background: var(--g-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .vg-tab-x:active { background: var(--g-hover); color: var(--fg); }
+:root[data-theme^='aimee'] .vg-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+:root[data-theme^='aimee'] .vg-settings { padding: 14px; }
+:root[data-theme^='aimee'] .vg-settings .card { background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 4px !important; }
+:root[data-theme^='aimee'] .vg-settings .card::before { content: none !important; }

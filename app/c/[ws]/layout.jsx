@@ -116,7 +116,8 @@ function Shell({ children, params }) {
   const { t, lang } = useLang(); // lang은 상단바 재판정 deps — fitBar 참조
   const pathname = usePathname();
   const onSettings = pathname.endsWith('/settings');
-  const onArtifacts = pathname.endsWith('/artifacts'); // 아티팩트 화면 — 에이전트 목록 자리에 폴더·종류·거르기(설정과 같은 방식)
+  const onArtifacts = pathname.endsWith('/artifacts');
+  const onVault = pathname.endsWith('/vault'); // 기억 화면 — 에이전트 목록 자리에 기억 탐색기(기억 화면이 이 자리로 그려 넣는다, 에이미 기억 결) // 아티팩트 화면 — 에이전트 목록 자리에 폴더·종류·거르기(설정과 같은 방식)
   // 설정 화면이 지금 연 탭 — 설정 화면이 argo:settings-tab 이벤트로 알려 준다(저장값·?tab= 해석은 설정 화면 한 곳에만 둔다)
   const [settingsTab, setSettingsTab] = useState(null);
   useEffect(() => {
@@ -458,7 +459,7 @@ function Shell({ children, params }) {
           <Icon name="settings" size={18} />
         </Link>
       </nav>
-      <aside className={`side${sideOpen ? ' open' : ''}${onSettings ? ' on-settings' : ''}${onArtifacts ? ' on-artifacts' : ''}`} id="argo-side" ref={sideRef} tabIndex={-1} {...drawerAttrs({ open: sideOpen, phone, label: t('nav.menu') })}>
+      <aside className={`side${sideOpen ? ' open' : ''}${onSettings ? ' on-settings' : ''}${onArtifacts ? ' on-artifacts' : ''}${onVault ? ' on-vault' : ''}`} id="argo-side" ref={sideRef} tabIndex={-1} {...drawerAttrs({ open: sideOpen, phone, label: t('nav.menu') })}>
         <Link href="/" className="nav-item" style={{ gap: 8, marginBottom: 4 }}>
           <span style={{ color: 'var(--fg)', display: 'inline-flex' }}><StarMark size={15} /></span>
           <span className="mono" style={{ fontWeight: 600, fontSize: 13, color: 'var(--fg)', letterSpacing: '0.16em' }}>ARGO</span>
@@ -497,6 +498,7 @@ function Shell({ children, params }) {
         {/* 설정 화면 메뉴 — 에이미 룩은 에이전트 목록 자리에 설정 탭을 세로로 둔다(유건 2026-12-08 「설정 페이지로 오면 좌측 패널에 에이전트들 있는 위치에 설정 메뉴가 나와야」).
             다른 테마는 CSS가 숨기고 설정 화면 위 탭 줄을 그대로 쓴다. 누르면 ?tab=<id>로 가고 설정 화면이 그 탭을 연다. */}
         {onArtifacts && <Suspense fallback={null}><ArtifactsSide ws={ws} agents={data?.agents ?? []} /></Suspense>}
+        {onVault && <div id="argo-side-slot" className="side-slot" />}
         {onSettings && (
           <div className="side-settings-menu" role="tablist" aria-label={t('settings.tab.label')}>
             <div className="side-group">{t('nav.settings')}</div>
