@@ -386,6 +386,8 @@ function Shell({ children, params }) {
     : pathname.endsWith('/artifacts') ? t('nav.artifacts')
     : pathname.endsWith('/approvals') ? t('home.pendingTitle')
     : pathname.endsWith('/status') ? t('nav.status')
+    : pathname.endsWith('/email') ? t('nav.email')
+    : pathname.endsWith('/calendar') ? t('nav.calendar')
     : currentCrew ? currentCrew.name : t('nav.deck');
   // 슬롯 밖 항목(제목·업데이트 칩·버전)이 바뀌면 상자 크기가 안 변해 관찰기가 안 돈다 — 직접 재측정.
   // title 선언 뒤여야 한다(위에 두면 TDZ로 클라이언트 렌더가 통째로 죽는다 — 실측).
@@ -440,8 +442,10 @@ function Shell({ children, params }) {
     [`/c/${ws}/vault`, 'memory', t('nav.memory'), pathname.endsWith('/vault')],
     [`/c/${ws}/artifacts`, 'shapes', t('nav.artifacts'), pathname.endsWith('/artifacts')], // 유건 2026-12-08 「Aimee 참고해서 '아티팩트' 새로 만들어줘」
     [`/c/${ws}/routines`, 'clock', t('nav.routines'), pathname.endsWith('/routines')],
+    [`/c/${ws}/email`, 'mail', t('nav.email'), pathname.endsWith('/email')], // 유건 2026-12-09 「좌측 레일에 '메일' 만들어서 Aimee & Lean-Office에 적용된 다중 메일 연결 및 메일 인터페이스까지 똑같이」
+    [`/c/${ws}/calendar`, 'calendar', t('nav.calendar'), pathname.endsWith('/calendar')], // 유건 2026-12-09 「좌측 레일에 '캘린더' 만들어서 … 캘린더 형태와 똑같이」
     [`/c/${ws}/activity`, 'pulse', t('nav.activity'), pathname.endsWith('/activity')],
-    [`/c/${ws}/mail`, 'mail', t('nav.mail'), pathname.endsWith('/mail')],
+    [`/c/${ws}/mail`, 'note', t('nav.mail'), pathname.endsWith('/mail')], // 쪽지함 — 봉투는 메일이 쓴다(같은 아이콘 두 개 방지)
     [`/c/${ws}/market`, 'market', t('nav.market'), pathname.endsWith('/market')],
   ];
 

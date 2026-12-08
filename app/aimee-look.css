@@ -1653,3 +1653,7 @@
 :root[data-theme^='aimee'] .shell div[style*="position: fixed"]:has(> .crew-card-modal) { place-items: start center !important; padding-top: 18px !important; }
 /* 카드 크기 = 머리 줄 아래 18px부터 입력창 위 42px까지(유건 2026-12-09 「카드 크기 파란 상자만큼으로 바꿔」, 1512×982에서 높이 734). 구획을 바꿔도 이 크기 그대로 */
 :root[data-theme^='aimee'] .crew-card-modal { height: max(520px, calc(100vh / var(--z, 1) - 248px)) !important; }
+/* 제안 카드 「취소」 — 주 단추(맡기기) 옆 덜 무거운 알약: 면 없이 글자만, 누르거나 올리면 옅은 면 */
+:root[data-theme^='aimee'] .dside-pill.ghost, :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost { background: transparent; color: var(--fg-2); }
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost:hover { background: var(--insight-card-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost:active { background: var(--insight-card-hover); color: var(--fg); }

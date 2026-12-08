@@ -137,7 +137,7 @@ export function ruleSuggestions({ events, routines, agents, now = Date.now() }) 
   const out = [];
   const nameOf = (slug) => agents.find((a) => a.slug === slug)?.name ?? slug;
   const failed = events.find((e) => e.type === 'turn' && e.ok === false && now - new Date(e.ts).getTime() < 86_400_000 && e.slug);
-  if (failed) out.push({ id: `retry-${failed.slug}`, kind: 'retry', slug: failed.slug, name: nameOf(failed.slug), gist: failed.gist ?? '' });
+  if (failed) out.push({ id: `retry-${failed.slug}-${failed.ts}`, /* 멈춘 시각까지 — 취소한 뒤 새로 멈추면 다시 제안 */ kind: 'retry', slug: failed.slug, name: nameOf(failed.slug), gist: failed.gist ?? '' });
   const busy = new Set((routines ?? []).filter((r) => r.enabled).map((r) => r.agentSlug));
   const free = agents.find((a) => !busy.has(a.slug));
   if (free) out.push({ id: `routine-${free.slug}`, kind: 'routine', slug: free.slug, name: free.name });
@@ -152,16 +152,20 @@ export function Suggestions({ ws, agents }) {
   const { t } = useLang();
   const router = useRouter();
   const [list, setList] = useState(null);
+  const [fromServer, setFromServer] = useState(false);
+  // 「취소」로 뺀 화면 규칙 제안 — 이 기기에만 기억(서버 제안은 서버가 숨김을 기억한다)
+  const HID = `argo-sug-hidden:${ws}`;
+  const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HID) || '[]')); } catch { return new Set(); } };
   useEffect(() => {
     let live = true;
     (async () => {
       const server = await api(`/api/companies/${ws}/suggestions`).then((d) => d.suggestions).catch(() => null);
-      if (Array.isArray(server)) { if (live) setList(server.slice(0, 3)); return; }
+      if (Array.isArray(server)) { if (live) { setFromServer(true); setList(server.slice(0, 3)); } return; }
       const [events, routines] = await Promise.all([
         api(`/api/companies/${ws}/activity`).then((d) => d.events ?? []).catch(() => []),
         api(`/api/companies/${ws}/routines`).then((d) => d.routines ?? []).catch(() => []),
       ]);
-      if (live) setList(ruleSuggestions({ events, routines, agents }));
+      if (live) { const h = hidden(); setList(ruleSuggestions({ events, routines, agents }).filter((x) => !h.has(x.id))); }
     })();
     return () => { live = false; };
   }, [ws, agents.length]);
@@ -170,6 +174,12 @@ export function Suggestions({ ws, agents }) {
     : s.kind === 'routine' ? { title: t('sug.routine.title'), why: t('sug.routine.why', { name: s.name }), act: t('sug.routine.act'), href: `/c/${ws}/routines` }
     : s.kind === 'idle' ? { title: t('sug.idle.title'), why: t('sug.idle.why', { name: s.name, n: s.days }), act: t('sug.idle.act'), draft: t('sug.idle.act') }
     : { title: s.title, why: s.why, act: s.act, draft: s.draft }; // 서버 제안
+  // 취소 — 카드를 바로 빼고, 서버 제안이면 서버에 숨김을 남긴다(응답이 숨긴 뒤 목록). 실패해도 화면에서는 뺀 채로 둔다
+  const dismiss = (s) => {
+    setList((l) => (l ?? []).filter((x) => x.id !== s.id));
+    if (fromServer) { api(`/api/companies/${ws}/suggestions`, { dismiss: s.id }).then((d) => { if (Array.isArray(d?.suggestions)) setList(d.suggestions.slice(0, 3)); }).catch(() => {}); return; }
+    try { const h = hidden(); h.add(s.id); localStorage.setItem(HID, JSON.stringify([...h].slice(-100))); } catch { /* 이번 화면만 */ }
+  };
   const go = (s, v) => {
     if (v.href) return router.push(v.href);
     router.push(`/c/${ws}/crew/${s.slug}?draft=${encodeURIComponent(v.draft ?? v.act)}`);
@@ -183,7 +193,11 @@ export function Suggestions({ ws, agents }) {
             <div key={s.id} className="dside-card dcard">
               <div className="dcard-title static">{v.title}</div>
               <p className="dcard-why">{v.why}</p>
-              <div className="dcard-acts"><button type="button" className="dside-pill" onClick={() => go(s, v)}>{v.act}</button></div>
+              <div className="dcard-acts">
+                <button type="button" className="dside-pill" onClick={() => go(s, v)}>{v.act}</button>
+                {/* 취소 — 이 제안을 목록에서 뺀다(유건 2026-12-09 「우측 제안 쪽에 카드에는 '취소' 버튼도 넣어줘」) */}
+                <button type="button" className="dside-pill ghost" onClick={() => dismiss(s)}>{t('sug.dismiss')}</button>
+              </div>
             </div>
           ); })}
         </div>
