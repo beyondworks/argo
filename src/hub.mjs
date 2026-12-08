@@ -128,6 +128,7 @@ export async function scanAgents(wsId, { strict = false } = {}) {
       model: meta.model || '',
       runner: meta.runner || '',
       effort: meta.effort || '', // 크루별 추론 강도('' = 모델 기본) — 카드 셀렉터의 원천
+      orb: /^\d{1,2}$/.test(String(meta.orb ?? '')) ? Number(meta.orb) : null, // 프로필 그라데이션 원 색 번호(app/ui.jsx ORBS) — 없으면 이름으로 고른 기본 색(2026-12-08)
 
       expertise: sectionBullets(md, '전문성'),
       tone: sectionBullets(md, '톤', 1)[0] || '',

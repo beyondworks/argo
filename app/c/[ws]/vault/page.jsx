@@ -477,7 +477,8 @@ function Folder({ label, title, open: initialOpen = false, root = false, gen = 0
   return (
     <div>
       <button className="row" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={title ?? label}>
-        <span style={{ display: 'inline-block', width: 10, flex: 'none', textAlign: 'center', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .12s', color: 'var(--fg-3)', fontSize: 9 }}>▸</span>
+        {/* 선 쉐브론 — 채운 ▸ 금지(유건 2026-12-08) */}
+        <span aria-hidden="true" style={{ display: 'inline-flex', width: 12, flex: 'none', justifyContent: 'center', transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .12s', color: 'var(--fg-3)' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
         <span style={{ minWidth: 0, flex: 1, fontWeight: root ? 600 : 500, color: 'var(--fg)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{label}</span>
       </button>
       {open && <div className="tree-kids">{children}</div>}

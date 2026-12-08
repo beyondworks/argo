@@ -1,11 +1,12 @@
 import './globals.css';
+import './aimee-look.css';
 import { LanguageProvider } from './i18n';
 import { ThemeProvider } from './theme';
 import BuildWatch from './build-watch';
 import AppGate from './app-gate';
 
 // 첫 페인트 전에 저장된 테마를 적용 — FOUC 방지 (ThemeProvider의 effect보다 먼저 실행)
-const themeBoot = `try{var t=localStorage.getItem('argo-theme')||'graphite';if(t!=='argo')document.documentElement.dataset.theme=t}catch(e){}`;
+const themeBoot = `try{var t=localStorage.getItem('argo-theme')||'aimee';if(t!=='argo')document.documentElement.dataset.theme=t}catch(e){}`;
 
 // Windows 판별 — globals.css의 [data-os='win'] 폰트 오버라이드용(실사용 제보 2026-08-29:
 // 힌팅 없는 Pretendard가 Windows 표준 해상도에서 흐리고, mono 스택 한글은 굴림계로 떨어짐).

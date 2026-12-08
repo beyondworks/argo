@@ -22,11 +22,14 @@ const HINT = { left: 14, bottom: 10 };
 let INK = '37, 39, 30', PAPER = '233, 235, 221';
 let ACCENT = '196, 160, 70', LABEL_ACCENT = '150, 118, 40';
 let FONT = 'Pretendard, -apple-system, sans-serif';
+// 글래스(에이미) 테마 = 옵시디언 그래프 결(유건 2026-12-08 「그래프 디자인도 옵시디언처럼 만들어」): 둥근 점·회색 실선·별먼지/광륜 없음, 강조는 라임 하나.
+let OBS = false;
 function syncThemeRgb() {
   const st = getComputedStyle(document.documentElement);
   INK = st.getPropertyValue('--ink-rgb').trim() || INK;
   PAPER = st.getPropertyValue('--paper-rgb').trim() || PAPER;
   FONT = st.getPropertyValue('--font').trim() || FONT;
+  OBS = (document.documentElement.dataset.theme || '').startsWith('aimee');
   const [pr, pg, pb] = PAPER.split(',').map(Number);
   const light = (pr * 299 + pg * 587 + pb * 114) / 1000 > 128;
   let acc = (st.getPropertyValue('--accent-rgb').trim() || '').split(',').map(Number);
@@ -34,6 +37,12 @@ function syncThemeRgb() {
   ACCENT = acc.join(', ');
   // 라벨은 배경 대비로 한 단계 — 밝은 종이엔 짙게, 어두운 종이엔 밝게
   LABEL_ACCENT = (light ? acc.map((v) => Math.round(v * 0.72)) : acc.map((v) => Math.round(v + (255 - v) * 0.35))).join(', ');
+  if (OBS) { // 포인트 = --lime. 밝은 바탕에서는 라임이 묻혀 한 단계 짙게(올리브 라임)
+    const lime = (st.getPropertyValue('--lime').trim() || '#eef26b').replace('#', '');
+    const L = [0, 2, 4].map((k) => parseInt(lime.slice(k, k + 2), 16));
+    // 바탕은 테마 그대로(다크 판 아님, 유건 2026-12-08 「다크테마로 하라는 말이 아니라」). 밝은 바탕에서는 라임이 묻혀 한 단계 짙게
+    ACCENT = (light ? L.map((v) => Math.round(v * 0.72)) : L).join(', '); LABEL_ACCENT = INK;
+  }
 }
 /** 별먼지 — 결정적 난수(seed 고정)라 리사이즈·재마운트마다 같은 하늘. 본 그래프와 빈 하늘이 공유한다(한쪽만 고치면 조용히 어긋나는 자리). */
 function makeDust(W, H, compact) {
@@ -42,11 +51,13 @@ function makeDust(W, H, compact) {
   return Array.from({ length: n }, () => ({ x: rnd() * W, y: rnd() * H, r: rnd() < 0.1 ? 1.1 : 0.6, a: 0.08 + rnd() * 0.25 }));
 }
 function paintDust(ctx, dust) {
+  if (OBS) return; // 옵시디언 결 — 바탕 별먼지 없음
   for (const d of dust) { ctx.fillStyle = `rgba(${INK}, ${d.a * 0.5})`; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill(); }
 }
 
 /** 네 꼭지 별 경로 — 일반 기억도 "별"로 읽히게(원은 옵시디언 그대로라 정체성이 없다 — 유건 2026-08-21) */
 function star4(path, x, y, r) {
+  if (OBS) { const c = r * 0.72; path.moveTo(x + c, y); path.arc(x, y, c, 0, Math.PI * 2); return; } // 옵시디언 결 — 둥근 점
   const k = r * 0.38;
   path.moveTo(x, y - r); path.lineTo(x + k, y - k); path.lineTo(x + r, y); path.lineTo(x + k, y + k);
   path.lineTo(x, y + r); path.lineTo(x - k, y + k); path.lineTo(x - r, y); path.lineTo(x - k, y - k); path.closePath();
@@ -248,7 +259,7 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
       }
       const P = sim.pts.map(toScreen);
       // 아스트롤라베 — 로컬 그래프(원점 있음)일 때만: 포커스 문서가 원점, 깊이가 동심원으로 읽힌다
-      if (rootIdx >= 0 && !compact) {
+      if (rootIdx >= 0 && !compact && !OBS) {
         const c = P[rootIdx];
         ctx.setLineDash([2, 6]); ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${ACCENT}, 0.12)`;
         for (const rr of [90, 180, 290]) { ctx.beginPath(); ctx.arc(c.x, c.y, rr * view.s, 0, Math.PI * 2); ctx.stroke(); }
@@ -266,10 +277,16 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
       }
       const dense = Math.min(1, 900 / Math.max(graph.edges.length, 1)); // 선 밀도 보정 — 엣지가 많을수록 옅게
       const dimE = (anyFocus ? 0.35 : 1) * Math.max(dense, 0.25);
+      if (OBS) { // 옵시디언 결 — 모든 선이 가는 회색 실선, 호버 이웃만 라임
+        ctx.setLineDash([]); ctx.lineWidth = 0.6; ctx.strokeStyle = `rgba(${INK}, ${0.2 * dimE})`;
+        ctx.stroke(twig); ctx.stroke(crewE); ctx.stroke(spine);
+        if (anyFocus) { ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${ACCENT}, 0.9)`; ctx.stroke(hi); }
+      } else {
       ctx.setLineDash(dashed ? [3, 5] : []); ctx.lineWidth = 0.7; ctx.strokeStyle = `rgba(${INK}, ${0.16 * dimE})`; ctx.stroke(twig);
       ctx.setLineDash(dashed ? [1, 5] : []); ctx.strokeStyle = `rgba(${INK}, ${0.3 * dimE})`; ctx.stroke(crewE);
       ctx.setLineDash([]); ctx.lineWidth = 1.1; ctx.strokeStyle = `rgba(${ACCENT}, ${0.55 * dimE})`; ctx.stroke(spine);
       if (anyFocus) { ctx.lineWidth = 1.2; ctx.strokeStyle = `rgba(${ACCENT}, 0.9)`; ctx.stroke(hi); }
+      }
       // 노드 — 일반 기억은 한 경로로, 허브·크루·포커스는 개별
       const rs = Math.min(Math.max(view.s, 0.7), 1.15); // 화면 고정 크기에 가깝게 — 줌인해도 점이 부풀지 않는다(옵시디언과 같은 규칙)
       const plain = new Path2D();
@@ -284,10 +301,16 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
         star4(plain, q.x, q.y, r * 1.35);
       }
       const dim = anyFocus ? 0.22 : 1;
-      ctx.fillStyle = `rgba(${INK}, ${0.5 * dim})`; ctx.fill(plain);
+      ctx.fillStyle = `rgba(${INK}, ${(OBS ? 0.42 : 0.5) * dim})`; ctx.fill(plain);
       for (const [i, q, r, f] of specials) {
         const n = graph.nodes[i];
         const a = anyFocus ? Math.max(f, 0.22) : 1;
+        if (OBS) { // 옵시디언 결 — 크루·허브·뿌리·호버는 라임 점, 그 밖의 특별 점은 회색. 광륜·십자 빛살 없음
+          const lit = n.type === 'agent' || hubs.has(i) || i === rootIdx || (anyFocus && f > 0.5);
+          ctx.fillStyle = lit ? `rgba(${ACCENT}, ${0.95 * a})` : `rgba(${INK}, ${0.45 * a})`;
+          const cp = new Path2D(); star4(cp, q.x, q.y, r * (hubs.has(i) || i === rootIdx ? 1.7 : 1.4)); ctx.fill(cp);
+          continue;
+        }
         if (n.type === 'agent') { // 크루 = 다이아몬드 표식(별과 모양으로 구분 — 색을 더 안 쓴다)
           ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.PI / 4);
           ctx.fillStyle = `rgba(${INK}, ${0.9 * a})`; ctx.fillRect(-r * 0.9, -r * 0.9, r * 1.8, r * 1.8); ctx.restore();
@@ -323,9 +346,9 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
         const q = P[i], r = nodeRadius(n) * rs;
         if (off(q)) continue;
         const em = isHover || i === rootIdx;
-        const twoLine = !compact && !anyFocus && hubs.has(i) && !em; // 허브는 '연결 N' 둘째 줄까지 차지한다
+        const twoLine = !OBS && !compact && !anyFocus && hubs.has(i) && !em; // 옵시디언 결에는 '연결 N' 줄이 없다 // 허브는 '연결 N' 둘째 줄까지 차지한다
         const txt = n.label.length > 28 ? `${n.label.slice(0, 28)}…` : n.label;
-        const font = `${em ? 600 : 500} ${compact ? 10.5 : em ? 13 : 12}px ${FONT}`;
+        const font = OBS ? `${em ? 600 : 400} ${em ? 12.5 : 11}px ${FONT}` : `${em ? 600 : 500} ${compact ? 10.5 : em ? 13 : 12}px ${FONT}`;
         const sub = twoLine ? t('graph.linksN', { n: n.deg }) : '';
         const subFont = `10.5px ${FONT}`;
         const w = Math.max(textW(txt, font), sub ? textW(sub, subFont) : 0);
@@ -336,7 +359,7 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
         const tx = spot.side === 'left' ? spot.x + spot.w : spot.x; // 왼쪽에 놓인 라벨은 노드 쪽으로 붙게 오른쪽 정렬
         ctx.textAlign = spot.side === 'left' ? 'right' : 'left';
         ctx.font = c.font;
-        const a = c.em || c.isNb ? 0.95 : Math.min(0.8, 0.45 + (view.s - 1) * 0.4);
+        const a = c.em || c.isNb ? 0.95 : OBS ? 0.6 : Math.min(0.8, 0.45 + (view.s - 1) * 0.4);
         const col = (hubs.has(spot.i) || c.em) && n.type !== 'agent' ? LABEL_ACCENT : INK;
         ctx.fillStyle = `rgba(${col}, ${a * (anyFocus && !c.isHover && !c.isNb ? 0.3 : 1)})`;
         ctx.fillText(c.txt, tx, c.ny + 1);
@@ -440,7 +463,7 @@ export function Graph2D({ docs, agents = [], onSelectDoc, focusRel = null, compa
   }, [docs, agents, showCrew, showOrphans, root, compact, focusRel, localRoot]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height, minHeight: 0 }}>
+    <div className="graph2d-wrap" style={{ position: 'relative', width: '100%', height, minHeight: 0 }}>
       <canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block', cursor: 'grab' }} />
       {emptySky && (
         <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center', pointerEvents: 'none', padding: '0 18px' }}>

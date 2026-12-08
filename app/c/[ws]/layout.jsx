@@ -3,7 +3,7 @@
 import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { StarMark, Icon, Avatar, Skeleton, Clock, ArgoSpinner, FeedbackModal, InputModal, api } from '../../ui';
+import { StarMark, ArgoMark, setPickedOrbs, Icon, Avatar, Skeleton, Clock, ArgoSpinner, FeedbackModal, InputModal, api, imeGuard } from '../../ui';
 import { useLang, stageLabel } from '../../i18n';
 import { useAppUpdate } from '../../use-app-update';
 import { MOVE_REQUIRED } from '../../update-location.mjs';
@@ -68,7 +68,7 @@ function TasksDock({ ws, data, open, setOpen }) {
               <Link key={r.slug} className="task-row" href={`/c/${ws}/crew/${r.slug}`} onClick={() => setOpen(false)}>
                 <ArgoSpinner size={14} />
                 <span className="t-main">
-                  <span className="t-title">{r.name} — {stageLabel(t, r.stage, r.detail)}</span>
+                  <span className="t-title">{r.name} · {stageLabel(t, r.stage, r.detail)}</span>
                   <span className="t-sub mono">{r.stage === 'runner' ? '' : (r.detail || '')}</span>
                 </span>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--fg-3)', fontVariantNumeric: 'tabular-nums' }}>
@@ -91,7 +91,7 @@ function TasksDock({ ws, data, open, setOpen }) {
                     {[e.gist ? t(`tasks.type.${e.type}`) : '', e.slug ?? '', e.ok ? '' : t('tasks.failed')].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--fg-3)' }}>{fmtDur(e.ms)}</span>
+                {e.ms > 0 && <span className="mono t-time" style={{ fontSize: 11, color: 'var(--fg-3)' }}>{fmtDur(e.ms)}</span>}{/* 0초는 뜻 없는 값이라 숨긴다(페퍼 검수 2) */}
               </Link>
             ))}
           </div>
@@ -114,6 +114,14 @@ function Shell({ children, params }) {
   const { ws } = use(params);
   const { t, lang } = useLang(); // lang은 상단바 재판정 deps — fitBar 참조
   const pathname = usePathname();
+  const onSettings = pathname.endsWith('/settings');
+  // 설정 화면이 지금 연 탭 — 설정 화면이 argo:settings-tab 이벤트로 알려 준다(저장값·?tab= 해석은 설정 화면 한 곳에만 둔다)
+  const [settingsTab, setSettingsTab] = useState(null);
+  useEffect(() => {
+    const on = (e) => setSettingsTab(e.detail);
+    window.addEventListener('argo:settings-tab', on);
+    return () => window.removeEventListener('argo:settings-tab', on);
+  }, []);
   // 폰 폭(≤900px) 사이드바 서랍 — 본문 위에 메뉴가 730px 쌓이던 것(UX-A04). 이동하면 닫힌다
   const [sideOpen, setSideOpen] = useState(false);
   useEffect(() => { setSideOpen(false); }, [pathname]);
@@ -258,7 +266,7 @@ function Shell({ children, params }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const refresh = useCallback(() => {
     api(`/api/companies/${ws}?light=1`)
-      .then((d) => { setData(d); setLoadFailed(false); })
+      .then((d) => { setPickedOrbs(d?.agents); setData(d); setLoadFailed(false); }) // 고른 원 색을 이름만 받는 아바타에도(ui.jsx setPickedOrbs)
       .catch((e) => { setData((prev) => nextCompanyData(prev, e)); setLoadFailed(true); });
   }, [ws]);
   // 팀 이름 변경 — 데크 크루 목록(삭제)에서 옮겨왔다. 그룹 헤더 호버 ✎ → 인앱 InputModal(window.prompt는 Tauri 무동작)
@@ -381,9 +389,15 @@ function Shell({ children, params }) {
   useEffect(() => { fitBar(); }, [fitBar, lang, title, appVersion, updateVersion]);
   // 사이드바 크루 — 고정(pin) 크루는 최상단 '고정' 그룹으로, 나머지는 팀별 그룹(팀 없는 크루는 마지막).
   // 고정은 company.json.crewPinned(slug 배열). 아코디언 접힘 상태는 localStorage 유지.
+  // 사이드바 검색(유건 2026-12-08 「메인 좌측 패널 돋보기 누르면 검색 가능해야해」) — null = 닫힘. 이름·직무·팀에서 찾고, 찾는 동안은 팀 접힘을 무시한다.
+  const [sideQ, setSideQ] = useState(null);
+  // 데크 에이전트 카드의 「외 N명」 — 사이드바 검색을 연다(사람 수가 많을 때 찾는 길)
+  useEffect(() => { const on = () => setSideQ(''); window.addEventListener('argo:side-search', on); return () => window.removeEventListener('argo:side-search', on); }, []);
+  const sideQn = (sideQ ?? '').trim().toLowerCase();
+  const listAgents = sideQn ? agents.filter((a) => [a.name, a.role, a.team].some((v) => String(v ?? '').toLowerCase().includes(sideQn))) : agents;
   const pinnedSet = new Set(data?.company?.crewPinned ?? []);
-  const pinnedAgents = agents.filter((a) => pinnedSet.has(a.slug));
-  const rest = agents.filter((a) => !pinnedSet.has(a.slug));
+  const pinnedAgents = listAgents.filter((a) => pinnedSet.has(a.slug));
+  const rest = listAgents.filter((a) => !pinnedSet.has(a.slug));
   const teams = [...new Set(rest.map((a) => a.team).filter(Boolean))];
   const grouped = [
     ...(pinnedAgents.length ? [['__pinned__', pinnedAgents]] : []),
@@ -400,52 +414,99 @@ function Shell({ children, params }) {
     return next;
   });
 
+  // 회사 메뉴 하나의 정본 — [경로, 아이콘, 이름, 지금 화면인가]. 사이드바와 레일이 함께 쓴다.
+  const navMenu = [
+    [`/c/${ws}`, 'deck', t('nav.deck'), pathname === `/c/${ws}`],
+    [`/c/${ws}/room`, 'user', t('nav.room'), pathname.endsWith('/room')],
+    [`/c/${ws}/compete`, 'bolt', t('nav.compete'), pathname.endsWith('/compete')],
+    [`/c/${ws}/vault`, 'memory', t('nav.memory'), pathname.endsWith('/vault')],
+    [`/c/${ws}/routines`, 'clock', t('nav.routines'), pathname.endsWith('/routines')],
+    [`/c/${ws}/activity`, 'pulse', t('nav.activity'), pathname.endsWith('/activity')],
+    [`/c/${ws}/mail`, 'mail', t('nav.mail'), pathname.endsWith('/mail')],
+    [`/c/${ws}/market`, 'market', t('nav.market'), pathname.endsWith('/market')],
+  ];
+
   return (
     <div className="shell">
       {sideOpen && <div className="side-backdrop" onClick={closeDrawer} aria-hidden="true" />}
-      <aside className={`side${sideOpen ? ' open' : ''}`} id="argo-side" ref={sideRef} tabIndex={-1} {...drawerAttrs({ open: sideOpen, phone, label: t('nav.menu') })}>
+      <nav className="look-rail" aria-label={t('nav.company')}>
+        <Link href={L(`/c/${ws}`)} onClick={navClick(`/c/${ws}`)} className="look-rail-mark" aria-label={t('nav.deck')} data-tip={t('nav.deck')}>{/* 로고 = 데크로(유건 2026-12-08) */}<ArgoMark size={20} /></Link>
+        {/* 레일에서는 쪽지함을 뺀다 — 배달 실패가 있을 때만 데크 아침 조회가 쪽지함으로 이어 준다(유건 2026-12-08). 화면 주소는 그대로 */}
+        {navMenu.filter(([href]) => !href.endsWith('/mail') || pathname.endsWith('/mail')).map(([href, icon, label, on]) => (
+          <Link key={href} href={L(href)} onClick={navClick(href)} className={`look-rail-btn${on ? ' on' : ''}`} aria-label={label} data-tip={label} aria-current={on ? 'page' : undefined}>
+            <Icon name={icon} size={18} />
+          </Link>
+        ))}
+        <span style={{ flex: 1 }} />
+        <Link href={L(`/c/${ws}/settings`)} onClick={navClick(`/c/${ws}/settings`)} className={`look-rail-btn${pathname.endsWith('/settings') ? ' on' : ''}`} aria-label={t('nav.settings')} data-tip={t('nav.settings')}>
+          <Icon name="settings" size={18} />
+        </Link>
+      </nav>
+      <aside className={`side${sideOpen ? ' open' : ''}${onSettings ? ' on-settings' : ''}`} id="argo-side" ref={sideRef} tabIndex={-1} {...drawerAttrs({ open: sideOpen, phone, label: t('nav.menu') })}>
         <Link href="/" className="nav-item" style={{ gap: 8, marginBottom: 4 }}>
           <span style={{ color: 'var(--fg)', display: 'inline-flex' }}><StarMark size={15} /></span>
           <span className="mono" style={{ fontWeight: 600, fontSize: 13, color: 'var(--fg)', letterSpacing: '0.16em' }}>ARGO</span>
         </Link>
 
-        <div className="side-group">{t('nav.company')}</div>
-        <Link href={L(`/c/${ws}`)} onClick={navClick(`/c/${ws}`)} className={`nav-item${pathname === `/c/${ws}` ? ' active' : ''}`}>
-          <Icon name="deck" size={16} /> {t('nav.deck')}
-        </Link>
-        <Link href={L(`/c/${ws}/room`)} onClick={navClick(`/c/${ws}/room`)} className={`nav-item${pathname.endsWith('/room') ? ' active' : ''}`}>
-          <Icon name="user" size={16} /> {t('nav.room')}
-        </Link>
-        <Link href={L(`/c/${ws}/compete`)} onClick={navClick(`/c/${ws}/compete`)} className={`nav-item${pathname.endsWith('/compete') ? ' active' : ''}`}>
-          <Icon name="bolt" size={16} /> {t('nav.compete')}
-        </Link>
-        <Link href={L(`/c/${ws}/vault`)} onClick={navClick(`/c/${ws}/vault`)} className={`nav-item${pathname.endsWith('/vault') ? ' active' : ''}`}>
-          <Icon name="memory" size={16} /> {t('nav.memory')}
-        </Link>
-        <Link href={L(`/c/${ws}/routines`)} onClick={navClick(`/c/${ws}/routines`)} className={`nav-item${pathname.endsWith('/routines') ? ' active' : ''}`}>
-          <Icon name="clock" size={16} /> {t('nav.routines')}
-        </Link>
-        <Link href={L(`/c/${ws}/activity`)} onClick={navClick(`/c/${ws}/activity`)} className={`nav-item${pathname.endsWith('/activity') ? ' active' : ''}`}>
-          <Icon name="pulse" size={16} /> {t('nav.activity')}
-        </Link>
-        <Link href={L(`/c/${ws}/mail`)} onClick={navClick(`/c/${ws}/mail`)} className={`nav-item${pathname.endsWith('/mail') ? ' active' : ''}`}>
-          <Icon name="mail" size={16} /> {t('nav.mail')}
-        </Link>
-        <Link href={L(`/c/${ws}/market`)} onClick={navClick(`/c/${ws}/market`)} className={`nav-item${pathname.endsWith('/market') ? ' active' : ''}`}>
-          <Icon name="market" size={16} /> {t('nav.market')}
-        </Link>
+        {/* 패널 머리 — 회사 이름 + 검색(에이미 사이드바 머리 자리, 유건 2026-12-08). 글래스 테마만 보인다(globals.css .side-head) */}
+        <div className={`side-head${sideQ !== null ? ' searching' : ''}`}>
+          {sideQ === null ? (
+            <span className="side-head-name" title={data?.company?.name ?? ''}>{data?.company?.name ?? ''}</span>
+          ) : (
+            <input className="side-search" autoFocus value={sideQ} placeholder={t('nav.searchCrew')} aria-label={t('nav.searchCrew')}
+              onChange={(e) => setSideQ(e.target.value)} {...imeGuard}
+              onKeyDown={(e) => { if (e.key === 'Escape') setSideQ(null); }} />
+          )}
+          <button type="button" className="side-head-btn" aria-label={sideQ === null ? t('nav.search') : t('nav.searchClose')} data-tip={sideQ === null ? t('nav.search') : t('nav.searchClose')}
+            aria-expanded={sideQ !== null} onClick={() => setSideQ(sideQ === null ? '' : null)}>
+            <Icon name={sideQ === null ? 'search' : 'plus'} size={16} style={sideQ === null ? undefined : { transform: 'rotate(45deg)' }} />
+          </button>
+        </div>
+        {sideQn && !listAgents.length && <p className="side-search-empty">{t('nav.searchNone')}</p>}
+        {/* 회사 메뉴 — 다른 테마는 사이드바에, 에이미 룩은 왼쪽 레일(.look-rail)에 그린다(유건 2026-12-08 「왼쪽 레일에는 데크, 회의실, 경쟁시안 등등 현재 메뉴 넣고, 패널에 에이전트 목록 넣으면」).
+            두 자리가 같은 목록(navMenu)을 쓰고, 어느 쪽을 보일지는 CSS(app/aimee-look.css)만 정한다. */}
+        <div className="side-nav">
+          <div className="side-group">{t('nav.company')}</div>
+          {navMenu.map(([href, icon, label, on]) => (
+            <Link key={href} href={L(href)} onClick={navClick(href)} className={`nav-item${on ? ' active' : ''}`}>
+              <Icon name={icon} size={16} /> {label}
+            </Link>
+          ))}
+        </div>
 
-        {data === null && <><div className="side-group">{t('common.crew')}</div><Skeleton h={60} style={{ margin: '0 10px' }} /></>}
+        {/* 설정 화면 메뉴 — 에이미 룩은 에이전트 목록 자리에 설정 탭을 세로로 둔다(유건 2026-12-08 「설정 페이지로 오면 좌측 패널에 에이전트들 있는 위치에 설정 메뉴가 나와야」).
+            다른 테마는 CSS가 숨기고 설정 화면 위 탭 줄을 그대로 쓴다. 누르면 ?tab=<id>로 가고 설정 화면이 그 탭을 연다. */}
+        {onSettings && (
+          <div className="side-settings-menu" role="tablist" aria-label={t('settings.tab.label')}>
+            <div className="side-group">{t('nav.settings')}</div>
+            {[['general', 'settings'], ['ai', 'bolt'], ['connections', 'link'], ['devices', 'split'], ['danger', 'trash']].map(([id, icon]) => (
+              <Link key={id} role="tab" aria-selected={settingsTab === id}
+                href={L(`/c/${ws}/settings?tab=${id}`)}
+                className={`nav-item${settingsTab === id ? ' active' : ''}${id === 'danger' ? ' tone-danger' : ''}`}>
+                <Icon name={icon} size={16} /> {t(`settings.tab.${id}`)}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {data === null && (
+          // 로딩 자리 — 실제 에이전트 줄과 같은 모양(원 + 이름·직무 한 줄) 세 줄. 큰 회색 덩어리가 패널 밖으로 넘치던 것(유건 2026-12-08)
+          <div className="side-skel" aria-hidden="true">
+            {[64, 88, 72].map((w, i) => (
+              <span key={i} className="side-skel-row"><Skeleton h={16} w={16} style={{ borderRadius: 999, flex: 'none' }} /><Skeleton h={10} w={`${w}%`} /></span>
+            ))}
+          </div>
+        )}
         {grouped.map(([team, list]) => {
           const key = team || '_none';
-          const isCollapsed = !!collapsed[key];
+          const isCollapsed = !sideQn && !!collapsed[key];
           return (
-          <div key={key}>
+          <div key={key} className="side-team">
             <div className="side-group-row">
             <button className="side-group" onClick={() => toggleTeam(key)}
               style={{ flex: 1, minWidth: 0, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', background: 'none', border: 0, padding: undefined }}
               aria-expanded={!isCollapsed}>
-              <span aria-hidden="true" style={{ display: 'inline-block', fontSize: 8, transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)', transform: isCollapsed ? 'rotate(-90deg)' : 'none' }}>▾</span>
+              <span aria-hidden="true" className="team-chevron" style={{ display: 'inline-flex', transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)', transform: isCollapsed ? 'rotate(-90deg)' : 'none' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>{/* 선 쉐브론(유건 2026-12-08 「팀 접히는 화살표는 라인 형태로」 — 채운 ▾ 글자 대신) */}
               <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 {team === '__pinned__' && <Icon name="pin" size={10} style={{ color: 'var(--primary)' }} />}
                 {team === '__pinned__' ? t('nav.pinned') : (team || t('nav.crewCount', { n: list.length }))}
@@ -494,7 +555,7 @@ function Shell({ children, params }) {
                       navClick(href)(e);
                     }} className={`nav-item${active ? ' active' : ''}`} style={{ paddingTop: 6, paddingBottom: 6, paddingRight: 52 }}>
                     <span title={busy ? t('nav.writing') : undefined} style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}>
-                      <Avatar name={a.name} sm />
+                      <Avatar name={a.name} orb={a.orb} sm />
                       {/* 표지 셋은 자리가 다르다: 아바타를 두르는 링=작성 중(은은한 점멸, globals.css .crew-writing) ·
                           아바타 모서리 점=텔레그램 직통 봇 · 이름 옆 점=답변 도착(안읽음). (피드백 9, 2026-09-23 — 2026-09-02 설계 재적용) */}
                       {busy && <span className="crew-writing" role="img" aria-label={t('nav.writing')} />}
@@ -508,8 +569,8 @@ function Shell({ children, params }) {
                         }} />
                       )}
                     </span>
-                    <span style={{ minWidth: 0 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.3 }}>
+                    <span className="crew-text" style={{ minWidth: 0 }}>
+                      <span className="crew-name" style={{ display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.3 }}>
                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
                         {unread && <span title={t('nav.unread')} aria-label={t('nav.unread')} style={{ flex: 'none', width: 6, height: 6, borderRadius: 999, background: 'var(--primary)' }} />}
                       </span>
@@ -540,7 +601,7 @@ function Shell({ children, params }) {
         {brokenCardsOf(data) && <BrokenCardsNote broken={brokenCardsOf(data)} onRetry={refresh} />} {/* 못 읽은 크루 카드 — 누르면 파일 위치·다시 읽기(L2·2차 L7) */}
         <Link
           href={L(`/c/${ws}`)}
-          className="nav-item"
+          className="nav-item side-hire"
           style={{ color: 'var(--fg-3)', fontSize: 12.5 }}
           onClick={(e) => {
             // 새 탭/새 창(cmd·ctrl·shift·중클릭)은 기본 앵커 동작 보존 — 좌클릭만 가로챈다.
@@ -571,12 +632,12 @@ function Shell({ children, params }) {
         <Link
           href={L(`/c/${ws}/settings`)}
           onClick={navClick(`/c/${ws}/settings`)}
-          className={`nav-item${pathname.endsWith('/settings') ? ' active' : ''}`}
+          className={`nav-item side-settings${pathname.endsWith('/settings') ? ' active' : ''}`}
           style={me?.authOn ? undefined : { marginTop: 'auto' }}
         >
           <Icon name="settings" size={16} /> {t('nav.settings')}
         </Link>
-        <div className="side-footer" style={{ marginTop: 6 }}>
+        <div className={`side-footer${me?.authOn ? ' has-auth' : ''}`} style={{ marginTop: 6 }}>
           <Avatar name={data?.company?.name} sm />
           <span style={{ minWidth: 0, flex: 1 }}>
             <span style={{ display: 'block', fontSize: 12.5, fontWeight: 650, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

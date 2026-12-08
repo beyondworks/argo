@@ -52,10 +52,10 @@ export async function PATCH(req, { params }) {
   try {
     const { ws, slug } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
-    const { name, role, team, model, runner, effort, skills, mcp, rules, section, body } = await req.json();
+    const { name, role, team, model, runner, effort, skills, mcp, orb, rules, section, body } = await req.json();
     if (Array.isArray(rules)) { const meta = await setAgentRules(ws, slug, rules); return Response.json({ meta }); }
     if (section !== undefined) { const meta = await setAgentSection(ws, slug, section, body); return Response.json({ meta }); }
-    const meta = await updateAgentMeta(ws, slug, { name, role, team, model, runner, effort, skills, mcp });
+    const meta = await updateAgentMeta(ws, slug, { name, role, team, model, runner, effort, skills, mcp, orb });
     return Response.json({ meta });
   } catch (e) {
     return apiErrorFrom(e, await requestLang(), 400); // 코드 달린 엔진 오류(없는 크루 등)는 화면 언어 문구(F11), 그 밖은 종전 원문

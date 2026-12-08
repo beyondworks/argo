@@ -3,7 +3,7 @@
 // <p title>은 키보드·터치로 이름을 볼 수 없고 다음 행동이 없었다. 일시 실패(파일이 잠겨 있음 등)면 다시 읽기로 크루가 돌아온다.
 import { useState } from 'react';
 import { useLang } from '../../i18n';
-import { Spinner } from '../../ui';
+import { Spinner , Icon } from '../../ui';
 import { brokenCardFiles } from './company-load.mjs';
 
 export default function BrokenCardsNote({ broken, onRetry }) {
@@ -20,7 +20,7 @@ export default function BrokenCardsNote({ broken, onRetry }) {
     <div style={{ margin: '4px 12px 8px', fontSize: 11.5, lineHeight: 1.4 }}>
       <button type="button" aria-expanded={open} aria-controls="argo-broken-cards" onClick={() => setOpen((v) => !v)}
         style={{ all: 'unset', cursor: 'pointer', color: 'var(--warn)', display: 'flex', gap: 5, alignItems: 'center', width: '100%', boxSizing: 'border-box' }}>
-        <span aria-hidden="true" style={{ display: 'inline-block', fontSize: 8, transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)', transform: open ? 'none' : 'rotate(-90deg)' }}>▾</span>
+        <span aria-hidden="true" style={{ display: 'inline-flex', transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)', transform: open ? 'none' : 'rotate(-90deg)' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
         <span style={{ minWidth: 0 }}>{t('nav.brokenCards', { n: broken.count })}</span>
       </button>
       {open && (

@@ -343,7 +343,7 @@ export function scopeServers(servers, scope) {
     '' = 모델 기본. (export: UI 옵션·회귀 테스트 공용 — 값 목록이 두 곳에서 갈리지 않게) */
 export const EFFORT_LEVELS = CLAUDE_EFFORTS;
 
-export async function updateAgentMeta(wsId, slug, { name, role, team, model, runner, effort, skills, mcp }) {
+export async function updateAgentMeta(wsId, slug, { name, role, team, model, runner, effort, skills, mcp, orb }) {
   return lockCard(wsId, slug, async () => {
     const file = cardPath(wsId, slug);
     if (!existsSync(file)) throw codedError('crew_not_found', '존재하지 않는 에이전트입니다');
@@ -379,6 +379,8 @@ export async function updateAgentMeta(wsId, slug, { name, role, team, model, run
     }
     if (skills !== undefined) md = setFrontmatterKey(md, 'skills', String(skills).trim()); // 빈 값 = 전체, 'none' = 없음, csv = 지정만
     if (mcp !== undefined) md = setFrontmatterKey(md, 'mcp', String(mcp).trim());          // 동일 계약(parseScopeList)
+    // 프로필 원 색(0~15, app/ui.jsx ORBS) — 범위 밖·빈 값은 지운다(= 이름으로 고른 기본 색). 2026-12-08
+    if (orb !== undefined) md = setFrontmatterKey(md, 'orb', Number.isInteger(Number(orb)) && String(orb) !== '' && Number(orb) >= 0 && Number(orb) < 16 ? String(Number(orb)) : '');
     await writeJsonAtomic(file, md);
     const after = parseFrontmatter(md);
     await appendEvent(wsId, { type: 'crew', op: 'update', slug, name: after.name });

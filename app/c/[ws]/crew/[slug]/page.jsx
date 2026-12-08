@@ -18,7 +18,7 @@ import { failureReason } from '../../../../lib/error-text.mjs'; // 실패 이유
 import { CrewEditModal } from '../../crew-edit';
 import { ArtifactChips } from '../../artifact-chips';
 import { useWorkFolder, WorkFolderPopover, WorkFolderRow, WorkFolderButton } from '../../work-folder';
-import { DelegationToggle } from '../../delegation-toggle';
+import { RunnerSelect, ModelSelect, PermissionSelect } from './composer-engine'; // 입력창 아래 권한·모델·러너(에이미 composer-bar 결, 2026-12-08)
 import { useSplitAlive } from '../../split-alive';
 import { keepSide, keepSideExcept, sideParam, withSide } from '../../split.mjs';
 import { dropUpClamp } from '../../zoom-math.mjs';
@@ -29,10 +29,10 @@ import { mergePolledThread, makePollApplier, startThreadPolls } from './thread-p
 import { isNoRunnerFailure, failCodeKey } from './fail-display.mjs'; // '러너 없음' 실패 → 사전 문구 + 설정 링크(UX-A02)
 import { gistLabel } from '../../../../lib/gist-display.mjs'; // 메신저 머리말을 뗀 요약(UX-A08)
 import { LiveTrace, TraceSummary } from '../../turn-trace'; // 작업 과정 — 진행 중 단계 목록·답 아래 접힌 기록(회의실과 같은 컴포넌트)
-import { mergeTraceDelta, traceQuery } from '../../../../lib/trace-view.mjs';
+import { mergeTraceDelta, traceQuery, fmtTraceDur } from '../../../../lib/trace-view.mjs';
 
 // 러너 표시명(폴백 안내용) — runner-connect의 RUNNER_NAMES와 동일 값(서버 RUNNERS.name 준거)
-const RUNNER_LABELS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', openrouter: 'OpenRouter', grok: 'Grok' };
+const RUNNER_LABELS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -63,6 +63,23 @@ const filesFromTransfer = (dt) => {
 /** 채팅 읽기 레인 폭 — 일반 LLM 챗처럼 메시지·컴포저를 중앙 좁은 레인에 담는다(가독성).
     .thread·컴포저·열람바 세 곳이 공유하는 단일 진실. 좁은 화면에선 100%로 안전 폴백. */
 const LANE = 'min(768px, 100%)';
+
+/** 인용 묶음 글(quotesBlock 형식: 머리줄 · 「n. > 인용\n   → 코멘트」 · 이어 쓴 말)을 다시 카드로 — 서버 기록·다른 기기처럼
+    quotes 필드가 없는 사본도 같은 인용 카드로 보이게(유건 2026-12-08 인용 기능). 형식이 다르면 null(평문 그대로) */
+const QUOTE_HEADS = ['아래 인용한 부분에 대해:', 'About the quoted parts below:'];
+export function parseQuoted(text) {
+  const s = String(text ?? '');
+  const head = QUOTE_HEADS.find((h) => s.startsWith(h));
+  if (!head) return null;
+  const blocks = s.slice(head.length).replace(/^\n+/, '').split(/\n{2,}/);
+  const quotes = []; let k = 0;
+  for (; k < blocks.length; k++) {
+    const m = /^\d+\. > ([\s\S]*?)(?:\n {3}→ ([\s\S]*))?$/.exec(blocks[k]);
+    if (!m) break;
+    quotes.push({ text: m[1], ...(m[2] ? { note: m[2] } : {}) });
+  }
+  return quotes.length ? { quotes, typed: blocks.slice(k).join('\n\n') } : null;
+}
 
 /** 사장 말풍선 본문 — 외부 앱(인트라넷) 봉투면 지시만 본문으로, 최근 대화·페이지 컨텍스트는 접힌 첨부로 */
 function UserText({ text }) {
@@ -249,11 +266,16 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   const [renameSess, setRenameSess] = useState(null); // 대화명 편집 모달 대상 세션
   const [threadTitle, setThreadTitle] = useState(null); // 현재(활성) 대화의 사용자 지정 이름
   // 위임 제한 스위치 — 이 대화(활성 스레드)의 값. true = 켜짐(기본), false = 푼 상태, null = 읽는 중. 정본은 서버(스레드 파일 delegationLimit) — 크루를 바꾸면 그 크루 것을 다시 읽는다.
-  const [delegLimited, setDelegLimited] = useState(null);
-  const delegSavedAt = useRef(0); // 방금 바꾼 값을 직전에 시작한 폴링 응답(옛 값)이 되돌리지 않게 — 저장 직후 4초는 폴링 값을 무시한다
   const [trashSess, setTrashSess] = useState(null);   // 삭제(보관) 확인 모달 대상 세션
   // 우측 드로어 — 백그라운드 작업 / 파일 탭. 채팅 폭은 유지하고 우측에서 덮으며 내려온다.
   const [panelOpen, setPanelOpen] = useState(false);
+  // 패널 바깥(본문·입력창 등)을 누르면 닫는다 — 패널 자신과 여닫는 단추는 빼고(유건 2026-12-08 「외부 클릭해서 닫히게」)
+  useEffect(() => {
+    if (!panelOpen) return;
+    const away = (e) => { if (!e.target.closest?.('.crew-drawer, [aria-expanded][data-panel-toggle]')) setPanelOpen(false); };
+    window.addEventListener('pointerdown', away);
+    return () => window.removeEventListener('pointerdown', away);
+  }, [panelOpen]);
   const [panelTab, setPanelTab] = useState('tasks'); // 'tasks' | 'files'
   const [panelTasks, setPanelTasks] = useState(null); // /tasks 응답을 이 크루 slug로 필터한 것
   useEffect(() => {
@@ -298,7 +320,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
       setThread(r.thread?.messages ?? []);
       sessionRef.current = r.thread?.sessionId ?? null;
       setThreadTitle(r.thread?.title ?? null);
-      setDelegLimited(r.thread?.delegationLimit !== false); // 이어가는 대화가 가졌던 값
+      // 이어가는 대화가 가졌던 값
       setViewing(null); setArchMsgs(null); setError(''); resetAnnot();
       loadSessions();
       window.dispatchEvent(new Event('argo:refresh'));
@@ -393,7 +415,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     // 통째로 덮어쓴다(setThread는 병합이 아니라 교체). 총괄팀장처럼 스레드가 크고 위임으로 턴이 긴
     // 크루는 in-flight 창이 넓어 "다른 크루 다녀오니 대화가 사라짐"으로 나타났다(실사용 신고 2026-07-20).
     let alive = true;
-    setThread(null); setDelegLimited(null); setError(''); sessionRef.current = null; setShown(THREAD_WINDOW);
+    setThread(null); setError(''); sessionRef.current = null; setShown(THREAD_WINDOW);
     pinMidRef.current = null; spacerHRef.current = 0; // 대화(크루) 전환 — 이전 대화의 핀·여백을 끌고 오지 않는다
     setCrewMissing(false);
     api(`/api/companies/${ws}?light=1`)
@@ -415,7 +437,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
       // status도 첫 로드에 반영 — 온보딩 직행 시 시운전 진행 카드가 8초 폴을 기다리지 않고 바로 보인다
       // 교체가 아니라 병합 — 이 응답보다 먼저 보낸 글(낙관 사본, 첫 로드 전이라 cur엔 그것뿐)이 있으면 지우지 않는다. 늦게 온 응답이
       // 통째로 덮어 보낸 지시가 답변 내내 화면에서 사라졌다(2026-09-29 격리 서버 실측, main도 같음). 서버가 이미 받아 둔 같은 글(awaiting)은 겹치지 않게 뺀다.
-      .then((t) => { if (!alive) return; mtimeRef.current = t.mtime ?? 0; setThread((cur) => { const server = t.messages ?? []; const local = cur ?? []; return local.length ? [...server.filter((s) => !(s.awaiting && local.some((l) => l.who === 'user' && l.text === s.text))), ...local] : server; }); sessionRef.current = t.sessionId ?? null; applyStatus(t.status ?? null); setTraceIdx(t.traces ?? {}); setThreadTitle(t.title ?? null); setDelegLimited(t.delegationLimit !== false); })
+      .then((t) => { if (!alive) return; mtimeRef.current = t.mtime ?? 0; setThread((cur) => { const server = t.messages ?? []; const local = cur ?? []; return local.length ? [...server.filter((s) => !(s.awaiting && local.some((l) => l.who === 'user' && l.text === s.text))), ...local] : server; }); sessionRef.current = t.sessionId ?? null; applyStatus(t.status ?? null); setTraceIdx(t.traces ?? {}); setThreadTitle(t.title ?? null); })
       .catch(() => { if (alive) setThread([]); });
     return () => { alive = false; };
   }, [ws, slug]);
@@ -509,8 +531,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     onApplied: (r) => {
       if (r.sessionId) sessionRef.current = r.sessionId;
       if (r.traces) setTraceIdx((cur) => ({ ...cur, ...r.traces })); // 끝난 턴의 작업 과정 요약 — 이 기기 기록만(다른 기기 답은 요약이 없어 접힌 줄을 그리지 않는다)
-      setThreadTitle(r.title ?? null); // 다른 기기에서 바꾼 현재 대화명도 준실시간 반영(검수 LOW)
-      if (Date.now() - delegSavedAt.current > 4000) setDelegLimited(r.delegationLimit !== false); // 다른 기기에서 바꾼 위임 제한도 같은 방식으로
+      setThreadTitle(r.title ?? null); // 다른 기기에서 바꾼 현재 대화명도 준실시간 반영(검수 LOW) // 다른 기기에서 바꾼 위임 제한도 같은 방식으로
     },
   }), [applyStatus]);
 
@@ -597,7 +618,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   // 웹은 경로 입력 폼으로 정직 폴백 — 상세는 그 파일 주석. 고정 실패 문구는 스레드 상단 배너(setError)로.
   const wf = useWorkFolder({ ws, slug, onError: (m) => setError(m), onPinned: () => inputRef.current?.focus() });
 
-  async function sendMessage(message, attachments = []) {
+  async function sendMessage(message, attachments = [], extra = {}) { // extra = { quotes, typed } — 인용(#1226: 서버가 quotes를 따로 저장, 합친 글도 같이 보내 옛 서버와 호환)
     // busyRef(최신값)로 판정 — busy(클로저 값)로 판정하면 "비동기 대기 뒤 다시 호출"하는 경로(옛 지금 보내기)에서 실제 정지를
     // 기다렸다가 호출"하는 경로에서, 이 함수 자체가 busy=true였던 그 렌더의 클로저를 그대로 들고 있어
     // 폴링이 끝나도 늘 true로 보여 조용히 return했다(분리 검수 HIGH, 2026-09-24).
@@ -607,16 +628,16 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     // 그래서 실패해도 스레드에서 빼지 않는다. 빼면 글이 어디에도 남지 않고 입력창으로 되돌아가 "보낸 게 사라졌다"가 된다.
     const mid = `s${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     turnMidRef.current = mid; // 이 턴에 끼워 넣은 메시지가 실패 표시를 같이 받는 기준
-    setThread((t) => [...(t ?? []), { who: 'user', text: message, mid, ts: Date.now(), ...(attachments.length ? { attachments } : {}) }]);
+    setThread((t) => [...(t ?? []), { who: 'user', text: message, mid, ts: Date.now(), ...(attachments.length ? { attachments } : {}), ...(extra.quotes?.length ? { quotes: extra.quotes, typed: extra.typed ?? '' } : {}) }]);
     pinRef.current = mid; // 방금 보낸 글을 화면 상단에 붙인다 — 그 아래로 작업 과정·답변이 흐르도록
     pinMidRef.current = mid; // 여백 계산 기준(핀부터 한 화면) — 다음 전송/대화 전환까지 유지
     try {
-      const r = await api(`/api/companies/${ws}/chat`, { slug, message, sessionId: sessionRef.current, attachments });
+      const r = await api(`/api/companies/${ws}/chat`, { slug, message, sessionId: sessionRef.current, attachments, ...(extra.quotes?.length ? { quotes: extra.quotes } : {}) });
       sessionRef.current = r.sessionId;
       setTimeout(loadSuggestions, 4000); // 교정 감지는 응답 뒤 백그라운드로 돈다 — 잠시 후 제안을 당겨온다(검수 M2: 마운트 1회뿐이라 그 턴에 칩이 안 떴다)
       // steerFailed — 턴은 답했지만 끼워 넣은 것을 실은 이어진 실행이 실패했다(서버 appendTurn과 같은 규칙으로 그 줄만 실패 → 재전송 버튼)
       const steerMiss = (m) => m.steerOfMid === mid && r.steerFailed?.texts?.some((x) => String(x).startsWith(m.text));
-      setThread((t) => [...t.map((m) => (m.mid === mid ? { ...m, failed: undefined } : steerMiss(m) ? { ...m, failed: r.steerFailed.reason || 'failed' } : m)), { who: 'crew', text: r.reply, handover: r.handover, artifacts: r.artifacts, ts: Date.now(), ...(r.fellBack ? { fellBack: r.fellBack } : {}), ...(r.modelFallback ? { modelFallback: r.modelFallback } : {}), ...(r.traceId ? { traceId: r.traceId } : {}) }]); // 폴백·모델 강등 안내 즉시 표시(검수 M1)
+      setThread((t) => [...t.map((m) => (m.mid === mid ? { ...m, failed: undefined } : steerMiss(m) ? { ...m, failed: r.steerFailed.reason || 'failed' } : m)), { who: 'crew', text: r.reply, handover: r.handover, artifacts: r.artifacts, ts: Date.now(), ...(r.fellBack ? { fellBack: r.fellBack } : {}), ...(r.modelFallback ? { modelFallback: r.modelFallback } : {}), ...(r.traceId ? { traceId: r.traceId } : {}), ...(r.runner ? { runner: r.runner } : {}), ...(r.model ? { model: r.model } : {}), ...(r.usage ? { usage: r.usage } : {}), ...(Number.isFinite(r.ms) ? { ms: r.ms } : {}) }]); // 폴백·모델 강등 안내 즉시 표시(검수 M1)
       if (r.traces) setTraceIdx((cur) => ({ ...cur, ...r.traces })); // 방금 끝난 턴의 작업 과정 — 답 아래 접힌 줄을 바로
       window.dispatchEvent(new Event('argo:refresh'));
       return true;
@@ -658,7 +679,10 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     e?.preventDefault();
     // 전송 버튼 경로에서도 '/' 커맨더 우선 — '/new' 같은 명령 토큰이 크루에게 전송되지 않게
     if (slashMatches.length) { runSlash(slashMatches[Math.min(slashIdx, slashMatches.length - 1)]); return; }
-    const message = input.trim();
+    const typed = input.trim();
+    const quotedItems = annotItems;
+    const quoted = quotesBlock(annotItems);
+    const message = quoted ? (typed ? `${quoted}\n\n${typed}` : quoted) : typed;
     if (!message) return;
     // 업로드가 끝나기 전에 보내면 그 시점의 att에는 올라가는 중인 파일이 없다 — 첨부 없이 나가고
     // 완료분은 다음 메시지용 칩으로 남는다(사장은 함께 보냈다고 믿는다). 버튼은 disabled로 막혀
@@ -670,7 +694,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     const target = !attachments.length ? parseSessionTarget(message, crewList, slug) : null;
     if (target?.ambiguous) { setError(t('chat.session.err.AMBIGUOUS', { name: target.name })); return; } // 이름이 겹친다 — 입력은 그대로 두고 slug로 고르게
     if (target) { setInput(''); await sendSessionMsg(target, message); return; }
-    setInput(''); setAtt([]);
+    setInput(''); setAtt([]); if (quoted) setAnnotItems([]);
     if (!attachments.length && isStopCommand(message)) {
       setQueueHeld(true);
       if (working) { await abortTurn(); return; }
@@ -678,7 +702,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     // 답변 중이면 스레드가 아니라 대기열로 간다 — 첨부 칩과 같은 물건이라 ✕로 뗄 수 있다.
     // (uploading은 대기열로 보내지 않는다: 업로드가 안 끝난 첨부가 실려 나간다)
     if (busy) { setQueue((q) => [...q, { qid: `q${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: message, attachments }]); return; }
-    await sendMessage(message, attachments);
+    await sendMessage(message, attachments, quotedItems.length ? { quotes: quotedItems.map((a) => ({ text: a.quote, ...(a.note ? { note: a.note } : {}), ...(a.fromMsgTs ? { fromMsgTs: a.fromMsgTs } : {}) })), typed } : {});
   }
 
   // 대기열 배출 — 턴이 **성공으로** 끝난 뒤에만 다음 지시를 보낸다.
@@ -746,39 +770,45 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   // 여기서 따로 판정하면 패널과 진입로의 축이 다시 갈라진다.
   const splitAlive = useSplitAlive();
 
-  // 부분 코멘트(빨간펜) — 답변에서 고칠 부분을 드래그로 인용하고, 코멘트를 모아 묶음 수정 지시로 보낸다.
-  // "전체 다시 써" 대신 "여기 이 문장만" — 상사가 보고서에 빨간펜 긋는 방식 그대로.
-  const [annotIdx, setAnnotIdx] = useState(null);   // 코멘트 다는 중인 답변 index
-  const [annotItems, setAnnotItems] = useState([]); // [{quote, note}]
-  const [pendQuote, setPendQuote] = useState('');
+  // 인용(옛 빨간펜) — 답변 글을 드래그하면 그 자리에 「인용」 단추가 뜨고, 누르면 한 줄 코멘트를 적어 입력창 위에 차곡차곡 쌓는다.
+  // 보내기 한 번에 쌓인 인용 + 입력창 글을 함께 보낸다(유건 2026-12-08 「하이라이트 하면 '인용' 버튼 뜨면서 … 한 번에 인용 보낼 수 있도록」).
+  const [annotItems, setAnnotItems] = useState([]); // [{quote, note}] — 입력창 위 인용 더미
+  const [quotePop, setQuotePop] = useState(null);   // { quote, x, y, writing } — 선택 자리에 뜬 인용 단추·입력
   const [noteDraft, setNoteDraft] = useState('');
-  function resetAnnot() { setAnnotIdx(null); setAnnotItems([]); setPendQuote(''); setNoteDraft(''); }
-  function toggleAnnot(i) { annotIdx === i ? resetAnnot() : (resetAnnot(), setAnnotIdx(i)); }
-  function captureQuote() {
-    const sel = String(window.getSelection?.() ?? '').replace(/\s+/g, ' ').trim();
-    if (sel) setPendQuote(sel.slice(0, 240));
-  }
+  function resetAnnot() { setAnnotItems([]); setQuotePop(null); setNoteDraft(''); }
+  useEffect(() => {
+    if (viewing) return undefined;
+    const onUp = (e) => {
+      if (e.target.closest?.('.quote-pop')) return;
+      setTimeout(() => {
+        const s = window.getSelection?.();
+        const text = String(s ?? '').replace(/\s+/g, ' ').trim();
+        const node = s?.anchorNode?.parentElement;
+        if (!text || !s.rangeCount || !node?.closest?.('.msg-crew .msg-wrap > .card')) { setQuotePop((q) => (q?.writing ? q : null)); return; }
+        const r = s.getRangeAt(0).getBoundingClientRect();
+        setNoteDraft('');
+        const ts = Number(node.closest('.msg-wrap')?.dataset.ts) || null;
+        setQuotePop({ quote: text.slice(0, 240), x: r.left + r.width / 2, y: r.top, writing: false, fromMsgTs: ts });
+      }, 0);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setQuotePop(null); };
+    document.addEventListener('mouseup', onUp); document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mouseup', onUp); document.removeEventListener('keydown', onKey); };
+  }, [viewing]);
   function addAnnot() {
-    if (!pendQuote || !noteDraft.trim()) return;
-    setAnnotItems((cur) => [...cur, { quote: pendQuote, note: noteDraft.trim() }].slice(0, 8));
-    setPendQuote(''); setNoteDraft('');
+    if (!quotePop?.quote) return;
+    setAnnotItems((cur) => [...cur, { quote: quotePop.quote, note: noteDraft.trim(), fromMsgTs: quotePop.fromMsgTs }].slice(0, 12));
+    setQuotePop(null); setNoteDraft('');
     window.getSelection?.()?.removeAllRanges?.();
+    inputRef.current?.focus();
   }
-  async function sendAnnots() {
-    if (!annotItems.length || busy) return;
-    const body = annotItems.map((a, j) => `${j + 1}. "${a.quote}"\n   → ${a.note}`).join('\n\n');
-    const message = `${t('chat.annotate.msgHead')}\n\n${body}`;
-    resetAnnot();
-    await sendMessage(message);
+  /** 쌓인 인용을 메시지 머리로 — 코멘트가 없으면 인용만(본문 지시가 이어진다) */
+  function quotesBlock(items) {
+    if (!items.length) return '';
+    const body = items.map((a, j) => `${j + 1}. > ${a.quote}${a.note ? `\n   → ${a.note}` : ''}`).join('\n\n');
+    return `${t('chat.quote.msgHead')}\n\n${body}`;
   }
 
-  // 위임 제한 스위치 저장 — 화면은 먼저 바꾸고(낙관), 실패하면 되돌려 사유를 배너로
-  async function changeDeleg(next) {
-    const prev = delegLimited;
-    setDelegLimited(next); delegSavedAt.current = Date.now();
-    try { await api(`/api/companies/${ws}/chat/delegation`, { slug, limit: next }); }
-    catch (e) { setDelegLimited(prev); setError(t('deleg.fail', { msg: failureReason(e, t) })); }
-  }
 
   async function newChat() {
     if (busy) return;
@@ -787,7 +817,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     // 결과 확인 — 실패한 DELETE를 성공처럼 비우면 다음 폴이 옛 대화를 되살렸다(검증 추가 항목, 2026-10-05). 실패면 화면을 그대로 두고 안내한다.
     const ok = await fetch(`/api/companies/${ws}/chat?slug=${encodeURIComponent(slug)}`, { method: 'DELETE' }).then((r) => r.ok, () => false);
     if (!ok) { setError(t('chat.newChatFail')); return; }
-    setThread([]); sessionRef.current = null; setError(''); setThreadTitle(null); setDelegLimited(true); // 새 대화 = 위임 제한 켜짐(서버 resetThread와 같은 규칙)
+    setThread([]); sessionRef.current = null; setError(''); setThreadTitle(null); // 새 대화 = 위임 제한 켜짐(서버 resetThread와 같은 규칙)
     setViewing(null); setArchMsgs(null); resetAnnot(); pinMidRef.current = null; spacerHRef.current = 0;
     loadSessions(); // 방금 넘긴 대화가 좌측 레일에 적재된다
   }
@@ -874,7 +904,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
           컨테스트와 공용이고, 폰 폭(≤560px)의 레일 스택 전환을 CSS가 인라인과 싸우지 않고 하기 위함. */}
       {/* 세션 레일 — 대화가 여기 적재된다. 무템플릿 grid는 트랙이 max-content로 자라 긴 제목이 폭을 밀어낸다 — minmax(0,1fr) 고정.
           sticky·폭 216은 .chat-cols > .side-rail(globals) — 폰 폭에서 static·전폭 스택으로 뒤집힌다 */}
-      {!embedded && <div className="side-rail" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
+      {!embedded && <div className="side-rail" tabIndex={-1} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
         <span className="microlabel" style={{ padding: '2px 6px 4px' }}>
           {t('chat.sessions.title')}{sessions.length ? ` · ${sessions.length + 1}` : ''}
         </span>
@@ -959,7 +989,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
           ) : (
             <span className="pill" style={{ flex: 'none' }}><span className="dot" />{t('chat.newSession')}</span>
           )}
-          <button className="btn sm" style={{ flex: 'none' }} onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen}>{t('crew.panel.open')}</button>
+          <button className="btn sm" style={{ flex: 'none' }} onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} data-panel-toggle>{t('crew.panel.open')}</button>
           <button className="btn sm" style={{ flex: 'none' }} onClick={() => setCardOpen(true)}>{t('chat.card')}</button>
           <button className="btn sm" style={{ flex: 'none' }} onClick={newChat} disabled={busy || !(thread?.length)}>{t('chat.newChat')}</button>
           {/* 슬롯의 '옆에 열기'도 밴드와 같은 게이트 — 패널 사망 축에 표시 배율이 더해져(useSplitAlive) 넓은 셸에서도
@@ -989,7 +1019,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
         ) : (
           <span className="pill" style={{ flex: 'none' }}><span className="dot" />{t('chat.newSession')}</span>
         )}
-        {!embedded && <button className="btn sm" style={{ flex: 'none' }} onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen}>{t('crew.panel.open')}</button>}
+        {!embedded && <button className="btn sm" style={{ flex: 'none' }} onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} data-panel-toggle>{t('crew.panel.open')}</button>}
         <button className="btn sm" style={{ flex: 'none' }} onClick={() => setCardOpen(true)}>{t('chat.card')}</button>
         <button className="btn sm" style={{ flex: 'none' }} onClick={newChat} disabled={busy || !(thread?.length)}>{t('chat.newChat')}</button>
         {!embedded && splitAlive && (
@@ -1036,20 +1066,27 @@ export default function CrewChat({ params, embedded = false, onClose }) {
                     ))}
                   </span>
                 )}
-                <UserText text={m.text} />
+                {(() => { const qv = m.quotes?.length ? { quotes: m.quotes, typed: m.typed } : parseQuoted(m.text); return qv ? (<>
+                  <span className="msg-quotes">
+                    {qv.quotes.map((q, j) => (
+                      <span key={j} className="msg-quote"><span className="msg-quote-q">{q.text}</span>{q.note && <span className="msg-quote-n">{q.note}</span>}</span>
+                    ))}
+                  </span>
+                  {qv.typed && <UserText text={qv.typed} />}
+                </>) : <UserText text={m.text} />; })()}
               </div>
               {/* 실패한 턴 — 글은 스레드에 그대로 두고 사유와 재시도만 붙인다(호버로 숨지 않게 항상 표시) */}
               {m.failed && !viewing && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 5, fontSize: 12, color: 'var(--danger)', maxWidth: '100%', flexWrap: 'wrap' }}>
+                <div className="msg-fail">
                   {/* failed는 코드/원문 — 표시 문구는 여기서 사전(t)으로. 서버 보존분·로컬 사본 공통 */}
                   {/* failedCode(error-class.mjs 표) — 원문 대신 "할 일"을 먼저(불변식 C). 코드 없음/미상·이 버전 사전에 없는 코드는 종전 원문 표시 */}
                   {/* 코드 안내는 행동 지시가 뒤에 오므로 줄바꿈 허용(검수 LOW: EN 한 줄 말줄임이 "switch to an API key in S…"에서 잘림) */}
                   {/* 원문도 말줄임 대신 줄바꿈(최대 3줄) — 한 줄 말줄임이 다음 행동("연결한 뒤 다시 …")을 잘랐다(UX-A02). 전체 원문은 title */}
-                  <span style={{ minWidth: 0, flex: '1 1 200px', overflow: 'hidden', overflowWrap: 'anywhere', whiteSpace: 'normal', ...(m.cancellationIncomplete || failCodeKey(m.failedCode, hasMsg) || isNoRunnerFailure(m.failed) ? {} : { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }) }} title={m.failed}>{m.cancellationIncomplete ? t('chat.cancelIncomplete') : m.aborted ? t('chat.aborted') : failCodeKey(m.failedCode, hasMsg) ? t(failCodeKey(m.failedCode, hasMsg), { msg: m.failed }) : isNoRunnerFailure(m.failed) ? t('chat.fail.no_runner') : t('chat.turnFailed', { msg: m.failed })}</span>
+                  <span className="msg-fail-text" style={{ ...(m.cancellationIncomplete || failCodeKey(m.failedCode, hasMsg) || isNoRunnerFailure(m.failed) ? {} : { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }) }} title={m.failed}>{m.cancellationIncomplete ? t('chat.cancelIncomplete') : m.aborted ? t('chat.aborted') : failCodeKey(m.failedCode, hasMsg) ? t(failCodeKey(m.failedCode, hasMsg), { msg: m.failed }) : isNoRunnerFailure(m.failed) ? t('chat.fail.no_runner') : t('chat.turnFailed', { msg: m.failed })}</span>
                   {!m.aborted && isNoRunnerFailure(m.failed) && (
-                    <Link href={`/c/${ws}/settings?ai=1`} className="btn sm" style={{ flex: 'none', textDecoration: 'none' }}>{t('chat.fail.openAi')}</Link>
+                    <Link href={`/c/${ws}/settings?ai=1`} className="msg-fail-btn">{t('chat.fail.openAi')}</Link>
                   )}
-                  <button type="button" className="btn sm" style={{ flex: 'none' }} disabled={busy || uploading}
+                  <button type="button" className="msg-fail-btn" disabled={busy || uploading}
                     onClick={() => sendMessage(m.text, m.attachments ?? [])}>{t('chat.resend')}</button>
                 </div>
               )}
@@ -1064,7 +1101,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
           ) : (
             <div key={i} className="msg-crew fade-up">
               <Avatar name={agent?.name} sm />
-              <div className="msg-wrap">
+              <div className="msg-wrap" data-ts={m.ts || undefined}>
                 {/* 폴백 투명화(P2) — 크루가 다른 러너로 답한 사실을 그 자리에서 알린다. reason:
                     auth = 인증 실패 자가치유(재연결 안내), unavailable = 지정 러너 미연결/소진. */}
                 {m.fellBack && (
@@ -1078,11 +1115,12 @@ export default function CrewChat({ params, embedded = false, onClose }) {
                 {/* 모델 강등 고지(불변식 D) — 지정 모델이 이 러너에 없어 기본 모델로 답한 사실. 종전엔 조용히 강등됐다. */}
                 {m.modelFallback && (
                   <p style={{ margin: '0 0 4px', fontSize: 11.5, color: 'var(--fg-2)' }}>
-                    {t('chat.modelFallback', { wanted: m.modelFallback.wanted, runner: RUNNER_LABELS[m.modelFallback.runner] ?? m.modelFallback.runner })}
+                    {t(m.modelFallback.source === 'company' ? 'chat.modelFallbackCompany' : 'chat.modelFallback', { wanted: m.modelFallback.wanted, runner: RUNNER_LABELS[m.modelFallback.runner] ?? m.modelFallback.runner })}
                   </p>
                 )}
-                <div className="card" style={{ minWidth: 0, padding: '13px 16px', ...(annotIdx === i ? { borderColor: 'var(--primary)', cursor: 'text' } : {}) }}
-                  onMouseUp={annotIdx === i ? captureQuote : undefined}
+                {/* 작업 과정 — 답 위에 접힌 한 줄(Claude Code·Codex처럼 생각·도구 → 답 순서, 유건 2026-12-08). 이 기기에 남은 기록만(traceIdx에 있을 때) */}
+                {m.traceId && <TraceSummary ws={ws} slug={slug} id={m.traceId} sum={traceIdx[m.traceId]} />}
+                <div className="card" style={{ minWidth: 0, padding: '13px 16px' }}
                   onCopy={(e) => {
                     // ponytail: 다크 모드에서 크루 답변 드래그 복사 → 붙여넣으면 흰 글씨라 안 보임
                     // (제보 2026-08-07 ref a4f29a7d). 렌더된 HTML의 color:white가 실리기 때문.
@@ -1104,61 +1142,29 @@ export default function CrewChat({ params, embedded = false, onClose }) {
                       눈 토글 = 인라인 미리보기(2026-07-31) — 채팅을 떠나지 않고 그 자리에서 본다. */}
                   {m.artifacts?.length > 0 && <ArtifactChips ws={ws} rels={m.artifacts} />}
                 </div>
-                {/* 작업 과정 — 이 기기에 남은 기록만(traceIdx에 있을 때) 접힌 한 줄. 다른 기기에서 온 답은 요약이 없어 그리지 않는다(답만) */}
-                {m.traceId && <TraceSummary ws={ws} slug={slug} id={m.traceId} sum={traceIdx[m.traceId]} />}
-                {/* 보낸 시각 — 조용하게, 크루 답변도 동일 규칙(오늘=시:분·이전=날짜 포함) */}
-                {m.ts && <span className="mono msg-time" style={{ fontSize: 10.5, color: 'var(--fg-3)', padding: '0 4px' }}>{fmtMsgTime(lang, m.ts)}</span>}
-                <div className="msg-actions">
-                  <button type="button" onClick={() => copyMsg(i, m.text)}>{copied === i ? t('chat.copied') : t('chat.copy')}</button>
-                  {!viewing && (
-                    <button type="button" disabled={busy} onClick={() => toggleAnnot(i)}>
-                      {annotIdx === i ? t('common.cancel') : t('chat.annotate')}
-                    </button>
-                  )}
-                </div>
-                {/* 부분 코멘트 패널 — 인용 수집 + 묶음 전송 */}
-                {!viewing && annotIdx === i && (
-                  <div className="card fade-up" style={{ padding: '12px 14px', display: 'grid', gap: 9, borderColor: 'var(--primary)', minWidth: 0 }}>
-                    <span className="microlabel">{t('chat.annotate.title')}</span>
-                    {/* 각 행은 grid 자식 — 암묵 min-width:auto가 **nowrap 인용 줄**의 min-content만큼
-                        행을 밀어 패널 밖 ~1000px 돌출(유건 제보 2026-08-31 실측, ✕ 삭제 버튼까지 화면 밖).
-                        행 minWidth:0으로 카드 폭에 잠근다. 무공백 노트(URL 등)의 줄바꿈은 globals.css의
-                        `.thread .card { overflow-wrap: anywhere }` 상속이 이미 보장한다(분리 검수 F3 실측
-                        — 인라인 중복 처방은 무동작이라 넣지 않는다). */}
-                    {annotItems.map((a, j) => (
-                      <div key={j} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, minWidth: 0 }}>
-                        <span style={{ flex: 'none', fontWeight: 700, color: 'var(--primary-strong)' }}>{j + 1}</span>
-                        <span style={{ minWidth: 0, flex: 1 }}>
-                          <span style={{ display: 'block', color: 'var(--fg-2)', fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>"{a.quote}"</span>
-                          <span style={{ display: 'block' }}>→ {a.note}</span>
-                        </span>
-                        <button type="button" className="btn sm" style={{ flex: 'none' }} aria-label={t('common.cancel')}
-                          onClick={() => setAnnotItems((c) => c.filter((_, k) => k !== j))}>✕</button>
-                      </div>
-                    ))}
-                    {pendQuote ? (
-                      <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>{/* 위 행과 같은 grid 자식 잠금 — nowrap 인용이 밀지 못하게 */}
-                        <span style={{ fontSize: 12, color: 'var(--fg-2)', fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>"{pendQuote}"</span>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <input suppressHydrationWarning autoFocus
-                            value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)}
-                            placeholder={t('chat.annotate.notePh')}
-                            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addAnnot(); } }}
-                            style={{ flex: 1, minWidth: 0, background: 'var(--card-2)', border: '1px solid var(--border)', borderRadius: 9, padding: '7px 10px', fontSize: 12.5, outline: 'none' }} />
-                          <button type="button" className="btn sm" disabled={!noteDraft.trim()} onClick={addAnnot}>{t('chat.annotate.add')}</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p style={{ fontSize: 12, color: 'var(--fg-3)', margin: 0 }}>{t('chat.annotate.hint')}</p>
-                    )}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button type="button" className="btn btn-primary sm" disabled={busy || !annotItems.length} onClick={sendAnnots}>
-                        {t('chat.annotate.send', { n: annotItems.length })}
+                {/* 답 아래 한 줄 — 에이미 .msg-actions(복사 · 이 차례 복사 · 러너 · 모델 · 걸린 시간 · 시각), 늘 보인다(유건 2026-12-08 「챗 UI를 이렇게」).
+                    러너·모델은 답 기록에 있을 때만(m.runner·m.model — 백엔드가 답 저장 때 남김), 시간은 이 기기 작업 기록 요약에서. */}
+                {(() => {
+                  const sum = m.traceId ? traceIdx[m.traceId] : null;
+                  const ms = Number.isFinite(m.ms) ? m.ms : sum?.ms;
+                  const tok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
+                  const meta = [m.runner && (RUNNER_LABELS[m.runner] ?? m.runner), m.model, ms >= 1000 ? fmtTraceDur(t, ms) : null, Number.isFinite(m.usage?.in) ? t('chat.meta.sent', { n: tok(m.usage.in) }) : null, Number.isFinite(m.usage?.out) ? t('chat.meta.recv', { n: tok(m.usage.out) }) : null, m.ts ? fmtMsgTime(lang, m.ts) : null].filter(Boolean).join(' · ');
+                  const q = all[i - 1]?.who === 'user' ? (all[i - 1].typed ?? all[i - 1].text ?? '') : '';
+                  return (
+                    <div className="msg-actions msg-actions-crew">
+                      <button type="button" className="msg-act" aria-label={t('chat.copyAnswer')} title={t('chat.copyAnswer')} onClick={() => copyMsg(i, m.text)}>
+                        <Icon name={copied === i ? 'check' : 'copy'} size={14} />
                       </button>
-                      <button type="button" className="btn sm" onClick={resetAnnot}>{t('common.cancel')}</button>
+                      {q && (
+                        <button type="button" className="msg-act" aria-label={t('chat.copyTurn')} title={t('chat.copyTurn')}
+                          onClick={() => copyMsg(`t${i}`, `**${t('chat.me')}**\n\n${q}\n\n**${agent?.name ?? ''}**\n\n${m.text}\n`)}>
+                          <Icon name={copied === `t${i}` ? 'check' : 'copyTurn'} size={14} />
+                        </button>
+                      )}
+                      {meta && <span className="msg-meta">{meta}</span>}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
           )); }); })()}
@@ -1386,7 +1392,18 @@ export default function CrewChat({ params, embedded = false, onClose }) {
             )}
           </div>
         )}
-        <form onSubmit={send} className="input-bar" style={{ background: 'var(--card-2)', alignItems: 'flex-end', borderRadius: 22 }}>
+        <form onSubmit={send} className="input-bar chat-input" style={{ background: 'var(--card-2)', alignItems: 'flex-end', borderRadius: 22 }}>
+          {annotItems.length > 0 && (
+            <div className="quote-stack" aria-label={t('chat.quote.stack')}>
+              {annotItems.map((a, j) => (
+                <div key={j} className="quote-chip">
+                  <span className="quote-chip-q">{a.quote}</span>
+                  {a.note && <span className="quote-chip-n">{a.note}</span>}
+                  <button type="button" aria-label={t('chat.quote.remove')} onClick={() => setAnnotItems((c) => c.filter((_, k) => k !== j))}><Icon name="plus" size={12} style={{ transform: 'rotate(45deg)' }} /></button>
+                </div>
+              ))}
+            </div>
+          )}
           <input hidden multiple type="file" ref={fileRef} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           {/* 답변 중에도 입력창을 잠그지 않는다 — 보내면 대기열로 간다(placeholder가 그 사실을 말한다).
               잠가 두던 동안 사장은 생각난 것을 적어 둘 수도, 방향을 틀 수도 없었다. */}
@@ -1400,34 +1417,50 @@ export default function CrewChat({ params, embedded = false, onClose }) {
             onPaste={(e) => { if (e.clipboardData?.files?.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
             autoFocus
           />
-          <button className="btn btn-primary btn-icon" disabled={uploading || !input.trim()} aria-label={busy ? t('chat.queue.add') : t('chat.send')}>
+          <button className="btn btn-primary btn-icon" disabled={uploading || (!input.trim() && !annotItems.length)} aria-label={busy ? t('chat.queue.add') : t('chat.send')}>
             <Icon name="send" size={15} />
           </button>
-        </form>
-        </div>
-        {/* 입력창 아래 슬림 줄 — 우측 텍스트형 모델 버튼(클릭 시 위로 팝오버). 레퍼런스: Claude Code 입력바 */}
-        {/* 입력창 아래 슬림 줄 — 왼쪽 폴더·클립, 오른쪽 모델 버튼(유건 2026-08-23: 아이콘을 내려 모델명과 한 줄, 입력은 맨 왼쪽부터) */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 4, padding: '0 6px', minHeight: 18 }}>
-            {/* 폴더·클립 한 묶음(유건 지시 2026-07-28). 순서는 폴더 → 클립.
-                간격의 지배 변수는 gap이 아니라 **버튼 폭**이다(.btn.btn-icon 34px에 아이콘 14px라
-                gap 0이어도 글리프 사이 20px). 그래서 이 둘만 26px로 좁힌다 → 글리프 간격 12px.
-                폴더 아이콘은 translateY(-0.18px) — 클립 잉크가 viewBox 중심보다 0.31단위 위에
-                그려져 있어(실측 cy 11.69 vs 12.0) 박스를 맞춰도 폴더가 내려가 보인다. 그 차이만 상쇄. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 0, flex: 'none' }}>
-              {/* 작업 폴더 열기(work-folder.jsx 공용) — 러너별 한계는 툴팁으로 정직 표기(runnerNote 재사용) */}
-              <WorkFolderButton wf={wf} disabled={busy} style={{ width: 26 }} iconStyle={{ transform: 'translateY(-0.18px)' }} />
-              <button type="button" className="btn btn-icon sm" style={{ border: 0, flex: 'none', width: 26, color: 'var(--fg-3)' }}
-                onClick={() => fileRef.current?.click()} disabled={busy} aria-label={t('chat.attach')} title={t('chat.attach')}>
-                <Icon name="clip" size={14} />
-              </button>
-              {/* 위임 제한 스위치(회의실과 같은 컴포넌트) — 이 대화에서 크루 간 위임을 풀고 다시 건다 */}
-              <span style={{ marginLeft: 6, display: 'inline-flex' }}><DelegationToggle limited={delegLimited} onChange={changeDeleg} scope="chat" /></span>
+          <div className="composer-tools" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 4, padding: '0 6px', minHeight: 18 }}>
+              {/* 폴더·클립 한 묶음(유건 지시 2026-07-28). 순서는 폴더 → 클립.
+                  간격의 지배 변수는 gap이 아니라 **버튼 폭**이다(.btn.btn-icon 34px에 아이콘 14px라
+                  gap 0이어도 글리프 사이 20px). 그래서 이 둘만 26px로 좁힌다 → 글리프 간격 12px.
+                  폴더 아이콘은 translateY(-0.18px) — 클립 잉크가 viewBox 중심보다 0.31단위 위에
+                  그려져 있어(실측 cy 11.69 vs 12.0) 박스를 맞춰도 폴더가 내려가 보인다. 그 차이만 상쇄. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 0, flex: 'none' }}>
+                {/* 작업 폴더 열기(work-folder.jsx 공용) — 러너별 한계는 툴팁으로 정직 표기(runnerNote 재사용) */}
+                {/* 에이미 composer-bar 순서(유건 2026-12-08): 첨부 → 작업 폴더(이름 보임) → 권한 */}
+                <button type="button" className="btn btn-icon sm ce-clip" style={{ border: 0, flex: 'none', width: 30, color: 'var(--fg-2)' }}
+                  onClick={() => fileRef.current?.click()} disabled={busy} aria-label={t('chat.attach')} title={t('chat.attach')}>
+                  <Icon name="clip" size={15} />
+                </button>
+                <WorkFolderButton wf={wf} disabled={busy} labeled />
+                <PermissionSelect ws={ws} slug={slug} disabled={busy} />
+              </div>
+            {/* 오른쪽 — 잔여 한도 게이지(이 크루가 쓰는 러너의 구독 한도가 있을 때만, K92) + 모델 버튼 */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+              <LimitGauge limit={limits.find((l) => l.runner === (sel.runner || autoRunnerId))} />
+              <ModelSelect runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
+              <RunnerSelect ws={ws} runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
             </div>
-          {/* 오른쪽 — 잔여 한도 게이지(이 크루가 쓰는 러너의 구독 한도가 있을 때만, K92) + 모델 버튼 */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-            <LimitGauge limit={limits.find((l) => l.runner === (sel.runner || autoRunnerId))} />
-            <ModelMenu ws={ws} runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
           </div>
+          {/* 도구 줄(폴더·첨부·위임·한도·모델)은 입력 카드 안 아래 줄 — 에이미 composer-bar와 같은 자리(2026-12-08).
+              다른 테마에서는 CSS가 카드 밖 아래 줄처럼 보이게 한다(globals.css .chat-input). */}
+        </form>
+        {quotePop && typeof document !== 'undefined' && createPortal(
+          <div className={`quote-pop${quotePop.writing ? ' writing' : ''}`} style={{ left: quotePop.x, top: quotePop.y }} onMouseDown={(e) => { if (!quotePop.writing) e.preventDefault(); }}>
+            {!quotePop.writing ? (
+              <button type="button" className="quote-pop-btn" onClick={() => setQuotePop((q) => ({ ...q, writing: true }))}>
+                <Icon name="doc" size={13} />{t('chat.quote')}
+              </button>
+            ) : (
+              <div className="quote-pop-form">
+                <span className="quote-pop-q">{quotePop.quote}</span>
+                <input autoFocus value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder={t('chat.quote.notePh')}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addAnnot(); } }} />
+                <button type="button" className="quote-pop-add" onClick={addAnnot}>{t('chat.quote.add')}</button>
+              </div>
+            )}
+          </div>, document.body)}
         </div>
       </div>
       )}
@@ -1624,7 +1657,7 @@ function SideOpenMenu({ crews, onPick }) {
   return (
     <div ref={boxRef} style={{ position: 'relative', flex: 'none' }}>
       <button type="button" className="btn sm" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" title={t('split.openCrew')}>
-        <Icon name="split" size={12} /> {t('split.open')} <span aria-hidden style={{ fontSize: 9 }}>▾</span>
+        <Icon name="split" size={12} /> {t('split.open')} <span aria-hidden style={{ display: 'inline-flex' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
       </button>
       {open && (
         <div ref={panelRef} className="card card-float" role="menu" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: clamp.shift, zIndex: 40, minWidth: 200, maxWidth: clamp.maxW || undefined, maxHeight: 320, overflowY: 'auto', padding: 6, boxShadow: 'var(--shadow-float)' }}>
@@ -1734,7 +1767,7 @@ function ModelMenu({ ws, runners, sel, onChange, disabled }) {
           fontFamily: 'var(--mono)', color: 'var(--fg-3)', transition: 'color 150ms ease-out' }}
         onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--fg)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--fg-3)'; }}>
-        {label} <span aria-hidden style={{ fontSize: 9 }}>▾</span>
+        {label} <span aria-hidden style={{ display: 'inline-flex' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
       </button>
       {open && (
         <div className="card card-float" role="menu" style={{

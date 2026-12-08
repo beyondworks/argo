@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Tabs, useRememberedTab, Icon, Avatar, Spinner, Skeleton, DangerModal, ConfirmModal, api, imeGuard, isTauriApp, artifactDownload, openBillingPortal, openFolderDialog, isFolderDialogBroken, FOLDER_DIALOG_EVENT } from '../../../ui';
 import { useLang, adjustZoom } from '../../../i18n';
 import { failureReason, responseError } from '../../../lib/error-text.mjs'; // 실패 이유 — 빈 이유·브라우저 원문 없이(UL5)
-import { useTheme, THEMES } from '../../../theme';
+import { useTheme, THEMES, readGlassAlpha, setGlassAlpha, GLASS_ALPHA_DEFAULT, readGlassSkin, setGlassSkin } from '../../../theme';
 import { AiConnectionCard, fieldStyle, usableRunnerNames } from '../../../runner-connect';
 import { useAppUpdate } from '../../../use-app-update';
 import { MOVE_REQUIRED } from '../../../update-location.mjs';
@@ -53,7 +53,10 @@ function Settings({ params }) {
   // 탭 — 딥링크 ?ai=1(데크/홈의 "연결하기")은 AI 연결 탭을, ?tab=<id>는 그 탭을 연다. 그 외엔 마지막 탭(localStorage) → 일반.
   const sp = useSearchParams();
   const wantTab = sp.get('ai') ? 'ai' : sp.get('tab');
+  const { theme: curTheme } = useTheme();
+  const glassLook = String(curTheme ?? '').startsWith('aimee'); // 에이미 룩에서만 러너를 연결됨·미연결로 묶는다
   const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab);
+  useEffect(() => { window.dispatchEvent(new CustomEvent('argo:settings-tab', { detail: tab })); }, [tab]);
   // 메신저 중단 스위치 — 연결 탭을 열 때 이관 상태 GET 한 번(서버가 스위치 RPC를 10분 캐시하고 동시 요청은 한 번으로 묶는다). 켜지면 메신저 항목을 화면에서 뺀다(msgrPausedView)
   const [msgrPaused, setMsgrPaused] = useState(null); // null = 아직 모름(카드 자리를 비운다), 응답·실패 뒤 true/false
   const [msgrArchive, setMsgrArchive] = useState(null); // 같은 응답 — 출시 알림 카드의 '옮겨진 메신저 기록' 한 줄(waitlistArchiveLine)
@@ -131,8 +134,9 @@ function Settings({ params }) {
   ];
 
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 1060, margin: '0 auto', width: '100%' }}>
-      <span className="microlabel">{t('settings.head')}</span>
+    <div className="settings-page" style={{ display: 'grid', gap: 16, maxWidth: 1060, margin: '0 auto', width: '100%' }}>
+      <span className="microlabel settings-head">{t('settings.head')}</span>
+      <h1 className="settings-tab-title">{t(`settings.tab.${tab}`)}</h1>
 
       <Tabs label={t('settings.tab.label')} value={tab} onChange={setTab} className="settings-tabs" tabs={[
         { id: 'general', label: t('settings.tab.general') },
@@ -159,7 +163,6 @@ function Settings({ params }) {
         {/* 회사 기본 러너(K1, 유건 지시 2026-08-08) — 크루에 러너 미지정 시 이 러너부터 시도.
             연결된 러너가 2개 미만이면 스스로 렌더하지 않는다(선택의 의미가 없다).
             즉시 저장이라 이 폼의 submit(회사 이름 저장)과 무관하다. */}
-        <DefaultRunnerPicker ws={ws} />
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 'auto', paddingTop: 10 }}>
           <button className="btn btn-primary sm" disabled={saving || !name.trim()}>
             {saving ? <Spinner size={12} /> : t('settings.save')}
@@ -167,7 +170,7 @@ function Settings({ params }) {
           <span style={{ fontSize: 12, color: msg === t('settings.saved') ? 'var(--fg-2)' : 'var(--danger)' }}>{msg}</span>
         </div>
       </form>
-      <div className="card" style={{ padding: 18 }}>
+      <div className="card settings-spec" style={{ padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <span className="card-title">{t('settings.spec')}</span>
           <span className="microlabel">{t('deck.snArgo')}</span>
@@ -189,8 +192,11 @@ function Settings({ params }) {
       </div>
       </div>
       <div className="cardrow">
-      <LanguageCard />
-      <CrewLanguageCard ws={ws} sysLang={data?.company?.lang} />
+      {/* 화면 언어 + 에이전트 응답 언어를 한 카드로(유건 2026-12-08 「언어카드 하나에 에이전트 응답 언어까지 합쳐」) */}
+      <div className="card lang-merged">
+        <LanguageCard />
+        <CrewLanguageCard ws={ws} sysLang={data?.company?.lang} />
+      </div>
       <ZoomCard />
       </div>
       <div className="cardrow"><FullAutoCard ws={ws} /></div>
@@ -201,7 +207,8 @@ function Settings({ params }) {
 
       {tab === 'ai' && (
       <div className="cardcols" data-tab-pane="ai">
-      <div className="cardrow"><AiConnectionCard ws={ws} accordion /></div>
+      <div className="cardrow"><DefaultEngineCard ws={ws} /></div>
+      <div className="cardrow"><AiConnectionCard ws={ws} accordion grouped={glassLook} /></div>
       </div>
       )}
 
@@ -481,10 +488,34 @@ const THEME_SWATCHES = {
 // 아르고 시그니처 = 라이트/다크/시스템 3-모드. 나머지 테마는 "다른 스킨"으로 분리(모드 토글과 중복 제거).
 // 기본 패밀리 3종(그래파이트=기본, 아르고=시그니처, 리넨=메신저 기본) × 모드 3종(시스템/라이트/다크). 패밀리 코드: 시스템 자동은
 // 접미 없음, 고정은 -light/-dark. 다른 스킨(목록)은 패밀리 밖이라 모드 세그먼트가 적용되지 않는다.
-const FAMILIES = [['graphite', 'settings.family.graphite'], ['argo', 'settings.family.argo'], ['linen', 'settings.family.linen']];
+const FAMILIES = [['aimee', 'settings.family.aimee'], ['graphite', 'settings.family.graphite'], ['argo', 'settings.family.argo'], ['linen', 'settings.family.linen']];
 const MODE_SUFFIX = [['', 'settings.mode.system'], ['-light', 'settings.mode.light'], ['-dark', 'settings.mode.dark']];
 const FAMILY_CODES = FAMILIES.flatMap(([f]) => MODE_SUFFIX.map(([sfx]) => `${f}${sfx}`));
 const ARGO_CODES = FAMILY_CODES;
+/** 글래스 테마 투명도 조절바 — 에이미 설정 「가운데 창 투명도」「옆 패널 투명도」와 같은 줄 구성(유건 2026-12-08). */
+function GlassRange({ which }) {
+  const { t } = useLang();
+  const [v, setV] = useState(GLASS_ALPHA_DEFAULT);
+  useEffect(() => { setV(readGlassAlpha(which)); }, [which]);
+  const set = (n) => { setV(n); setGlassAlpha(which, n); };
+  return (
+    <div className="glass-range">
+      <div>
+        <div className="glass-range-title">{t(`settings.glass.${which}`)}</div>
+        <p className="glass-range-desc">{t(`settings.glass.${which}.desc`)}</p>
+      </div>
+      <div>
+        <input type="range" min={0.4} max={1} step={0.02} value={v} onChange={(e) => set(Number(e.target.value))} aria-label={t(`settings.glass.${which}`)} />
+        <div className="glass-range-ticks">
+          <button type="button" onClick={() => set(0.4)}>{t('settings.glass.more')}</button>
+          <button type="button" onClick={() => set(GLASS_ALPHA_DEFAULT)}>{t('settings.glass.reset')}</button>
+          <button type="button" onClick={() => set(1)}>{t('settings.glass.less')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ThemeCard() {
   const { theme, setTheme } = useTheme();
   const { t } = useLang();
@@ -492,6 +523,19 @@ function ThemeCard() {
   // 현재 패밀리·모드 — 패밀리 밖 스킨이면 둘 다 비선택(세그먼트가 거짓 표시를 하지 않게)
   const family = FAMILIES.map(([f]) => f).find((f) => theme === f || theme.startsWith(`${f}-`)) ?? null;
   const mode = family ? theme.slice(family.length) : null;
+  // 글래스 테마에서 스킨을 고르면 테마를 바꾸지 않고 그 스킨의 바탕·카드·포인트 색을 글래스 모양에 입힌다(유건 2026-12-08 「원래 있던 스킨 선택해도 베리에이션 되어야 한다고」).
+  // 어두운 바탕 스킨이면 글래스 다크로, 밝은 바탕이면 글래스 라이트로 맞춘다. 같은 칩을 다시 누르면 기본 글래스로 돌아간다.
+  const [glassSkin, setGlassSkinState] = useState(null);
+  useEffect(() => { setGlassSkinState(readGlassSkin()?.code ?? null); }, []);
+  const pickGlassSkin = (code) => {
+    if (glassSkin === code) { setGlassSkin(null); setGlassSkinState(null); return; }
+    const [bg, card, primary] = THEME_SWATCHES[code] ?? [];
+    if (!bg) return;
+    const hex = bg.replace('#', ''); const lum = (parseInt(hex.slice(0, 2), 16) * 0.299 + parseInt(hex.slice(2, 4), 16) * 0.587 + parseInt(hex.slice(4, 6), 16) * 0.114) / 255;
+    setGlassSkin({ code, bg, card, primary });
+    setGlassSkinState(code);
+    setTheme(lum < 0.5 ? 'aimee-dark' : 'aimee-light');
+  };
   const segBtn = (on) => ({
     cursor: 'pointer', border: 0, borderRadius: 999, padding: '6px 18px', fontSize: 12.5, fontWeight: 600,
     background: on ? 'var(--primary)' : 'transparent', color: on ? 'var(--primary-fg)' : 'var(--fg-2)', transition: 'background 0.15s, color 0.15s',
@@ -517,23 +561,37 @@ function ThemeCard() {
           </div>
         </div>
       </div>
+      {family === 'aimee' && <GlassRange which="main" />}
+      {family === 'aimee' && <GlassRange which="side" />}
       {/* 다른 스킨 — 아르고 대신 다른 색 테마 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
         <span className="card-title">{t('settings.theme.skin')}</span>
-        <p style={{ fontSize: 12.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t('settings.theme.skin.desc')}</p>
+        <p style={{ fontSize: 12.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t(family === 'aimee' ? 'settings.theme.skin.descGlass' : 'settings.theme.skin.desc')}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {/* 글래스 기본 색으로 돌아가는 칩(유건 2026-12-08 「그냥 오리지널 스킨을 하나 추가해둬」) — 스킨 색을 지우고 시스템 밝기 글래스로 */}
+          {family === 'aimee' && (
+            <button key="original" className="chip" aria-pressed={glassSkin === null}
+              onClick={() => { setGlassSkin(null); setGlassSkinState(null); setTheme('aimee'); }}
+              style={{ cursor: 'pointer', padding: '6px 16px', fontSize: 12.5, textTransform: 'none', letterSpacing: 0, height: 'auto', minHeight: 28,
+                ...(glassSkin === null ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}) }}>
+              <span aria-hidden="true" style={{ display: 'inline-flex', gap: 2, marginRight: 6 }}>
+                {['#ebeae6', '#ffffff', '#eef26b'].map((c, i) => <span key={i} style={{ width: 8, height: 8, borderRadius: 999, background: c, border: '1px solid var(--border-soft)' }} />)}
+              </span>
+              <span>{t('settings.theme.original')}</span>
+            </button>
+          )}
           {skins.map((code) => {
             const [bg, card, primary] = THEME_SWATCHES[code] ?? [];
             return (
               <button
                 key={code}
                 className="chip"
-                onClick={() => setTheme(code)}
-                aria-pressed={theme === code}
+                onClick={() => (family === 'aimee' ? pickGlassSkin(code) : setTheme(code))}
+                aria-pressed={family === 'aimee' ? glassSkin === code : theme === code}
                 style={{
                   cursor: 'pointer', padding: '6px 16px', fontSize: 12.5, textTransform: 'none', letterSpacing: 0,
                   maxWidth: '100%', height: 'auto', minHeight: 28, whiteSpace: 'normal', textAlign: 'left', overflowWrap: 'anywhere',
-                  ...(theme === code ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}),
+                  ...((family === 'aimee' ? glassSkin === code : theme === code) ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}),
                 }}
               >
                 <span aria-hidden="true" style={{ display: 'inline-flex', gap: 2, marginRight: 6 }}>
@@ -2521,38 +2579,65 @@ function DevicesCard({ ws }) {
 }
 
 // ponytail: 회사 기본 러너 셀렉터(K1). "크루에 러너 미지정일 때 이 러너부터 시도"
-function DefaultRunnerPicker({ ws }) {
+/** 기본 러너·모델 — 러너를 정하지 않은 에이전트가 쓰는 회사 기본값(유건 2026-12-08 「설정쪽에서 기본 러너와 모델 선택해놓는 기능 넣어줘」).
+    러너는 PUT { defaultRunner }(서버가 pickRunner에 이미 씀). 모델은 PUT { defaultModel } — 서버 저장은 백엔드 작업(argo-17에 요청). */
+function DefaultEngineCard({ ws }) {
   const { t } = useLang();
   const [runners, setRunners] = useState(null);
-  const [val, setVal] = useState('');
-  useEffect(() => {
-    api(`/api/runners?ws=${ws}`).then((d) => {
-      setRunners(d.runners ?? []);
-    }).catch(() => {});
-    api(`/api/companies/${ws}`).then((d) => setVal(d.company?.defaultRunner ?? '')).catch(() => {});
-  }, [ws]);
+  const [runner, setRunner] = useState('');
+  const [model, setModel] = useState('');
   const [err, setErr] = useState('');
-  // 저장 실패면 이전 값으로 되돌리고 안내한다(F9)
-  const save = async (v) => {
-    setErr('');
-    const ok = await saveWithRevert({ prev: val, next: v, apply: setVal,
-      save: async (x) => (await fetch(`/api/companies/${ws}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ defaultRunner: x }) })).ok });
-    if (!ok) setErr(t('settings.saveFailReverted'));
+  useEffect(() => {
+    api(`/api/runners?ws=${ws}`).then((d) => setRunners(d.runners ?? [])).catch(() => setRunners([]));
+    api(`/api/companies/${ws}`).then((d) => { setRunner(d.company?.defaultRunner ?? ''); setModel(d.company?.defaultModel ?? ''); }).catch(() => {});
+  }, [ws]);
+  // 저장 뒤 화면 값은 서버 GET 값으로 맞춘다(#1230: 단종 id는 대체 id로 바뀌어 저장된다). 거절이면 서버 문구(errorCode 번역)를 보여 주고 되돌린다.
+  const reload = () => api(`/api/companies/${ws}`).then((d) => { setRunner(d.company?.defaultRunner ?? ''); setModel(d.company?.defaultModel ?? ''); }).catch(() => {});
+  const put = async (body) => {
+    const r = await fetch(`/api/companies/${ws}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.ok) return '';
+    const d = await r.json().catch(() => ({}));
+    return d.error || t('settings.saveFailReverted');
   };
-  if (!runners) return null;
-  // 숨김 러너(gemini)는 선택지에서 뺀다 — 현재 기본값이 그것이면 남겨 정직 표기(검수 LOW-4: 낡은 값을 보지도 고치지도 못하던 상태)
-  const connected = runners.filter((r) => r.authed && (!r.hidden || r.id === val));
-  if (connected.length < 2 && !(connected.length === 1 && connected[0].hidden)) return null; // 1개 이하면 선택의 의미 없음(숨김이 기본값이면 되돌릴 수 있게 보인다)
-  // 카드가 아니라 **필드**다 — 회사 정보 카드 안에 회사 이름과 같은 리듬(마이크로라벨 + 컨트롤)으로
-  // 들어간다(유건 지시 2026-08-19: 러너 한 줄짜리 카드가 따로 떠 있고 회사 정보 카드는 비어 있었다).
+  const pickRunner = async (v) => {
+    setErr(''); setRunner(v); setModel('');
+    const e = await put({ defaultRunner: v, defaultModel: '' });
+    if (e) setErr(e);
+    reload();
+  };
+  const pickModel = async (v) => {
+    setErr(''); setModel(v);
+    const e = await put({ defaultModel: v });
+    if (e) setErr(e);
+    reload();
+  };
+  const list = (runners ?? []).filter((r) => !r.hidden || r.id === runner);
+  const cur = list.find((r) => r.id === runner);
+  const models = cur?.models ?? [];
   return (
-    <label style={{ display: 'grid', gap: 5 }}>
-      <span className="microlabel">{t('settings.defaultRunner')}</span>
-      <select value={val} onChange={(e) => save(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
-        <option value="">{t('settings.defaultRunnerAuto')}</option>
-        {connected.map((r) => <option key={r.id} value={r.id}>{r.name}{r.hidden ? ` — ${t('runner.retiredShort')}` : ''}</option>)}
-      </select>
+    <div className="card default-engine">
+      <span className="card-title">{t('settings.defaultEngine')}</span>
+      <p className="default-engine-desc">{t('settings.defaultEngine.desc')}<br />{t('settings.defaultEngine.costNote')}</p>
+      {!runners ? <Skeleton h={40} /> : (
+        <div className="default-engine-row">
+          <label>
+            <span className="microlabel">{t('composer.runner')}</span>
+            <select value={runner} onChange={(e) => pickRunner(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
+              <option value="">{t('settings.defaultRunnerAuto')}</option>
+              {list.map((r) => <option key={r.id} value={r.id} disabled={!r.authed}>{r.name}{r.authed ? '' : ` (${t('runner.needConnect')})`}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="microlabel">{t('composer.model')}</span>
+            <select value={model} disabled={!cur} onChange={(e) => pickModel(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
+              <option value="">{cur ? t('settings.defaultModelAuto') : t('settings.defaultEngine.pickRunnerFirst')}</option>
+              {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
       {err && <span role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>{err}</span>}
-    </label>
+    </div>
   );
 }
+
