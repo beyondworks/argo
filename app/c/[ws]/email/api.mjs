@@ -12,7 +12,8 @@
 //   from(보낸 사람 이름), addr(보낸 사람 주소), to, subject, snippet, at(ISO), unread, starred, draftId?, hasAttach? }
 //
 // GET  config                     → { google: { clientId, scopes: [..] } | null }
-// GET  accounts                   → { accounts: [{ id, provider: 'google', address, display_name, hosted_domain, status: 'ok'|'expired' }] }
+// GET  accounts                   → { accounts: [{ id, provider: 'google', address, display_name, hosted_domain, status: 'ok'|'expired'|'scope_needed', features?: { mail, purge, calendar } }] }
+//      scope_needed = 캘린더만 동의한 계정(#1236) — 화면은 「메일 권한 추가」로 다시 동의받는다
 // POST list    { account, folder, q?, known?: [gid], page? }      → { items: [메일], ids: [gid](검색 순서), next: 토큰|null }
 // POST sync    { accounts: [{ account, since: historyId|null }] } → { results: [{ account, historyId, changed: [메일], gone: [gid], reset?, primed?, error?, retryAfter? }] }
 // GET  read    ?account&id(gid)   → { text, html|null, cc, to, messageId, references, inReplyTo, attachments: [{ id, name, size, type }] }
@@ -62,7 +63,7 @@ export function serverClient(ws) {
     trash: (m, on) => call(ws, 'trash', { account: m.account, gid: m.gid, on }),
     trashCount: (account) => call(ws, 'trashCount', { account }).then((d) => d.total),
     purge: (account, ids) => call(ws, 'purge', { account, confirm: 'purge', ...(ids ? { ids } : {}) }),
-    start: (hint) => call(ws, 'start', { ...(hint ? { hint } : {}) }),
+    start: (hint, { full = false } = {}) => call(ws, 'start', { ...(hint ? { hint } : {}), ...(full ? { full: true } : {}) }), // full = 영구 삭제 전권(#1236 scope_needed)
     disconnect: (account) => call(ws, 'disconnect', { account }),
     draft: (msg) => call(ws, 'draft', msg),
     send: (msg) => call(ws, 'send', msg),

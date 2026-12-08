@@ -337,7 +337,7 @@ function AccountList({ accounts, pick, setPick, L, onAdd, onBye, onReconnect }) 
           <span className={`em-acct-dot${okAccount(a) ? '' : ' ask'}`} />
           <span className="em-acct-addr">{a.address}</span>
           {a.hosted_domain && <span className="em-badge">{L('email.work')}</span>}
-          {!okAccount(a) && <button type="button" className="em-link-btn" onClick={(e) => { e.stopPropagation(); onReconnect(a); }}>{L('email.reconnect')}</button>}
+          {!okAccount(a) && <button type="button" className="em-link-btn" onClick={(e) => { e.stopPropagation(); onReconnect(a); }}>{L(a.status === 'scope_needed' ? 'email.addScope' : 'email.reconnect')}</button>}
           <button type="button" className="icon-pill sm em-acct-x" aria-label={`${L('email.disconnect')} · ${a.address}`} title={L('email.disconnect')} onClick={(e) => { e.stopPropagation(); onBye(a); }}><Ico n="x" size={12} /></button>
         </div>
       ))}
@@ -516,11 +516,11 @@ function EmailInner({ ws }) {
   }, [rows, openId, cur, compose, ask]);
 
   // 계정 연결 — 서버가 준 Google 동의 주소를 연다(앱은 시스템 브라우저). 끝나면 목록이 바뀔 때까지 3초마다 계정을 다시 읽는다(최대 3분)
-  const startConnect = async (a) => {
+  const startConnect = async (a, opt) => {
     if (sample) return;
     setConnect({ busy: true, waiting: false });
     try {
-      const { url } = await client.start(a?.address);
+      const { url } = await client.start(a?.address, opt);
       if (url) await openAuthUrl(url, { tauri: isTauriApp(), openUrl: (u) => import('@tauri-apps/plugin-opener').then((x) => x.openUrl(u)), windowOpen: (...x) => window.open(...x) });
       setConnect({ busy: false, waiting: true });
     } catch { setConnect({ busy: false, waiting: false }); notify(L('email.connectFailed')); }
@@ -547,7 +547,12 @@ function EmailInner({ ws }) {
         setSel(new Set()); notify(L('email.purged', { n }));
       }
       setAsk(null);
-    } catch { notify(L(a.kind === 'purge' ? 'email.purgeFailed' : 'email.failed')); setAsk(null); }
+    } catch (e) {
+      setAsk(null);
+      // 영구 삭제는 메일 전권이 있어야 한다(#1236) — 권한이 모자라면 그 계정으로 전권 동의 창을 연다
+      if (a.kind === 'purge' && e?.code === 'scope_needed') { const acc = (accounts ?? []).find((x) => x.id === a.targets[0]?.account); notify(L('email.purgeScope')); startConnect(acc, { full: true }); }
+      else notify(L(a.kind === 'purge' ? 'email.purgeFailed' : 'email.failed'));
+    }
     finally { setAskBusy(false); }
   };
   const askPurge = async (picked) => {
@@ -571,7 +576,8 @@ function EmailInner({ ws }) {
   const b = bulkTargets(picked, search ? 'search' : view);
   const done = (fn) => () => { fn(); setSel(new Set()); };
   const noAccounts = accounts !== null && !accounts.length;
-  const expired = (accounts ?? []).filter((a) => !okAccount(a));
+  const expired = (accounts ?? []).filter((a) => a.status === 'expired');
+  const needScope = (accounts ?? []).filter((a) => a.status === 'scope_needed'); // 캘린더만 동의한 계정 — 만료가 아니라 메일 권한 추가(#1236)
   const addr = (id) => (accounts ?? []).find((a) => a.id === id)?.address ?? '';
 
   return (
@@ -623,6 +629,7 @@ function EmailInner({ ws }) {
               </>}
             </div>
           )}
+          {needScope.length > 0 && <div className="em-band"><span className="em-acct-dot ask" /><span>{L('email.scopeBand')}</span><button type="button" className="btn sm pill" onClick={() => startConnect(needScope[0])}>{L('email.addScope')}</button></div>}
           {expired.length > 0 && <div className="em-band warn"><span className="em-acct-dot ask" /><span>{L('email.expired')}</span><button type="button" className="btn sm pill" onClick={() => startConnect(expired[0])}>{L('email.reconnect')}</button></div>}
           {failN > 0 && rows.length > 0 && <div className="em-band warn" role="alert"><span>{L('email.someFail', { n: failN })}</span><button type="button" className="btn sm pill" onClick={() => setAgain((n) => n + 1)}>{L('email.retry')}</button></div>}
           {view === 'trash' && !search && rows.length > 0 && <p className="em-state">{L('email.trashNote')}</p>}

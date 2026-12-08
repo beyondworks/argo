@@ -9,6 +9,9 @@ export const EMAIL_DICT = {
   'email.sent': ['보낸편지함', 'Sent'], 'email.archive': ['보관함', 'Archive'], 'email.trash': ['휴지통', 'Trash'], 'email.folders': ['메일함', 'Folders'],
   // 계정
   'email.accounts': ['계정', 'Accounts'], 'email.allAccounts': ['모든 계정', 'All accounts'], 'email.addAccount': ['계정 추가', 'Add account'],
+  'email.addScope': ['메일 권한 추가', 'Add mail access'],
+  'email.scopeBand': ['캘린더만 연결된 계정이 있어요. 메일을 보려면 메일 권한을 추가해 주세요', 'An account is connected for calendar only. Add mail access to see its mail'],
+  'email.purgeScope': ['영구 삭제 권한이 필요해요. Google 동의 창에서 허용하면 다시 지울 수 있어요', 'Permanent delete needs more access. Allow it in the Google window, then try again'],
   'email.work': ['회사', 'Work'], 'email.reconnect': ['다시 연결', 'Reconnect'], 'email.disconnect': ['연결 해제', 'Disconnect'],
   'email.expired': ['다시 연결해야 하는 계정이 있습니다', 'An account needs reconnecting'],
   'email.disconnectTitle': ['{addr} 연결을 해제할까요?', 'Disconnect {addr}?'],
