@@ -6,8 +6,10 @@
 //      - 기기 간 동기화: `.jsonl`이라 sync.mjs가 원장처럼 줄 합집합으로 합친다(isLedger·mergeLedger) — 두 기기의 확인이 합쳐진다.
 //      - 크루 쓰기 금지: 회사 폴더 직속 도트 파일은 권한 게이트가 크루의 읽기·쓰기를 막는다(permission-gate.mjs 직속 도트 항목).
 //      - 보존: 확인한 시각(at) 기준 7일. 쓰기 때만 오래된 줄을 걷어 낸다(주기 작업 없음). 화면은 24시간 안의 항목만 그리므로 7일이면 넉넉하다.
-//      - 상한: 요청당 200개, 파일은 최신 2000줄. 같은 id를 다시 확인하면 쓰지 않는다(유휴 쓰기 0). 읽기(GET)는 쓰지 않는다.
+//      - 동기화 잠금: sync.mjs isFileLockedRel에 이 파일을 넣어, 받기·병합이 같은 `<file>.lockd` 안에서 쓰고 사이에 바뀌면 미룬다(다음 주기에 합집합).
+//      - 상한: 요청당 200개, 파일은 쓰기 직후 최신 2000줄(두 기기가 따로 걷은 뒤 합집합이면 잠시 그 두 배까지 — 다음 쓰기에서 다시 걷는다). 같은 id를 다시 확인하면 쓰지 않는다(유휴 쓰기 0). 읽기(GET)는 쓰지 않는다.
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { paths } from './workspace.mjs';
 import { listAgents } from './hub.mjs';
@@ -53,8 +55,11 @@ const serialize = (map) => [...map].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ?
 
 /** 확인한 id 집합 — 읽기만(쓰지 않는다). 파일이 없거나 못 읽으면 빈 집합. */
 export async function readTaskAcks(wsId) {
-  const text = await readFile(ackFile(wsId), 'utf8').catch(() => '');
-  return new Set(parseAcks(text).keys());
+  try {
+    return new Set(parseAcks(await readFile(ackFile(wsId), 'utf8')).keys());
+  } catch {
+    return new Set(); // 파일 없음·못 읽음·잘못된 회사 id(paths가 던진다) — 업무 현황은 확인 표시 없이 그린다(옛 라우트처럼 500 대신 빈 값)
+  }
 }
 
 /** 확인 추가 — 잘못된 id가 하나라도 있으면 아무것도 쓰지 않고 code 'ACK_INVALID'로 던진다. 새 id가 없으면(전부 이미 확인) 쓰지 않는다.
@@ -63,7 +68,9 @@ export async function addTaskAcks(wsId, ids, now = Date.now()) {
   if (!Array.isArray(ids) || !ids.length || ids.length > ACK_MAX_PER_REQUEST || !ids.every(isAckId)) {
     throw Object.assign(new Error('ack는 형식이 맞는 id(slug:ISO시각) 1~200개 배열이어야 합니다'), { code: 'ACK_INVALID' });
   }
-  const file = ackFile(wsId);
+  let file;
+  try { file = ackFile(wsId); } catch { file = null; }
+  if (!file || !existsSync(paths(wsId).root)) throw Object.assign(new Error('회사를 찾을 수 없습니다'), { code: 'ACK_NO_COMPANY' }); // 없는 회사에 유령 폴더를 만들지 않는다(인증 꺼진 로컬 모드는 guardCompany가 존재를 안 본다)
   return withLock(`task-acks:${wsId}`, async () => {
     const text = await readFile(file, 'utf8').catch((e) => { if (e?.code === 'ENOENT') return ''; throw e; });
     const cur = parseAcks(text);

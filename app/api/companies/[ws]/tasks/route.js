@@ -25,6 +25,7 @@ export async function POST(req, { params }) {
     return Response.json({ ok: true, added: r.added, total: r.total });
   } catch (e) {
     if (e?.code === 'ACK_INVALID') return Response.json({ error: e.message, code: e.code }, { status: 400 });
+    if (e?.code === 'ACK_NO_COMPANY') return Response.json({ error: e.message, code: e.code }, { status: 404 });
     return Response.json({ error: '확인 표시를 저장하지 못했습니다', code: 'ACK_WRITE_FAILED' }, { status: 500 });
   }
 }

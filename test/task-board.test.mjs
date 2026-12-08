@@ -22,7 +22,8 @@ const { answerSummary, turnAnswerField, ANSWER_MAX } = await import('../src/task
 const tb = await import('../src/task-board.mjs');
 const { addTaskAcks, readTaskAcks, parseAcks, pruneAcks, isAckId, taskBoard, ACK_FILE, ACK_TTL_MS, ACK_MAX_ROWS, ACK_MAX_PER_REQUEST, RECENT_MAX } = tb;
 const { createCompany, paths } = await import('../src/workspace.mjs');
-const { mergeLedger, isLedger, EXCLUDE } = await import('../src/sync.mjs');
+const { mergeLedger, isLedger, EXCLUDE, isFileLockedRel } = await import('../src/sync.mjs');
+const { withFileLock } = await import('../src/mutex.mjs');
 
 function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const SEED = 20261209;
@@ -212,6 +213,30 @@ test(`속성(시드 ${SEED + 1}, 600 연산): 무작위 추가·시간 흐름·�
   }
 });
 
+test('동기화와 같은 잠금 — sync가 `<회사>/.task-acks.jsonl` 잠금을 쥔 동안 확인 추가는 기다렸다가 sync가 쓴 내용 위에 더한다', async () => {
+  assert.equal(isFileLockedRel(ACK_FILE), true, 'sync guarded()가 이 파일을 잠그고 재확인한다');
+  const ws = await company();
+  await addTaskAcks(ws, [idAt('a0', T0)], T0);
+  const syncPath = join(paths(ws).root, ACK_FILE); // sync.mjs relFull(rel)과 같은 경로 = 같은 `<file>.lockd`
+  let pending;
+  await withFileLock(syncPath, async () => {
+    pending = addTaskAcks(ws, [idAt('a1', T0)], T0 + 1);
+    await new Promise((res) => setTimeout(res, 150));
+    assert.equal((await readTaskAcks(ws)).has(idAt('a1', T0)), false, '잠금 안에서는 아직 쓰지 않았다');
+    await writeFile(syncPath, `${JSON.stringify({ id: idAt('remote', T0), at: new Date(T0).toISOString() })}\n${await readFile(syncPath, 'utf8')}`); // 다른 기기 줄을 받아 씀
+  });
+  await pending;
+  assert.deepEqual([...await readTaskAcks(ws)].sort(), [idAt('a0', T0), idAt('a1', T0), idAt('remote', T0)].sort(), '받은 줄과 새 확인이 모두 남는다');
+});
+
+test('회사 없음·잘못된 회사 id — POST는 폴더를 만들지 않고 ACK_NO_COMPANY, 읽기는 빈 집합', async () => {
+  await assert.rejects(addTaskAcks('no-such-co', [idAt('a0', T0)], T0), { code: 'ACK_NO_COMPANY' });
+  await assert.rejects(addTaskAcks('../bad', [idAt('a0', T0)], T0), { code: 'ACK_NO_COMPANY' });
+  assert.equal((await readdir(process.env.ARGO_ROOT)).includes('no-such-co'), false, '유령 회사 폴더 없음');
+  assert.equal((await readTaskAcks('../bad')).size, 0);
+  assert.deepEqual(await taskBoard('../bad'), { running: [], recent: [] }, '옛 라우트처럼 빈 값(500 아님)');
+});
+
 /* ─── ③ taskBoard ─── */
 async function walkMtimes(dir, out = {}) {
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -268,6 +293,8 @@ test('라우트 GET/POST /api/companies/[ws]/tasks — 모양·csrf·검사·본
     res = await post(bad);
     assert.equal(res.status, 400, JSON.stringify(bad).slice(0, 60)); assert.equal((await res.json()).code, 'ACK_INVALID');
   }
+  res = await route.POST(new Request('http://x', { method: 'POST', body: JSON.stringify({ ack: ['a0:2026-12-09T03:00:00.000Z'] }) }), { params: Promise.resolve({ ws: 'no-such-co' }) });
+  assert.equal(res.status, 404);
   res = await post(JSON.stringify({ ack: ['a0:2026-12-09T03:00:00.000Z'], pad: 'x'.repeat(70 * 1024) }));
   assert.equal(res.status, 413);
   const g = await (await route.GET(new Request('http://x'), ctx)).json();
