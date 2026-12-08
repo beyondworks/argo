@@ -12,7 +12,7 @@ import { Icon } from '../../ui';
 import { useLang } from '../../i18n';
 import * as L from './board-layout.mjs';
 
-const keyOf = (ws) => `argo.deckBoard.v3.${ws}`; // v3 = 에이전트·쪽지함 카드를 뺀 3판(2026-12-08 표 1) — 옛 배치에 남은 빈 자리 대신 새 기본 배치로 시작
+const keyOf = (ws) => `argo.deckBoard.v4.${ws}`; // v4 = 할 일·대기 작업 줄을 더한 4판(2026-12-08). // v3 = 에이전트·쪽지함 카드를 뺀 3판(2026-12-08 표 1) — 옛 배치에 남은 빈 자리 대신 새 기본 배치로 시작
 
 /** 저장된 배치 + 되돌리기. commit(next)은 보이는 판을 바꾸고 저장하고 한 단계를 남긴다. */
 export function useDeckBoard(ws) {

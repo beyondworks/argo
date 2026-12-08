@@ -11,7 +11,7 @@ export const STEP_H = 8;
 export const MIN = {
   memory: { w: 3, h: 150 }, // 글래스: 기억 수+최근 세 건(MemoryWidget) crew: { w: 3, h: 150 }, links: { w: 3, h: 150 }, mix: { w: 3, h: 150 },
   usage: { w: 4, h: 240 }, tasks: { w: 5, h: 240 }, team: { w: 3, h: 168 }, routines: { w: 3, h: 168 }, mailbox: { w: 3, h: 168 },
-  recent: { w: 4, h: 140 }, daily: { w: 4, h: 160 },
+  recent: { w: 4, h: 140 }, daily: { w: 4, h: 160 }, todos: { w: 3, h: 168 }, queue: { w: 4, h: 168 },
   graph: { w: 3, h: 220 }, nameplate: { w: 3, h: 180 }, tokens: { w: 3, h: 96 },
 };
 const FALLBACK = { w: 4, h: 120 };
@@ -171,5 +171,7 @@ export const DECK_DEFAULT = [
   [{ w: 5, items: [{ id: 'usage', h: 232 }] }, { w: 7, items: [{ id: 'tasks', h: 232 }] }],
   // 에이전트(왼쪽 패널과 같은 목록)·쪽지함(대부분 빈 카드)은 뺐다 — 유건 2026-12-08 「표 1은 권장안대로」. 기억은 North Star 핵심이라 남긴다.
   [{ w: 6, items: [{ id: 'routines', h: 216 }] }, { w: 6, items: [{ id: 'memory', h: 216 }] }],
+  // 할 일 · 대기 작업(유건 2026-12-08 「모듈에 '대기 작업', '할 일' 추가」, 에이미 홈 할 일·대기 작업)
+  [{ w: 5, items: [{ id: 'todos', h: 232 }] }, { w: 7, items: [{ id: 'queue', h: 232 }] }],
 ];
-export const DECK_WIDGETS = ['usage', 'tasks', 'routines', 'memory', 'crew', 'links', 'mix', 'recent', 'daily', 'graph', 'nameplate', 'tokens'];
+export const DECK_WIDGETS = ['usage', 'tasks', 'routines', 'memory', 'todos', 'queue', 'crew', 'links', 'mix', 'recent', 'daily', 'graph', 'nameplate', 'tokens'];

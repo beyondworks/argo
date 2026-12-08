@@ -2,10 +2,12 @@
 // 데크 홈 위젯(2판, 2026-12-08) — 유건님이 보여 주신 에이미 홈(오늘 사용량 링 · 진행 중인 대화 · 일정·할 일·메일 벤토)과
 // 같은 구성을 Argo 데이터로 만든다. 카드 머리 = 연한 색 원 아이콘 + 제목 + 오른쪽 칩/이동, 본문은 짧게(규칙 7-13).
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Avatar, Icon, Skeleton, api, timeAgo } from '../../ui';
 import { useLang } from '../../i18n';
 import { RUNNER_LOGO_SVG } from '../../runner-logos.mjs';
+import { routineState, sortRoutines, dueState } from './deck-state.mjs';
 
 const RUNNER_LABELS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
 
@@ -141,7 +143,7 @@ export function TasksWidget({ ws, agents }) {
 export function RoutinesWidget({ ws, agents }) {
   const { t } = useLang();
   const list = useLive(`/api/companies/${ws}/routines`, 0, (x) => x.routines ?? []);
-  const on = (list ?? []).filter((r) => r.enabled);
+  const on = sortRoutines((list ?? []).filter((r) => r.enabled));
   const name = (slug) => agents.find((a) => a.slug === slug)?.name ?? slug;
   const when = (s) => (s?.times?.length ? s.times.join(' · ') : s?.time ?? '');
   return (
@@ -150,7 +152,7 @@ export function RoutinesWidget({ ws, agents }) {
       {on.length ? (
         <ul className="wlist">
           {on.slice(0, 3).map((r) => (
-            <li key={r.id} className="wrow static"><span className="wrow-time">{when(r.schedule)}</span><span className="wrow-main one-line"><span className="wrow-title">{r.title}</span><span className="wrow-sub">{name(r.agentSlug)}</span></span></li>
+            <li key={r.id} className="wrow static">{(() => { const st = routineState(r); return <span className={`rdot ${st}`} role="img" aria-label={t(`home.rstate.${st}`)} data-tip={t(`home.rstate.${st}`)} />; })()}<span className="wrow-time">{when(r.schedule)}</span><span className="wrow-main one-line"><span className="wrow-title">{r.title}</span><span className="wrow-sub">{name(r.agentSlug)}</span></span></li>
           ))}
         </ul>
       ) : <div className="wempty left"><p>{t('home.routinesEmpty')}</p></div>}
@@ -201,5 +203,87 @@ export function RecentActivity({ ws, agents }) {
       ))}
       {all.length > 5 && <li><Link href={`/c/${ws}/activity`} className="wmore insight-more">{t('home.moreActivity')} <Icon name="arrow" size={11} /></Link></li>}
     </ul>
+  );
+}
+
+/** 할 일·대기 작업 저장소 — GET/POST /api/companies/{ws}/todos(백엔드 요청 중). 없으면 false */
+function useTodos(ws) {
+  const [items, setItems] = useState(null);
+  const load = () => api(`/api/companies/${ws}/todos`).then((d) => setItems(Array.isArray(d.items) ? d.items : [])).catch(() => setItems(false));
+  useEffect(() => { load(); window.addEventListener('argo:refresh', load); return () => window.removeEventListener('argo:refresh', load); }, [ws]);
+  const send = async (body) => { try { await api(`/api/companies/${ws}/todos`, body); } catch { /* 실패는 다시 읽기로 되돌린다 */ } load(); };
+  return { items, send };
+}
+
+/** 할 일 — 사장님이 할 일(에이미 「할 일」 결): 원 체크 · 글 · 기한 표지. 아래 한 줄로 바로 적는다 */
+export function TodoWidget({ ws }) {
+  const { t } = useLang();
+  const { items, send } = useTodos(ws);
+  const [text, setText] = useState('');
+  const open = (items || []).filter((x) => x.kind !== 'queue' && !x.done);
+  const add = (e) => { e.preventDefault(); const v = text.trim(); if (!v) return; setText(''); send({ op: 'add', kind: 'todo', text: v }); };
+  return (
+    <WCard icon="checkSquare" tone="tasks" title={t('home.todo')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
+      {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>
+        {open.length ? (
+          <ul className="wlist">
+            {open.slice(0, 4).map((x) => { const d = dueState(x.due); return (
+              <li key={x.id} className="wrow static todo-row">
+                <button type="button" className="todo-check" aria-label={t('home.todoDone')} onClick={() => send({ op: 'done', id: x.id, done: true })} />
+                <span className="wrow-main"><span className="wrow-title">{x.text}</span></span>
+                {d && <span className={`chip todo-due ${d}`}>{t(`home.due.${d}`)}</span>}
+              </li>
+            ); })}
+          </ul>
+        ) : <div className="wempty left"><p>{t('home.todoEmpty')}</p></div>}
+        <form className="wadd" onSubmit={add}><Icon name="plus" size={14} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('home.todoAdd')} aria-label={t('home.todoAdd')} /></form>
+      </>)}
+    </WCard>
+  );
+}
+
+/** 대기 작업 — 나중에 에이전트에게 맡길 일(에이미 「대기 작업」 결, 폴더 자리에 맡길 에이전트). 「맡기기」 = 그 에이전트 대화 입력창에 문장을 넣는다(보내지 않음) */
+export function QueueWidget({ ws, agents }) {
+  const { t } = useLang();
+  const router = useRouter();
+  const { items, send } = useTodos(ws);
+  const [text, setText] = useState('');
+  const [who, setWho] = useState('');
+  const [showDone, setShowDone] = useState(false);
+  const all = (items || []).filter((x) => x.kind === 'queue');
+  const open = all.filter((x) => !x.done);
+  const done = all.filter((x) => x.done);
+  const name = (slug) => agents.find((a) => a.slug === slug)?.name ?? '';
+  const add = (e) => { e.preventDefault(); const v = text.trim(); if (!v) return; setText(''); send({ op: 'add', kind: 'queue', text: v, ...(who ? { slug: who } : {}) }); };
+  const hand = (x) => { send({ op: 'done', id: x.id, done: true }); router.push(`/c/${ws}/crew/${x.slug || agents[0]?.slug}?draft=${encodeURIComponent(x.text)}`); };
+  return (
+    <WCard icon="listTodo" tone="routines" title={t('home.queue')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
+      {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>
+        <form className="wadd wide" onSubmit={add}>
+          <Icon name="plus" size={14} />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('home.queueAdd')} aria-label={t('home.queueAdd')} />
+          <label className="wadd-who"><Icon name="user" size={13} />
+            <select value={who} onChange={(e) => setWho(e.target.value)} aria-label={t('home.queueWho')}>
+              <option value="">{t('home.queueAnyone')}</option>
+              {agents.map((a) => <option key={a.slug} value={a.slug}>{a.name}</option>)}
+            </select>
+          </label>
+        </form>
+        {open.length > 0 && (
+          <ul className="wlist">
+            {open.slice(0, 4).map((x) => (
+              <li key={x.id} className="wrow static">
+                <span className="wrow-main one-line"><span className="wrow-title">{x.text}</span>{x.slug && <span className="wrow-sub">{name(x.slug)}</span>}</span>
+                {agents.length > 0 && <button type="button" className="chip wlink" onClick={() => hand(x)}>{t('home.queueHand')} <Icon name="arrow" size={11} /></button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
+        {showDone && (
+          <ul className="wlist done">{done.slice(0, 5).map((x) => <li key={x.id} className="wrow static"><span className="wrow-main one-line"><span className="wrow-title">{x.text}</span></span></li>)}</ul>
+        )}
+      </>)}
+    </WCard>
   );
 }

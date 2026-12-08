@@ -51,19 +51,19 @@ const ids = (rows) => rows.map((r) => r.map((c) => `${c.w}:${c.items.map((i) => 
 
 test('기본 배치(3판)는 5|7, 6|6(루틴·기억)이고 줄마다 폭 합이 12 — 에이전트·쪽지함 카드는 뺐다(유건 2026-12-08 표 1)', () => {
   for (const r of L.DECK_DEFAULT) assert.equal(r.reduce((s, c) => s + c.w, 0), 12);
-  assert.deepEqual(ids(L.DECK_DEFAULT), [['5:usage', '7:tasks'], ['6:routines', '6:memory']]);
+  assert.deepEqual(ids(L.DECK_DEFAULT), [['5:usage', '7:tasks'], ['6:routines', '6:memory'], ['5:todos', '7:queue']]);
   for (const gone of ['team', 'mailbox']) assert.ok(!L.DECK_WIDGETS.includes(gone), gone);
   for (const id of L.ids(L.DECK_DEFAULT)) assert.ok(L.DECK_WIDGETS.includes(id), id);
 });
 
 test('옮기기: 열 오른쪽 끝으로 끌면 새 열 — 폭은 다시 고르게', () => {
   const next = L.move(L.DECK_DEFAULT, 'usage', { kind: 'col', row: 1, col: 3 });
-  assert.deepEqual(ids(next), [['12:tasks'], ['4:routines', '4:memory', '4:usage']]);
+  assert.deepEqual(ids(next), [['12:tasks'], ['4:routines', '4:memory', '4:usage'], ['5:todos', '7:queue']]);
 });
 
 test('옮기기: 새 줄로 빼면 원래 줄은 남은 열끼리 고르게', () => {
   const next = L.move(L.DECK_DEFAULT, 'routines', { kind: 'row', row: 0 });
-  assert.deepEqual(ids(next), [['12:routines'], ['5:usage', '7:tasks'], ['12:memory']]);
+  assert.deepEqual(ids(next), [['12:routines'], ['5:usage', '7:tasks'], ['12:memory'], ['5:todos', '7:queue']]);
 });
 
 test('숨기기·다시 놓기 — 지우는 것 없이 맨 아래 새 줄', () => {
@@ -87,7 +87,7 @@ test('높이는 8px 단위·최소~1200, 지우면 내용만큼', () => {
 });
 
 test('키보드 한 칸(에이미 step과 같은 결과): → 옆 열 끝에 쌓기, ↑ 맨 윗줄 외톨이 아니면 새 줄로', () => {
-  assert.deepEqual(ids(L.step(L.DECK_DEFAULT, 'routines', 'right')).slice(1), [['12:memory'], ['12:routines']]); // 기본 배치 2칸(3판) — 오른쪽 끝 너머는 새 줄
+  assert.deepEqual(ids(L.step(L.DECK_DEFAULT, 'routines', 'right')).slice(1, 3), [['12:memory'], ['12:routines']]); // 기본 배치 2칸(3판) — 오른쪽 끝 너머는 새 줄
   assert.deepEqual(ids(L.step(L.DECK_DEFAULT, 'usage', 'up')).slice(0, 2), [['12:usage'], ['12:tasks']]);
   // 맨 아래 줄 외톨이가 아래로 가면 그대로(갈 곳 없음)
   const lone = [[{ w: 12, items: [{ id: 'usage' }] }]];

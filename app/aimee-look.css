@@ -1499,3 +1499,32 @@
 :root[data-theme^='aimee'] .ce-note { margin: 0; padding: 4px 8px 8px; font-size: 11px; line-height: 14px; color: var(--fg-3); word-break: keep-all; }
 /* 면을 96%가 아니라 불투명으로 — 메뉴가 입력창(블러가 걸린 유리) 안에 있으면 브라우저가 메뉴의 블러를 입력창 밖까지 넓히지 않아(backdrop root),
    남은 4%로 뒤 대화 글자가 뭉개지지 않은 채 비쳤다(픽셀 실측 +5~7). 에이미는 블러가 그 4%를 뭉갠다. 어디에 놓이든 같게 보이도록 불투명 면을 쓴다 */
+
+/* ==== 할 일 · 대기 작업 · 루틴 상태 점(유건 2026-12-08) ==== */
+/* 루틴 시간 앞 상태 점 — 곧 돌 것은 라임(지금 볼 것), 오늘 돈 것은 초록, 실패는 빨강, 오늘 없음은 옅은 회색. 8px 원 */
+:root[data-theme^='aimee'] .rdot { flex: none; width: 8px; height: 8px; margin-right: 10px; border-radius: 999px; background: var(--fg-3); opacity: 0.45; }
+:root[data-theme^='aimee'] .rdot.next { background: var(--lime); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); }
+:root[data-theme^='aimee'] .rdot.done { background: #2fbf71; opacity: 1; }
+:root[data-theme^='aimee'] .rdot.fail { background: var(--danger); opacity: 1; }
+/* 할 일 — 원 체크(18), 기한 표지는 의미색 연한 면 */
+:root[data-theme^='aimee'] .todo-row { gap: 10px; }
+:root[data-theme^='aimee'] .todo-check { flex: none; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--fg-3); border-radius: 999px; background: transparent; cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .todo-check:hover { border-color: var(--fg); background: var(--g-hover); } }
+:root[data-theme^='aimee'] .todo-check:active { border-color: var(--fg); background: var(--g-hover); }
+:root[data-theme^='aimee'] .todo-due { flex: none; height: 24px; padding: 0 10px; font-size: 12px; border: 0 !important; box-shadow: none !important; }
+:root[data-theme^='aimee'] .todo-due.over { background: var(--danger-soft) !important; color: var(--danger) !important; }
+:root[data-theme^='aimee'] .todo-due.today, :root[data-theme^='aimee'] .todo-due.soon { background: color-mix(in srgb, var(--warn) 14%, transparent) !important; color: var(--warn) !important; }
+/* 바로 적기 줄 — 에이미 대기 작업 입력(옅은 면 알약, + 아이콘, 오른쪽 고르기) */
+:root[data-theme^='aimee'] .wadd { display: flex; align-items: center; gap: 8px; height: 34px; margin-top: 8px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--g-hover); color: var(--fg-3); }
+:root[data-theme^='aimee'] .wadd input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+:root[data-theme^='aimee'] .wadd.wide { margin: 2px 0 6px; }
+:root[data-theme^='aimee'] .wadd-who { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--fg-2); font-size: 12.5px; }
+:root[data-theme^='aimee'] .wadd-who select { border: 0 !important; background: transparent !important; background-image: none !important; color: var(--fg-2); font: inherit; font-size: 12.5px; padding: 0 4px !important; height: 28px; cursor: pointer; box-shadow: none !important; }
+:root[data-theme^='aimee'] .wmore-btn { align-self: center; margin-top: 6px; padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .wmore-btn:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .wmore-btn:active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .wlist.done .wrow-title { color: var(--fg-3); text-decoration: line-through; }
+/* 라이트에서는 라임 점이 흰 카드에 묻힌다 — 한 단계 진한 라임 */
+:root[data-theme^='aimee'] .rdot.next { background: #b9c21c; box-shadow: 0 0 0 3px rgba(185, 194, 28, 0.22); }
+:root[data-theme='aimee-dark'] .rdot.next { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .rdot.next { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); } }

@@ -15,7 +15,7 @@ import { approvalExpandDefault, approvalOwnerMayDecide } from '../../lib/approva
 import styles from './deck.module.css';
 import { Board, AddWidget, useDeckBoard } from './board.jsx'; // 데크 위젯 보드(에이미 보드, 2026-12-08)
 import { installDeckMock } from './deck-mock.mjs'; // 시안용 ?mock=1(개발 서버 전용)
-import { UsageWidget, TasksWidget, RoutinesWidget, MemoryWidget, RecentActivity } from './deck-widgets.jsx';
+import { UsageWidget, TasksWidget, RoutinesWidget, MemoryWidget, RecentActivity, TodoWidget, QueueWidget } from './deck-widgets.jsx';
 import { SleepButton, AwaySummary, ApprovalQueue, Suggestions } from './deck-side.jsx';
 import { useTheme } from '../../theme';
 import { tidy as tidyRows } from './board-layout.mjs';
@@ -123,6 +123,8 @@ export default function Deck({ params }) {
     usage: { title: t('home.usage'), render: () => <UsageWidget ws={ws} limits={data?.limits} notice={glass ? <AiKeyBanner ws={ws} agents={agentsAll} inline /> : null} /> },
     tasks: { title: t('home.tasks'), render: () => <TasksWidget ws={ws} agents={agentsAll} /> },
     routines: { title: t('home.routines'), render: () => <RoutinesWidget ws={ws} agents={agentsAll} /> },
+    todos: { title: t('home.todo'), render: () => <TodoWidget ws={ws} /> }, // 유건 2026-12-08 「모듈에 '대기 작업', '할 일' 추가」
+    queue: { title: t('home.queue'), render: () => <QueueWidget ws={ws} agents={agentsAll} /> },
     memory: { title: t('deck.memory'), render: () => (glass ? <MemoryWidget ws={ws} count={data?.memoryCount} learned={learnedThisWeek(docs)} memories={memories} /> : stats ? (
                 <div className="metric card invert fade-up">
                   <div className="metric-top">
@@ -268,7 +270,7 @@ export default function Deck({ params }) {
   // 글래스 테마 위젯 목록 — 사장님이 할 행동으로 이어지는 것만(유건 2026-12-08 「실질적으로 생산성에 도움 안되는 것들은 이 테마에서 제외하자」).
   // 뺀 것: 명패(내부 키 노출)·토큰(사용량과 겹침)·에이전트 수(에이전트 위젯과 겹침)·기억 연결·구성·일별 기억·별자리(기억 화면에 있음).
   // 다른 테마는 종전 카드를 그대로 고를 수 있다.
-  const GLASS_ONLY = ['usage', 'tasks', 'routines', 'memory']; // 에이전트·쪽지함은 뺐다(유건 2026-12-08 표 1)
+  const GLASS_ONLY = ['usage', 'tasks', 'routines', 'memory', 'todos', 'queue']; // 에이전트·쪽지함은 뺐다(유건 2026-12-08 표 1)
   const shownWidgets = glass ? Object.fromEntries(Object.entries(widgets).filter(([id]) => GLASS_ONLY.includes(id))) : widgets;
   const boardRows = glass ? tidyRows(board.rows.map((r) => r.map((c) => ({ ...c, items: c.items.filter((i) => GLASS_ONLY.includes(i.id)) })).filter((c) => c.items.length))) : board.rows;
   const hour = new Date().getHours();
