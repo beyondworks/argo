@@ -62,6 +62,8 @@ export const EMAIL_DICT = {
   'email.imagesHeld': ['이 메일의 그림을 막아 두었습니다', 'Images in this email are hidden'], 'email.showImages': ['그림 보기', 'Show images'],
   'email.thread': ['대화 {n}통', '{n} in conversation'], 'email.more2': ['더 보기', 'More'],
   'email.failed': ['처리하지 못했습니다. 잠시 뒤 다시 해 주세요.', 'Something went wrong. Please try again shortly.'],
+  'email.confirmUnavailable': ['이 앱에서 보내기 확인 창을 띄우지 못했습니다. 앱을 다시 켠 뒤 해 주세요.', 'The app could not show the send confirmation. Restart the app and try again.'],
+  'email.confirmAgain': ['확인이 만료됐거나 내용이 바뀌었습니다. 다시 눌러 확인해 주세요.', 'The confirmation expired or the content changed. Press again to confirm.'],
   // 작성
   'email.fromAccount': ['보내는 계정', 'From'], 'email.addCc': ['참조 추가', 'Add Cc'], 'email.placeholder': ['내용을 쓰세요', 'Write your message'],
   'email.attach': ['파일 첨부', 'Attach files'], 'email.remove': ['{name} 빼기', 'Remove {name}'], 'email.original': ['원문 첨부', 'Original'],

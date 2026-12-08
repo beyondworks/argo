@@ -10,6 +10,9 @@ import { useLang } from '../../../i18n';
 import { openAuthUrl } from '../settings/connector-open.mjs';
 import { tr } from './dict.mjs';
 import { serverClient, sampleClient, fileToPart } from './api.mjs';
+import { confirmationOf, nativeSign, confirmErrorText } from './confirm.mjs'; // 보내기·영구 삭제 1회용 확인(#1238)
+
+const tauriInvoke = (...a) => import('@tauri-apps/api/core').then((m) => m.invoke(...a));
 import {
   VIEWS, SYNC_MS, PAGE_ROWS, inView, byDate, folderCounts, localSearch, threadOf, mergeList, parseAddrs, replySubject, forwardSubject, replyTo, replyAll,
   fmtExact, fmtShort, linkify, quoteBlock, forwardBlock, composeBody, splitAttachments, isBlank, avatarOf, domainOf, fmtBytes, bulkTargets, restoredFolder,
@@ -180,7 +183,7 @@ function MsgHead({ x, L, lang, onToggle, acct }) {
 
 /* ── 작성 창 — 받는 사람·참조·제목·본문·원문(답장·전달)·첨부, 보내기 전 확인, 멈추면 임시 보관함에 자동 저장 ── */
 const TITLE = { new: 'email.compose', reply: 'email.reply', replyAll: 'email.replyAll', forward: 'email.forward', draft: 'email.edit' };
-function Compose({ spec, client, mails, accounts, L, lang, onClose, notify, reload }) {
+function Compose({ ws, spec, client, mails, accounts, L, lang, onClose, notify, reload }) {
   const usable = accounts.filter(okAccount);
   const src = spec.of ? mails.find((x) => x.id === spec.of) : null;
   const kind = spec.mode ?? 'new';
@@ -198,6 +201,7 @@ function Compose({ spec, client, mails, accounts, L, lang, onClose, notify, relo
   const [save, setSave] = useState({ state: 'idle', at: null });
   const [step, setStep] = useState('edit'); // edit | confirm | discard | sending
   const [fail, setFail] = useState('');
+  const [conf, setConf] = useState(null); // { c: 서버 확인 응답, msg: 확인받은 그 본문 } — 보낼 때 같은 객체를 쓴다(내용이 바뀌면 confirm_mismatch)
   const latest = useRef(null); latest.current = { f, ref, quoteOn, files };
   const dirty = useRef(false), timer = useRef(null), saving = useRef(null), input = useRef(null);
 
@@ -260,28 +264,47 @@ function Compose({ spec, client, mails, accounts, L, lang, onClose, notify, relo
     if (id) await client.draftDelete({ id: mails.find((x) => x.draftId === id)?.id ?? `draft:${id}`, account: latest.current.f.from, draftId: id }).catch(() => {});
     notify(L('email.discarded')); reload('drafts');
   };
-  const send = async () => {
+  // [보내기] → 서버 확인(#1238). 앱이면 OS 확인 창에서 바로 보내고, 브라우저면 서버 확인 글을 보인 뒤 [보내기]를 한 번 더 누른다
+  const done = () => { onClose(); notify(L('email.sentOk')); reload('sent'); };
+  const prepare = async () => {
     setStep('sending'); setFail(''); clearTimeout(timer.current);
     while (saving.current) await saving.current;
-    try { await client.send(await message()); onClose(); notify(L('email.sentOk')); reload('sent'); }
-    catch { setStep('edit'); setFail(L('email.sendFailed')); }
+    try {
+      const msg = await message();
+      const c = await client.askConfirm('send', msg.account, msg);
+      if (c.mode === 'native') {
+        const sig = await nativeSign(ws, c.nonce, tauriInvoke);
+        if (!sig) { setStep('edit'); return; } // 사람이 OS 창에서 취소
+        await client.send(msg, confirmationOf(c, sig)); done(); return;
+      }
+      setConf({ c, msg }); setStep('confirm');
+    } catch (e) { setStep('edit'); setFail(confirmErrorText(e, L, 'email.sendFailed')); }
   };
+  const send = async () => {
+    if (!conf) return;
+    setStep('sending'); setFail('');
+    try { await client.send(conf.msg, confirmationOf(conf.c)); done(); }
+    catch (e) { setConf(null); setStep('edit'); setFail(confirmErrorText(e, L, 'email.sendFailed')); }
+  };
+  const serverText = conf?.c?.mode === 'server' ? conf.c : null;
   const status = save.state === 'saving' ? L('email.saving') : save.state === 'saved' ? L('email.savedAt', { time: new Date(save.at).toLocaleTimeString(lang === 'en' ? 'en-US' : 'ko-KR', { hour: 'numeric', minute: '2-digit' }) }) : save.state === 'error' ? L('email.saveFailed') : '';
   return (
     <div className="em-overlay" onClick={close} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
       <div className="card card-float em-compose" role="dialog" aria-modal="true" aria-label={L(TITLE[kind])} onClick={(e) => e.stopPropagation()}>
         <div className="em-compose-head">
-          <b>{L(step === 'confirm' || step === 'sending' ? 'email.confirmTitle' : step === 'discard' ? 'email.discardTitle' : TITLE[kind])}</b>
+          <b>{step === 'confirm' && serverText?.title ? serverText.title : L(step === 'confirm' || step === 'sending' ? 'email.confirmTitle' : step === 'discard' ? 'email.discardTitle' : TITLE[kind])}</b>
           <button type="button" className="icon-pill" aria-label={L('email.close')} onClick={close}><Ico n="x" size={15} /></button>
         </div>
-        {step === 'confirm' || step === 'sending' ? (
+        {(step === 'confirm' || (step === 'sending' && conf)) && serverText ? (
+          <div className="em-compose-body em-confirm"><pre className="em-confirm-text">{serverText.body}</pre></div>
+        ) : step === 'confirm' || step === 'sending' ? (
           <div className="em-compose-body em-confirm">
             <p><b>{f.subject.trim() || L('email.noSubject')}</b></p>
             <dl className="em-heads"><dt>{L('email.to')}</dt><dd>{toList.join(', ')}</dd>{ccList.length > 0 && <><dt>{L('email.cc')}</dt><dd>{ccList.join(', ')}</dd></>}</dl>
             <p className="em-dim">{[L('email.sumTo', { n: toList.length }), ccList.length && L('email.sumCc', { n: ccList.length }), split.attach.length ? L('email.sumAtt', { n: split.attach.length }) : L('email.sumNoAtt')].filter(Boolean).join(' · ')}</p>
           </div>
         ) : step === 'discard' ? <div className="em-compose-body"><p>{L('email.discardBody')}</p></div> : (
-          <div className="em-compose-body" onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); if (!blocked) setStep('confirm'); } }}>
+          <div className="em-compose-body" onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); if (!blocked && !split.over.length) prepare(); } }}>
             {usable.length > 1 && <label className="em-field"><span>{L('email.fromAccount')}</span><select value={f.from} onChange={edit('from')}>{usable.map((a) => <option key={a.id} value={a.id}>{a.address}</option>)}</select></label>}
             <label className="em-field"><span>{L('email.to')}</span><span className="em-to-row"><input value={f.to} onChange={edit('to')} aria-invalid={toBad || undefined} autoFocus={kind === 'new' || kind === 'forward'} />
               {!showCc && <button type="button" className="em-link-btn" onClick={() => setShowCc(true)}>{L('email.addCc')}</button>}</span></label>
@@ -308,7 +331,7 @@ function Compose({ spec, client, mails, accounts, L, lang, onClose, notify, relo
         <div className="em-compose-foot">
           {step === 'confirm' || step === 'sending' ? <>
             <span className="em-spacer" />
-            <button type="button" className="btn sm pill" disabled={step === 'sending'} onClick={() => setStep('edit')}>{L('email.backEdit')}</button>
+            <button type="button" className="btn sm pill" disabled={step === 'sending'} onClick={() => { setConf(null); setStep('edit'); }}>{L('email.backEdit')}</button>
             <button type="button" className="btn sm pill btn-primary" disabled={step === 'sending'} onClick={send} autoFocus>{step === 'sending' ? <Spinner size={12} /> : <Icon name="send" size={13} />} {L(step === 'sending' ? 'email.sending' : 'email.send')}</button>
           </> : step === 'discard' ? <>
             <span className="em-spacer" />
@@ -317,7 +340,7 @@ function Compose({ spec, client, mails, accounts, L, lang, onClose, notify, relo
           </> : <>
             <span className="em-dim em-save" role="status">{status}</span>
             {(ref.draftId || dirty.current) && <button type="button" className="btn sm pill ghost" onClick={() => setStep('discard')}><Icon name="trash" size={13} /> {L('email.discard')}</button>}
-            <button type="button" className="btn sm pill btn-primary" disabled={!!blocked || split.over.length > 0} title={blocked ? L(blocked) : undefined} onClick={() => setStep('confirm')}><Icon name="send" size={13} /> {L('email.send')}</button>
+            <button type="button" className="btn sm pill btn-primary" disabled={!!blocked || split.over.length > 0} title={blocked ? L(blocked) : undefined} onClick={prepare}><Icon name="send" size={13} /> {L('email.send')}</button>
           </>}
         </div>
       </div>
@@ -378,6 +401,7 @@ function EmailInner({ ws }) {
   const [toast, setToast] = useState(null);
   const [compose, setCompose] = useState(null);
   const [ask, setAsk] = useState(null);
+  const [gate, setGate] = useState(null); // 1회용 확인 창(#1238) { title, body, pre, tone, label, resolve } — 키보드 효과가 읽으므로 위에 둔다
   const [connect, setConnect] = useState({ busy: false, waiting: false });
   const [checked, setChecked] = useState(0);
   const [listW, setListW] = useState(360);
@@ -454,7 +478,7 @@ function EmailInner({ ws }) {
   const leaveIf = (list) => { if (list.some((m) => m.id === openId)) setOpenId(null); };
   const act = {
     compose: (spec) => setCompose({ ...spec, n: Date.now() }), // n = 창을 새로 열 때만 바뀌는 열쇠
-    ask: (spec) => setAsk(spec),
+    ask: (spec) => (spec.kind === 'sendDraft' ? sendDraft(spec.m) : setAsk(spec)), // 초안 보내기는 서버 확인(#1238)을 거친다
     read: (list, unread) => { patch(list, () => ({ unread })); list.forEach((m) => guard(client.flag(m, { unread }), () => patch([m], () => ({ unread: !unread })))); },
     star: (list, on) => { patch(list, () => ({ starred: on })); list.forEach((m) => guard(client.star(m, on), () => patch([m], () => ({ starred: !on })))); },
     archive: (list) => {
@@ -501,7 +525,7 @@ function EmailInner({ ws }) {
   // 키보드 — j/k 이동, e 보관, r 답장, s 별표, # 휴지통, / 검색(입력 중이 아닐 때)
   useEffect(() => {
     const onKey = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || compose || ask) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || compose || ask || gate) return;
       const i = rows.findIndex((m) => m.id === openId);
       if (e.key === 'j' || e.key === 'k') { const next = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))]; if (next) open(next); }
       if (!cur || isDraft(cur) || inTrash(cur)) { if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); } return; }
@@ -513,7 +537,7 @@ function EmailInner({ ws }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [rows, openId, cur, compose, ask]);
+  }, [rows, openId, cur, compose, ask, gate]);
 
   // 계정 연결 — 서버가 준 Google 동의 주소를 연다(앱은 시스템 브라우저). 끝나면 목록이 바뀔 때까지 3초마다 계정을 다시 읽는다(최대 3분)
   const startConnect = async (a, opt) => {
@@ -533,25 +557,59 @@ function EmailInner({ ws }) {
     return () => { clearInterval(iv); clearTimeout(stop); };
   }, [connect.waiting]);
 
-  // 확인 창(연결 해제·임시 보관 메일 보내기/삭제·영구 삭제)
+  // 1회용 확인(#1238) — 앱은 OS 확인 창, 브라우저는 서버가 준 글 그대로(pre-wrap), 샘플은 화면 문구. 취소면 null
+  const guarded = async (op, account, body, fb) => {
+    const c = await client.askConfirm(op, account, body);
+    if (c.mode === 'native') { const sig = await nativeSign(ws, c.nonce, tauriInvoke); return sig ? { c, confirmation: confirmationOf(c, sig) } : null; }
+    const ok = await new Promise((resolve) => setGate({ title: c.title || fb.title, body: c.body || fb.body, pre: !!c.body, tone: fb.tone, label: fb.label, resolve }));
+    setGate(null);
+    return ok ? { c, confirmation: confirmationOf(c) } : null;
+  };
+  const sendDraft = async (m) => {
+    try {
+      const g = await guarded('draftSend', m.account, { draftId: m.draftId }, { title: L('email.sendDraftTitle'), body: `${L('email.toLine', { to: m.to })} · ${m.subject || L('email.noSubject')}`, tone: 'primary', label: L('email.send') });
+      if (!g) return;
+      await client.draftSend(m, g.confirmation);
+      setMails((c0) => c0.filter((x) => x.id !== m.id)); setOpenId(null); notify(L('email.sentOk')); pull('sent');
+    } catch (e) { notify(confirmErrorText(e, L, 'email.failed')); }
+  };
+  // 영구 삭제 — 계정마다 확인을 따로 받는다(확인은 계정 하나에 묶인다). 휴지통 전체 비우기가 more면 확인부터 다시
+  const runPurge = async (targets, picked) => {
+    let n = 0, t = null;
+    try {
+      for (t of targets) {
+        let more = true;
+        while (more) {
+          const body = t.ids ? { ids: t.ids } : {};
+          const g = await guarded('purge', t.account, body, {
+            title: picked ? L('email.purgeTitle', { n: t.total ?? 0 }) : L('email.purgeAllTitle'),
+            body: L('email.purgeBody', { list: L('email.purgeCount', { addr: addr(t.account), n: t.total ?? '?' }) }), tone: 'danger', label: L('email.purge') });
+          if (!g) { more = false; break; }
+          const r = await client.purge(t.account, t.ids, g.confirmation);
+          n += r.deleted;
+          const gone = new Set((r.ids ?? []).map((x) => `${t.account}.${x}`)); setMails((c0) => c0.filter((m) => !gone.has(m.id)));
+          more = !t.ids && !!r.more;
+        }
+      }
+      setSel(new Set()); if (n) notify(L('email.purged', { n }));
+    } catch (e) {
+      // 영구 삭제는 메일 전권이 있어야 한다(#1236) — 권한이 모자라면 그 계정으로 전권 동의 창을 연다
+      if (e?.code === 'scope_needed') { const acc = (accounts ?? []).find((x) => x.id === t?.account); notify(L('email.purgeScope')); startConnect(acc, { full: true }); }
+      else notify(confirmErrorText(e, L, 'email.purgeFailed'));
+    }
+  };
+
+  // 확인 창(연결 해제·임시 보관 메일 삭제)
   const [askBusy, setAskBusy] = useState(false);
   const runAsk = async () => {
     const a = ask; setAskBusy(true);
     try {
       if (a.kind === 'disconnect') { await client.disconnect(a.account.id); setMails((c0) => c0.filter((m) => m.account !== a.account.id)); setPick('all'); await loadAccounts(); notify(L('email.disconnected')); }
       if (a.kind === 'deleteDraft') { await client.draftDelete(a.m); setMails((c0) => c0.filter((m) => m.id !== a.m.id)); setOpenId(null); notify(L('email.draftDeleted')); }
-      if (a.kind === 'sendDraft') { await client.draftSend(a.m); setMails((c0) => c0.filter((m) => m.id !== a.m.id)); setOpenId(null); notify(L('email.sentOk')); pull('sent'); }
-      if (a.kind === 'purge') {
-        let n = 0;
-        for (const t of a.targets) { const r = await client.purge(t.account, t.ids); n += r.deleted; const gone = new Set((r.ids ?? []).map((g) => `${t.account}.${g}`)); setMails((c0) => c0.filter((m) => !gone.has(m.id))); }
-        setSel(new Set()); notify(L('email.purged', { n }));
-      }
       setAsk(null);
-    } catch (e) {
+    } catch {
       setAsk(null);
-      // 영구 삭제는 메일 전권이 있어야 한다(#1236) — 권한이 모자라면 그 계정으로 전권 동의 창을 연다
-      if (a.kind === 'purge' && e?.code === 'scope_needed') { const acc = (accounts ?? []).find((x) => x.id === a.targets[0]?.account); notify(L('email.purgeScope')); startConnect(acc, { full: true }); }
-      else notify(L(a.kind === 'purge' ? 'email.purgeFailed' : 'email.failed'));
+      notify(L('email.failed'));
     }
     finally { setAskBusy(false); }
   };
@@ -560,7 +618,7 @@ function EmailInner({ ws }) {
     if (picked) for (const m of picked.filter(inTrash)) { if (!byAcc.has(m.account)) byAcc.set(m.account, []); byAcc.get(m.account).push(m.gid); }
     else for (const a of (accounts ?? []).filter(okAccount).filter((a) => pick === 'all' || a.id === pick)) byAcc.set(a.id, null);
     const targets = await Promise.all([...byAcc].map(async ([account, ids]) => ({ account, ids, total: ids ? ids.length : await client.trashCount(account).catch(() => null) })));
-    setAsk({ kind: 'purge', picked: !!picked, targets: targets.filter((x) => x.total == null || x.total > 0) });
+    runPurge(targets.filter((x) => x.total == null || x.total > 0), !!picked);
   };
 
   // 목록 폭 끌기(280~560, 이 기기에 기억)
@@ -650,20 +708,17 @@ function EmailInner({ ws }) {
         </section>
       </div>
 
-      {compose && <Compose key={compose.n} spec={compose} client={client} mails={mails} accounts={accounts ?? []} L={L} lang={lang} notify={notify}
+      {compose && <Compose key={compose.n} ws={ws} spec={compose} client={client} mails={mails} accounts={accounts ?? []} L={L} lang={lang} notify={notify}
         onClose={() => setCompose(null)} reload={(v) => { if (view === v) pull(v); else if (sample) pull(v); }} />}
       {ask && (
-        <ConfirmModal busy={askBusy} onClose={() => !askBusy && setAsk(null)} onConfirm={runAsk}
-          tone={ask.kind === 'sendDraft' ? 'primary' : 'danger'}
-          title={ask.kind === 'disconnect' ? L('email.disconnectTitle', { addr: ask.account.address })
-            : ask.kind === 'deleteDraft' ? L('email.deleteDraftTitle')
-              : ask.kind === 'sendDraft' ? L('email.sendDraftTitle')
-                : ask.picked ? L('email.purgeTitle', { n: ask.targets.reduce((n, x) => n + (x.total ?? 0), 0) }) : L('email.purgeAllTitle')}
-          description={ask.kind === 'disconnect' ? L('email.disconnectBody')
-            : ask.kind === 'deleteDraft' ? L('email.deleteDraftBody')
-              : ask.kind === 'sendDraft' ? `${L('email.toLine', { to: ask.m.to })} · ${ask.m.subject || L('email.noSubject')}`
-                : L('email.purgeBody', { list: ask.targets.map((x) => L('email.purgeCount', { addr: addr(x.account), n: x.total ?? '?' })).join(', ') })}
-          confirmLabel={ask.kind === 'disconnect' ? L('email.disconnect') : ask.kind === 'deleteDraft' ? L('email.deleteDraft') : ask.kind === 'sendDraft' ? L('email.send') : L('email.purge')} />
+        <ConfirmModal busy={askBusy} onClose={() => !askBusy && setAsk(null)} onConfirm={runAsk} tone="danger"
+          title={ask.kind === 'disconnect' ? L('email.disconnectTitle', { addr: ask.account.address }) : L('email.deleteDraftTitle')}
+          description={ask.kind === 'disconnect' ? L('email.disconnectBody') : L('email.deleteDraftBody')}
+          confirmLabel={ask.kind === 'disconnect' ? L('email.disconnect') : L('email.deleteDraft')} />
+      )}
+      {gate && (
+        <ConfirmModal onClose={() => gate.resolve(false)} onConfirm={() => gate.resolve(true)} tone={gate.tone} title={gate.title}
+          description={gate.pre ? <span className="em-confirm-text">{gate.body}</span> : gate.body} confirmLabel={gate.label} />
       )}
       {toast && <div className="em-toast" role="status" key={toast.k}><span>{toast.text}</span>{toast.undo && <button type="button" className="em-link-btn" onClick={() => { toast.undo(); setToast(null); }}>{L('email.undo')}</button>}</div>}
     </div>

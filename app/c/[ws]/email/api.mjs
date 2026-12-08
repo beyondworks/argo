@@ -22,7 +22,9 @@
 // POST star    { account, gid, on }                                     → { ok }
 // POST trash   { account, gid, on }                                     → { ok }   (on=false = 휴지통에서 꺼내기, Gmail untrash)
 // POST trashCount { account }                                           → { total }
-// POST purge   { account, confirm: 'purge', ids?: [gid] }               → { deleted, ids: [gid], more }   (ids 없으면 휴지통 전체, 5천 통씩)
+// POST confirm { op: 'send'|'draftSend'|'purge', account, ...그 op 본문 } → { nonce, op, account, digest, exp, mode: 'native'|'server', token?, title, body, count?, more? }  (#1238, confirm.mjs)
+//      send·draftSend·purge는 본문에 confirmation: { nonce, sig }(앱) | { nonce, token }(브라우저)이 없으면 confirm_required(403)
+// POST purge   { account, confirm: 'purge', ids?: [gid], confirmation } → { deleted, ids: [gid], more }   (ids 없으면 휴지통 전체, 5천 통씩 — more면 confirm부터 다시)
 // POST start   { hint?, full? }                                         → { url }   (Google 동의 화면 — 끝나면 서버 콜백이 계정을 저장한다)
 // POST disconnect { account }                                           → { ok }   (Google 권한 철회까지)
 // POST draft   { account, to, cc, subject, text, html, threadId?, inReplyTo?, references?, draftId?, attachments: [{ name, type, data(base64) }], carry? } → { draftId }
@@ -43,7 +45,8 @@ async function call(ws, op, body, { query, blob = false } = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const code = data.error ?? (res.status === 404 ? 'not_found' : res.status === 429 ? 'rate_limited' : 'server');
-    throw Object.assign(new Error(code), { code, status: res.status, retryAfter: data.retryAfter ?? (Number(res.headers.get('retry-after')) || undefined) });
+    // serverMessage = 서버가 쿠키 언어로 쓴 문구(#1238 confirm_*·too_many_recipients 등) — 화면은 confirmErrorText로 고른다
+    throw Object.assign(new Error(code), { code, status: res.status, serverMessage: typeof data.message === 'string' ? data.message : '', retryAfter: data.retryAfter ?? (Number(res.headers.get('retry-after')) || undefined) });
   }
   return data;
 }
@@ -62,12 +65,13 @@ export function serverClient(ws) {
     star: (m, on) => call(ws, 'star', { account: m.account, gid: m.gid, on }),
     trash: (m, on) => call(ws, 'trash', { account: m.account, gid: m.gid, on }),
     trashCount: (account) => call(ws, 'trashCount', { account }).then((d) => d.total),
-    purge: (account, ids) => call(ws, 'purge', { account, confirm: 'purge', ...(ids ? { ids } : {}) }),
+    askConfirm: (op, account, body) => call(ws, 'confirm', { ...body, op, account }),
+    purge: (account, ids, confirmation) => call(ws, 'purge', { account, confirm: 'purge', ...(ids ? { ids } : {}), ...(confirmation ? { confirmation } : {}) }),
     start: (hint, { full = false } = {}) => call(ws, 'start', { ...(hint ? { hint } : {}), ...(full ? { full: true } : {}) }), // full = 영구 삭제 전권(#1236 scope_needed)
     disconnect: (account) => call(ws, 'disconnect', { account }),
     draft: (msg) => call(ws, 'draft', msg),
-    send: (msg) => call(ws, 'send', msg),
-    draftSend: (m) => call(ws, 'draftSend', { account: m.account, draftId: m.draftId }),
+    send: (msg, confirmation) => call(ws, 'send', { ...msg, ...(confirmation ? { confirmation } : {}) }),
+    draftSend: (m, confirmation) => call(ws, 'draftSend', { account: m.account, draftId: m.draftId, ...(confirmation ? { confirmation } : {}) }),
     draftDelete: (m) => call(ws, 'draftDelete', { account: m.account, draftId: m.draftId }),
   };
 }
@@ -104,6 +108,7 @@ export function sampleClient(lang = 'ko') {
     flag: async (m, patch) => { patchMail(m, patch); return { ok: true }; },
     star: async (m, on) => { patchMail(m, { starred: on }); return { ok: true }; },
     trash: async (m, on) => { patchMail(m, on ? { folder: 'trash', trashedFrom: m.folder } : { folder: m.trashedFrom ?? 'inbox' }); return { ok: true }; },
+    askConfirm: async () => ({ mode: 'local' }), // 샘플 — 서버 확인 없이 화면 문구로만 묻는다
     trashCount: async (account) => mails.filter((m) => m.account === account && m.folder === 'trash').length,
     purge: async (account, ids) => {
       const gone = mails.filter((m) => m.account === account && m.folder === 'trash' && (!ids || ids.includes(m.gid)));
