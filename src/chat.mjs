@@ -15,6 +15,7 @@ import { paths, getDeviceId } from './workspace.mjs';
 import { loadOrgRules, orgMemoryPrompt, docSlug, DOC_FOLDERS } from './gateway/msgr-rules.mjs';
 import { readAgentCard, parseScopeList, scopeServers, EFFORT_LEVELS } from './persona.mjs';
 import { codexModelEffort } from './model-effort.mjs';
+import { effectiveFullAuto, normalizeAgentPermission } from './permission-level.mjs'; // 에이전트별 권한(카드 permission:) — 회사 스위치 위에 얹는다
 import { defaultClaudeEffort } from './runners/catalog.mjs';
 import { classifyRunnerError, subscriptionBlockedNotice } from './runners/error-class.mjs'; // 실패 코드 표(불변식 C)
 import { markRunnerAuthFail, HEALTH_BILLED_RUNNERS } from './runner-health.mjs'; // 다음 턴 차단(불변식 A)
@@ -1596,7 +1597,11 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   //   notOwnerDirect가 있는 턴 — 그런 턴에서 시작된 장시간 작업·루틴·결재 후속, 메신저에서 크루가 넘긴 턴. from과 달리 출처(turnSource)·프롬프트·공유 노트를
   //   바꾸지 않고 풀 오토만 끄는 표지다(통합본 재검수 LOW-5). 이 값은 커넥터 쓰기 게이트까지 그대로 넘어간다(callConnectorTool fullAuto).
   // 사장이 보낸 쪽지의 배달 턴은 scheduler가 from 없이 돌린다(fromRole 표지) — 사장 판정을 from 문자열로 하지 않는다(최종 재검수 MEDIUM-1)
-  const fullAuto = companyFullAuto === true && ownerDirect; // 손님·오피스에서 맡긴 턴 제외(msgr-handoff ownerDirectTurn 한 곳 — 활동 기록의 ownerDirect 표지와 같다)
+  // 에이전트별 권한(카드 permission:, 2026-12-08) — 'full'·'ask'가 회사 스위치를 대신하고, 빈 값이면 회사 스위치 그대로(permission-level.mjs).
+  //   주인 직접 턴 판정(ownerDirect)은 그 위에 그대로 AND — 'full'이어도 위임·쪽지·손님·오피스 턴은 풀 오토가 아니다. 커넥터 게이트도 같은 함수로 다시 판정한다.
+  const agentPermission = normalizeAgentPermission(meta.permission);
+  const subjectFullAuto = effectiveFullAuto({ companyFullAuto, agentPermission });
+  const fullAuto = subjectFullAuto && ownerDirect; // 손님·오피스에서 맡긴 턴 제외(msgr-handoff ownerDirectTurn 한 곳 — 활동 기록의 ownerDirect 표지와 같다)
   // 설정 바로 바꾸기(argo_settings) — 주인이 1:1로 직접 시킨 턴만(argo-self.mjs settingsDirectTurn). ownerSeat는 데스크톱 대화 라우트만 붙이는 서버 표지이고
   // 재시도 재귀만 이어 받는다(도구 결과 후속 턴은 받지 않는다 — 외부 결과가 담긴 턴이라 결재로 간다). 그 밖의 턴은 결재 카드.
   const settingsDirect = settingsDirectTurn({ ownerSeat, source, from, notOwnerDirect, hop, chain, mirrorCtx });
@@ -2224,7 +2229,9 @@ ${lang === 'en'
   const fileAtt = attachments.filter((a) => !a.isImage);
   // 이어 가는 세션은 SDK가 첫 턴의 시스템 프롬프트를 그대로 쓴다(실측) — 첫 턴이 풀 오토였으면 이 턴이 풀 오토가 아니어도 그 문구가 남는다.
   // 그래서 글 앞에 바로잡는 줄을 둔다(세션 메시지 턴은 글에 이미 있다). 실제 강제는 커넥터 쓰기 게이트(fullAuto 전달)다.
-  const faNote = resumeId && companyFullAuto === true && (from || notOwnerDirect) && source !== 'session' // 표지가 켜진 턴에만 — 메신저 손님·오피스 턴의 글은 바꾸지 않는다(LOW-6)
+  // 에이전트 권한을 'ask'로 바꾼 뒤 이어 가는 주인 직접 턴도 같은 줄을 받는다 — 첫 턴이 풀 오토였으면 그 문구가 세션에 남아 있다(강제는 게이트).
+  const faNote = resumeId && source !== 'session' && (((companyFullAuto === true || subjectFullAuto) && (from || notOwnerDirect)) // 표지가 켜진 턴에만 — 메신저 손님·오피스 턴의 글은 바꾸지 않는다(LOW-6)
+    || (ownerDirect && agentPermission === 'ask'))
     ? (lang === 'en' ? '(Even if this company has full auto mode on, it does not apply to this turn — file request_approval before any action that leaves the company.)\n\n'
       : '(이 회사에 풀 오토 모드가 켜져 있어도 이 턴에는 적용되지 않는다 — 회사 밖으로 나가는 행동은 request_approval로 결재를 먼저 올려라.)\n\n')
     : '';

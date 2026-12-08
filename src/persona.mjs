@@ -14,6 +14,7 @@ import { appendEvent } from './events.mjs';
 import { runOneShot } from './oneshot.mjs'; // 러너 독립 — Claude 없이 Codex/Gemini/GLM만 연결해도 영입 가능
 import { isReservedSlug, isTakenSlug } from './slug.mjs'; // 회의실 내부 이름(room-*)과의 파일 충돌 차단 — 예약어 원천
 import { codedError } from './coded-error.mjs'; // 화면 문구 코드(F11)
+import { normalizeAgentPermission } from './permission-level.mjs'; // 에이전트별 권한 화이트리스트
 
 // 카드 = 시스템 프롬프트. lang='en'이면 이름·직함·본문을 영어로 생성하되, 세 섹션 헤더(## 전문성/일하는 방식/톤)는
 // 한국어 고정 토큰으로 유지한다 — 백엔드·프론트 여러 파서(persona.mjs:appendAgentRule, hub.mjs, crew page)가 이
@@ -343,7 +344,7 @@ export function scopeServers(servers, scope) {
     '' = 모델 기본. (export: UI 옵션·회귀 테스트 공용 — 값 목록이 두 곳에서 갈리지 않게) */
 export const EFFORT_LEVELS = CLAUDE_EFFORTS;
 
-export async function updateAgentMeta(wsId, slug, { name, role, team, model, runner, effort, skills, mcp }) {
+export async function updateAgentMeta(wsId, slug, { name, role, team, model, runner, effort, skills, mcp, permission }) {
   return lockCard(wsId, slug, async () => {
     const file = cardPath(wsId, slug);
     if (!existsSync(file)) throw codedError('crew_not_found', '존재하지 않는 에이전트입니다');
@@ -379,6 +380,12 @@ export async function updateAgentMeta(wsId, slug, { name, role, team, model, run
     }
     if (skills !== undefined) md = setFrontmatterKey(md, 'skills', String(skills).trim()); // 빈 값 = 전체, 'none' = 없음, csv = 지정만
     if (mcp !== undefined) md = setFrontmatterKey(md, 'mcp', String(mcp).trim());          // 동일 계약(parseScopeList)
+    // 에이전트별 권한(2026-12-08, permission-level.mjs) — 'ask'·'full'만 저장하고, 빈 값·null은 키를 지운다(= 회사 풀 오토 스위치를 따름).
+    // 그 밖의 값은 저장하지 않는다(effort처럼 화이트리스트 — 카드의 기존 값을 그대로 둔다. 응답 meta.permission이 실제 저장값이라 화면이 그 값으로 맞춘다).
+    if (permission !== undefined) {
+      const v = permission == null ? '' : String(permission).trim();
+      if (!v || normalizeAgentPermission(v) === v) md = setFrontmatterKey(md, 'permission', v);
+    }
     await writeJsonAtomic(file, md);
     const after = parseFrontmatter(md);
     await appendEvent(wsId, { type: 'crew', op: 'update', slug, name: after.name });
