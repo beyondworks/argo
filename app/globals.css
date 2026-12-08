@@ -2989,6 +2989,12 @@ form.chat-input > .composer-tools { flex: 1 0 100%; order: 3; margin: 6px -6px -
 .secret-req { align-items: center; column-gap: 12px; }
 .secret-req-icon { flex: none; color: var(--fg-2); }
 .secret-add-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
+.vault-scope-help { margin: 0 0 2px; }
+/* 커넥터 줄 안 입력(Tailscale tailnet·MCP 서버 추가) — 비밀 값 추가 줄과 같은 칸 모양(#1237) */
+.conn-key-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.conn-key-form > .set-input { max-width: 320px; }
+.conn-key-foot { display: flex; justify-content: flex-end; gap: 6px; }
+.secret-req .set-row-ctl { gap: 6px; }
 .set-input { min-width: 0; width: 100%; height: 32px; padding: 0 12px; background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 13px; color: var(--fg); }
 @media (max-width: 600px) {
   .set-row > .set-row-ctl { flex-basis: 100%; }

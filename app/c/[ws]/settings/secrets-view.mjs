@@ -28,3 +28,18 @@ export function josa(word, withJong, without) {
   else if (/[LMN0136780]$/i.test(w)) jong = true;
   return w + (jong ? withJong : without);
 }
+
+/**
+ * POST /secrets 결과 → 화면 한 줄(백엔드 #1237 계약).
+ * saved(granted면 「이 에이전트도 쓸 수 있게 했어요」) · cancelled · failed(too_short는 고정 문구, 입력 창 없음은 noInput, 나머지는 서버 문구).
+ * @param {{result?:string, granted?:boolean, why?:string, error?:string}|null} d  응답 본문(409면 오류의 data)
+ * @returns {{ok:boolean, key?:string, text?:string}}
+ */
+export function secretResultView(d) {
+  if (!d?.result) return { ok: true };
+  if (d.result === 'saved') return { ok: true, key: d.granted ? 'secrets.granted' : 'secrets.saved' };
+  if (d.result === 'cancelled') return { ok: true, key: 'secrets.cancelled' };
+  if (d.why === 'too_short') return { ok: false, key: 'secrets.tooShort' };
+  if (['disabled', 'hosted', 'unsupported_os', 'no_dialog'].includes(d.why)) return { ok: false, key: 'secrets.noInput' };
+  return d.error ? { ok: false, text: String(d.error) } : { ok: false, key: 'secrets.err' };
+}

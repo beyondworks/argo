@@ -33,7 +33,7 @@ const SETTINGS_TABS = ['general', 'ai', 'connections', 'connectors', 'secrets', 
 import { checkoutUrl } from './checkout-link.mjs';
 import { connectorRows, browserRows } from './connector-rows.mjs'; // 에이미 커넥터 목록 × 서버 줄(유건 2026-12-09)
 import { CONNECTOR_LOGO } from '../connector-logos.mjs';
-import SecretsCard from './secrets-card'; // 비밀 값 — lean-key 입력 창(유건 2026-12-09)
+import SecretsCard from './secrets-card'; // 비밀 값 — 운영체제 입력 창(유건 2026-12-09, #1237)
 import { openAuthUrl } from './connector-open.mjs'; // 커넥터 인가 창 — 앱에서는 시스템 브라우저(2026-10-28 제보)
 import { gistLabel } from '../../../lib/gist-display.mjs'; // 메신저 머리말을 뗀 요약(UX-A08)
 import { nameplateOwner } from '../../../lib/nameplate-owner.mjs'; // 명패 사용자 줄 — 기본값 'captain'을 그대로 보이지 않는다(M10)
@@ -1237,6 +1237,13 @@ function ConnectorsCard({ ws }) {
   const [err, setErr] = useState('');
   const [waiting, setWaiting] = useState('');
   const [open, setOpen] = useState({});
+  const [note, setNote] = useState('');
+  const [tsOpen, setTsOpen] = useState(false); // Tailscale — tailnet 칸을 펼친 뒤 입력 창을 연다(#1237)
+  const [tailnet, setTailnet] = useState('');
+  const [adding, setAdding] = useState(false); // MCP 서버 추가(#1237 add-custom)
+  const [mcpName, setMcpName] = useState('');
+  const [mcpUrl, setMcpUrl] = useState('');
+  const [removing, setRemoving] = useState(null);
 
   // ?lang = UI 언어 — 서버 줄의 문구(note·오류)를 화면 언어로 받는다(2026-08-29 실측: en 화면에 ko 문구가 섞임).
   const load = useCallback(() => api(`/api/companies/${ws}/connectors?lang=${lang}`)
@@ -1256,11 +1263,15 @@ function ConnectorsCard({ ws }) {
     if (waiting && rows?.find((r) => r.id === waiting)?.status === 'connected') setWaiting('');
   }, [rows, waiting]);
 
-  async function act(id, action) {
-    if (busy) return;
-    setBusy(id); setErr('');
+  // API 키 줄(Jev·Tailscale)은 서버가 입력 창을 띄우고 닫힐 때까지 기다린다 — { ok, result: saved|cancelled, warning? }
+  async function act(id, action, extra = {}) {
+    if (busy) return false;
+    setBusy(id); setErr(''); setNote('');
     try {
-      const d = await api(`/api/companies/${ws}/connectors`, { id, action });
+      const d = await api(`/api/companies/${ws}/connectors`, { id, action, ...extra });
+      if (d.result === 'saved') setNote(d.warning || t('settings.connectors.saved'));
+      else if (d.result === 'cancelled') setNote(t('settings.connectors.cancelled'));
+      else if (action === 'add-custom') setNote(t('settings.connectors.added'));
       if (action === 'connect' && d.authUrl) {
         // 앱 웹뷰는 window.open을 무시한다 — 시스템 브라우저로 연다(connector-open.mjs, 2026-10-28 제보)
         const opened = await openAuthUrl(d.authUrl, { tauri: isTauriApp(), openUrl: (u) => import('@tauri-apps/plugin-opener').then((m) => m.openUrl(u)), windowOpen: (...a) => window.open(...a) });
@@ -1268,19 +1279,29 @@ function ConnectorsCard({ ws }) {
         else setErr(t('login.openFailed'));
       }
       await load();
+      return true;
     } catch (e) {
       setErr(String(e.message));
+      return false;
     } finally { setBusy(''); }
   }
 
   const view = rows === null ? null : connectorRows(rows, lang);
+  const keyKind = view?.find((r) => r.id === busy)?.kind === 'api-key';
+  const removeBtn = (x) => x.custom && (
+    <button type="button" className="icon-pill" aria-label={t('settings.connectors.removeOf', { name: x.name })} title={t('settings.connectors.remove')} disabled={!!busy}
+      onClick={(e) => { e.stopPropagation(); setRemoving(x); }}>
+      <Icon name="trash" size={14} />
+    </button>
+  );
   // 한 서비스(서버 줄)의 [연결]·[다시 연결]·[연결 끊기]
   const partButton = (p, primary) => (p.notReady ? <span className="set-badge">{t('settings.connectors.soon')}</span>
     : p.status === 'connected'
       ? <button type="button" className="btn sm pill ghost" disabled={busy === p.id} onClick={() => act(p.id, 'disconnect')}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="unplug" size={12} /> {t('settings.connectors.disconnect')}</>}</button>
-      : <button type="button" className={`btn sm pill${primary ? ' btn-primary' : ''}`} disabled={busy === p.id} onClick={() => act(p.id, 'connect')}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="plug" size={12} /> {t(p.status === 'reauth' ? 'settings.connectors.reconnect' : 'settings.connectors.connect')}</>}</button>);
+      : <button type="button" className={`btn sm pill${primary ? ' btn-primary' : ''}`} disabled={busy === p.id} onClick={() => (p.id === 'tailscale' ? setTsOpen((v) => !v) : act(p.id, 'connect'))} aria-expanded={p.id === 'tailscale' ? tsOpen : undefined}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="plug" size={12} /> {t(p.status === 'reauth' ? 'settings.connectors.reconnect' : 'settings.connectors.connect')}</>}</button>);
 
   return (
+    <>
     <div className="card set-card conn-card">
       {view === null && <div className="set-row"><Skeleton h={40} /></div>}
       {view?.map((x) => {
@@ -1292,9 +1313,21 @@ function ConnectorsCard({ ws }) {
               <div className="set-row-title">{x.name}{x.beta && <span className="set-badge">{t('settings.connectors.beta')}</span>}</div>
               <div className="set-row-desc">{x.summary}</div>
               {x.error && <div className="set-row-desc tone-danger">{withMailto(x.error)}</div>}
+              {x.id === 'tailscale' && tsOpen && (
+                <form className="conn-key-form" onSubmit={(e) => { e.preventDefault(); act('tailscale', 'connect', { tailnet: tailnet.trim() }).then((ok) => { if (ok) setTsOpen(false); }); }}>
+                  <input className="set-input" value={tailnet} placeholder="example.com" aria-label={t('settings.connectors.tailnet')}
+                    onChange={(e) => setTailnet(e.target.value)} {...imeGuard} />
+                  <div className="set-row-desc">{busy === 'tailscale' ? t('settings.connectors.keyWaiting') : `${t('settings.connectors.tailnet')} · ${t('settings.connectors.keyHelp')}`}</div>
+                  <div className="conn-key-foot">
+                    <button type="button" className="btn sm pill ghost" disabled={busy === 'tailscale'} onClick={() => setTsOpen(false)}>{t('common.cancel')}</button>
+                    <button type="submit" className="btn sm pill btn-primary" disabled={!!busy}>{busy === 'tailscale' ? <Spinner size={12} /> : <><Icon name="key" size={12} /> {t('settings.connectors.openWindow')}</>}</button>
+                  </div>
+                </form>
+              )}
             </div>
             <div className="set-row-ctl">
-              {x.ready ? partButton(x.parts.find((p) => !p.notReady), false) : <span className="set-badge">{t('settings.connectors.soon')}</span>}
+              {!(x.id === 'tailscale' && tsOpen) && (x.ready ? partButton(x.parts.find((p) => !p.notReady), false) : <span className="set-badge">{t('settings.connectors.soon')}</span>)}
+              {removeBtn(x)}
             </div>
           </div>
         );
@@ -1314,8 +1347,9 @@ function ConnectorsCard({ ws }) {
                   <ConnStateBadge status={x.status} />
                   {x.beta && <span className="set-badge">{t('settings.connectors.beta')}</span>}
                 </div>
-                <div className="set-row-desc">{x.summary}</div>
+                <div className="set-row-desc">{x.summary}{x.tailnet && ` · ${t('settings.connectors.tailnetOf', { name: x.tailnet })}`}</div>
               </div>
+              {removeBtn(x)}
               <Icon name="chevronRight" size={16} className="conn-chevron" />
             </div>
             {isOpen && (
@@ -1346,17 +1380,43 @@ function ConnectorsCard({ ws }) {
           <div className="set-row-text">
             <div className="set-row-title">{t('settings.connectors.addMcp')}</div>
             <div className="set-row-desc">{t('settings.connectors.addMcpDesc')}</div>
+            {adding && (
+              <form className="conn-key-form" onSubmit={(e) => {
+                e.preventDefault();
+                act('__add', 'add-custom', { name: mcpName.trim(), url: mcpUrl.trim() }).then((ok) => { if (ok) { setAdding(false); setMcpName(''); setMcpUrl(''); } });
+              }}>
+                <div className="secret-add-fields">
+                  <input className="set-input" autoFocus value={mcpName} placeholder={t('settings.connectors.addMcpName')} aria-label={t('settings.connectors.addMcpName')}
+                    onChange={(e) => setMcpName(e.target.value)} {...imeGuard} />
+                  <input className="set-input mono" type="url" value={mcpUrl} placeholder="https://mcp.example.com/mcp" aria-label={t('settings.connectors.addMcpUrl')}
+                    onChange={(e) => setMcpUrl(e.target.value)} {...imeGuard} />
+                </div>
+                <div className="conn-key-foot">
+                  <button type="button" className="btn sm pill ghost" onClick={() => { setAdding(false); setMcpName(''); setMcpUrl(''); }}>{t('common.cancel')}</button>
+                  <button type="submit" className="btn sm pill btn-primary" disabled={!!busy || !mcpName.trim() || !/^https?:\/\//i.test(mcpUrl.trim())}>{t('settings.connectors.add')}</button>
+                </div>
+              </form>
+            )}
           </div>
-          <div className="set-row-ctl"><span className="set-badge">{t('settings.connectors.soon')}</span></div>
+          {!adding && <div className="set-row-ctl"><button type="button" className="btn sm pill" onClick={() => setAdding(true)}><Icon name="plus" size={12} /> {t('settings.connectors.add')}</button></div>}
         </div>
       )}
-      {(waiting || err) && (
+      {(waiting || err || note || keyKind) && (
         <div className="set-row set-row-foot">
+          {keyKind && <span className="set-row-desc">{t('settings.connectors.keyWaiting')}</span>}
           {waiting && <span className="set-row-desc">{t('settings.connectors.waiting')}</span>}
+          {note && !keyKind && <span className="set-row-desc">{note}</span>}
           {err && <span className="set-row-desc tone-danger">{err}</span>}
         </div>
       )}
     </div>
+      {/* 확인 창은 카드 밖 — 카드의 backdrop-filter가 position:fixed의 기준이 되어 창이 카드 안에 갇힌다 */}
+      {removing && (
+        <ConfirmModal title={t('settings.connectors.removeTitle', { name: removing.name })} description={t('settings.connectors.removeDesc')} confirmLabel={t('settings.connectors.remove')}
+          busy={busy === removing.id} onClose={() => setRemoving(null)}
+          onConfirm={() => act(removing.id, 'remove-custom').then(() => setRemoving(null))} />
+      )}
+    </>
   );
 }
 
@@ -1367,9 +1427,9 @@ function BrowsersCard({ ws }) {
   const [rows, setRows] = useState(null);
   useEffect(() => {
     let live = true;
-    api(`/api/companies/${ws}/browsers`).then((d) => { if (live) setRows(d?.browsers ?? []); }).catch(() => { if (live) setRows([]); });
+    api(`/api/companies/${ws}/browsers?lang=${lang}`).then((d) => { if (live) setRows(d?.browsers ?? []); }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
-  }, [ws]);
+  }, [ws, lang]);
   const view = browserRows(rows, lang);
   return (
     <div className="set-group">
@@ -1384,6 +1444,9 @@ function BrowsersCard({ ws }) {
                 {b.recommended && <span className="set-badge accent">{t('settings.browsers.recommended')}</span>}
                 {b.ready && <span className="set-badge ok">{t('settings.browsers.ready')}</span>}
                 {b.inUse && <span className="set-badge">{t('settings.browsers.inUse')}</span>}
+                {b.state === 'missing' && <span className="set-badge">{t('settings.browsers.missing')}</span>}
+                {b.state === 'installed-needs-link' && <span className="set-badge warn">{t('settings.browsers.needsLink')}</span>}
+                {b.state === 'unsupported' && <span className="set-badge">{t('settings.browsers.unsupported')}</span>}
               </div>
               <div className="set-row-desc">{b.summary}</div>
             </div>

@@ -1,12 +1,12 @@
 'use client';
 // 설정 › 비밀 값 — 에이미 설정 › 도구 › 비밀 값(VaultSettings.tsx)과 같은 줄(유건 2026-12-09 「비밀 값에는 lean-key 내장 시켜서 붙여주고」).
-// 값은 이 화면을 지나가지 않는다: 추가·값 바꾸기는 서버가 lean-key 입력 창(`lean-key request`)을 띄우고,
-// 화면은 이름·범위·시각·끝 4자(서버가 줄 때만)만 받는다. 지우기는 확인 창(ConfirmModal)을 거친다(브라우저 기본 확인 창 금지 규칙).
-// 서버 계약(GET/POST /api/companies/{ws}/secrets)은 백엔드 세션이 만든다 — 아직 없으면 「이 버전은 … 제공하지 않아요」 한 줄만 보인다.
+// 값은 이 화면을 지나가지 않는다: 추가·값 바꾸기는 서버가 운영체제 입력 창을 띄우고(#1237 — lean-key는 값을 다른 프로그램에 넘기는 길이 없어
+// 같은 방식의 맥 비밀번호 창으로 받는다), 화면은 이름·범위·시각·끝 4자(서버가 줄 때만)와 결과(saved·cancelled·failed)만 받는다.
+// 지우기는 확인 창(ConfirmModal)을 거친다(브라우저 기본 확인 창 금지 규칙). 서버가 없으면 「이 버전은 … 제공하지 않아요」 한 줄만 보인다.
 import { useCallback, useEffect, useState } from 'react';
 import { Icon, Spinner, Skeleton, ConfirmModal, api, imeGuard, timeAgo } from '../../../ui';
 import { useLang } from '../../../i18n';
-import { secretDesc, validSecretName, normalizeSecretName, josa } from './secrets-view.mjs';
+import { secretDesc, validSecretName, normalizeSecretName, josa, secretResultView } from './secrets-view.mjs';
 
 function ScopeEditor({ value, agents, onSave, onCancel }) {
   const { t } = useLang();
@@ -15,6 +15,7 @@ function ScopeEditor({ value, agents, onSave, onCancel }) {
   const flip = (id) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
   return (
     <div className="vault-scope">
+      <p className="set-row-desc vault-scope-help">{t('secrets.scopeHelp')}</p>
       <label className="vault-check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t('secrets.scope.all')}</label>
       {!all && agents.map((a) => (
         <label key={a.slug} className="vault-check"><input type="checkbox" checked={picked.includes(a.slug)} onChange={() => flip(a.slug)} /> {a.name}</label>
@@ -44,18 +45,21 @@ export default function SecretsCard({ ws, agents = [] }) {
     .catch(() => setData(false)), [ws]);
   useEffect(() => { load(); }, [load]);
 
-  // 입력 창은 서버가 띄우고, 사용자가 저장·취소할 때까지 이 요청이 기다린다(lean-key request 결과: saved | cancelled).
+  // 입력 창은 서버가 띄우고, 사용자가 저장·취소할 때까지 이 요청이 기다린다(결과: saved | cancelled | failed, 요청 채우기는 granted).
+  const show = (v) => { const line = v.text ?? (v.key ? t(v.key) : ''); if (v.ok) setNote(line); else setErr(line); };
   async function run(key, body, done) {
     if (busy) return;
     setBusy(key); setErr(''); setNote('');
     try {
       const d = await api(`/api/companies/${ws}/secrets`, body);
-      if (d?.result === 'saved') setNote(t('secrets.saved'));
-      else if (d?.result === 'cancelled') setNote(t('secrets.cancelled'));
-      done?.();
+      const v = secretResultView(d);
+      show(v);
+      if (v.ok) done?.();
       await load();
     } catch (e) {
-      setErr(String(e?.message || e) || t('secrets.err'));
+      // 409 = 입력 창을 띄울 수 없음({result:'failed', why}) — 서버 일반 문구 대신 화면 문구로
+      if (e?.data?.result) show(secretResultView(e.data));
+      else setErr(String(e?.message || e) || t('secrets.err'));
     } finally { setBusy(''); }
   }
 
@@ -82,6 +86,9 @@ export default function SecretsCard({ ws, agents = [] }) {
                 <div className="set-row-desc">{busy === `q${r.name}` ? t('secrets.waiting') : r.at ? timeAgo(r.at, lang) : ''}</div>
               </div>
               <div className="set-row-ctl">
+                <button type="button" className="btn sm pill ghost" disabled={!!busy} onClick={() => run(`x${r.name}`, { action: 'dismiss-request', name: r.name, agent: r.agent })}>
+                  {busy === `x${r.name}` ? <Spinner size={12} /> : t('secrets.dismiss')}
+                </button>
                 <button type="button" className="btn sm pill btn-primary" disabled={!!busy || !data.available} onClick={() => run(`q${r.name}`, { action: 'add', name: r.name, agent: r.agent })}>
                   {busy === `q${r.name}` ? <Spinner size={12} /> : t('secrets.fill')}
                 </button>
@@ -92,7 +99,7 @@ export default function SecretsCard({ ws, agents = [] }) {
       )}
       <div className="card set-card">
         {!data.available && (
-          <div className="set-row"><div className="set-row-text"><div className="set-row-desc tone-danger">{t('secrets.noLeanKey')}</div></div></div>
+          <div className="set-row"><div className="set-row-text"><div className="set-row-desc tone-danger">{t('secrets.noInput')}</div></div></div>
         )}
         {data.secrets.length === 0 && (
           <div className="set-row"><div className="set-row-text"><div className="set-row-desc">{t('secrets.empty')}</div></div></div>
@@ -103,6 +110,7 @@ export default function SecretsCard({ ws, agents = [] }) {
               <div className="set-row-title mono">
                 {x.name}
                 {x.stored === false && <span className="set-badge warn">{t('secrets.noValue')}</span>}
+                {x.connectorOnly && <span className="set-badge">{t('secrets.connectorOnly')}</span>}
               </div>
               <div className="set-row-desc">{secretDesc(x, { scope: scopeText(x.scope), t, ago: (v) => timeAgo(v, lang) })}</div>
               {editing === x.name && (
@@ -111,7 +119,7 @@ export default function SecretsCard({ ws, agents = [] }) {
               )}
             </div>
             <div className="set-row-ctl vault-actions">
-              <button type="button" className="btn sm pill ghost" aria-expanded={editing === x.name} onClick={() => setEditing(editing === x.name ? '' : x.name)}>{t('secrets.scope')}</button>
+              {!x.connectorOnly && <button type="button" className="btn sm pill ghost" aria-expanded={editing === x.name} onClick={() => setEditing(editing === x.name ? '' : x.name)}>{t('secrets.scope')}</button>}
               <button type="button" className="icon-pill" aria-label={t('secrets.replaceOf', { name: x.name })} title={t('secrets.replace')} disabled={!!busy || !data.available}
                 onClick={() => run(`r${x.name}`, { action: 'replace', name: x.name })}>
                 {busy === `r${x.name}` ? <Spinner size={12} /> : <Icon name="edit" size={14} />}
@@ -132,7 +140,7 @@ export default function SecretsCard({ ws, agents = [] }) {
                 <input className="set-input" value={label} placeholder={t('secrets.labelPh')} aria-label={t('secrets.label')}
                   onChange={(e) => setLabel(e.target.value)} {...imeGuard} />
               </div>
-              <div className="set-row-desc">{busy === 'add' ? t('secrets.waiting') : name && !nameOk ? <span className="tone-danger">{t('secrets.nameRule')}</span> : t('secrets.addHelp')}</div>
+              <div className="set-row-desc">{busy === 'add' ? t('secrets.waiting') : err ? <span className="tone-danger">{err}</span> : name && !nameOk ? <span className="tone-danger">{t('secrets.nameRule')}</span> : t('secrets.addHelp')}</div>
             </div>
             <div className="set-row-ctl vault-actions">
               <button type="button" className="btn sm pill ghost" disabled={busy === 'add'} onClick={() => { setAdding(false); setName(''); setLabel(''); }}>{t('common.cancel')}</button>

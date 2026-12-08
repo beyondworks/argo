@@ -80,3 +80,36 @@ test('브라우저 — ego lite(추천)·Aside 두 줄, 로고 파일이 있고,
   const r2 = browserRows([{ id: 'aside', state: 'ready', inUse: true }]);
   assert.equal(r2[1].ready, true); assert.equal(r2[1].inUse, true);
 });
+
+test('비밀 값 결과(#1237) — saved·granted·cancelled·too_short·입력 창 없음·서버 문구', async () => {
+  const { secretResultView } = await import('../app/c/[ws]/settings/secrets-view.mjs');
+  assert.deepEqual(secretResultView({ result: 'saved' }), { ok: true, key: 'secrets.saved' });
+  assert.deepEqual(secretResultView({ result: 'saved', granted: true }), { ok: true, key: 'secrets.granted' });
+  assert.deepEqual(secretResultView({ result: 'cancelled', why: 'timeout' }), { ok: true, key: 'secrets.cancelled' });
+  assert.deepEqual(secretResultView({ result: 'failed', why: 'too_short', error: '값이…' }), { ok: false, key: 'secrets.tooShort' });
+  assert.deepEqual(secretResultView({ result: 'failed', why: 'unsupported_os' }), { ok: false, key: 'secrets.noInput' });
+  assert.deepEqual(secretResultView({ result: 'failed', why: 'reserved', error: 'PATH은(는) …' }), { ok: false, text: 'PATH은(는) …' });
+  assert.deepEqual(secretResultView({ ok: true }), { ok: true }, '범위·지우기 응답은 문구 없음');
+});
+
+test('커넥터(#1237) — Tailscale은 API 키 줄·tailnet 표시, 사용자 MCP 서버는 custom 줄', () => {
+  const rows = connectorRows([
+    { id: 'tailscale', kind: 'api-key', status: 'connected', tailnet: 'example.com' },
+    { id: 'jev', kind: 'api-key', status: 'disconnected', notReady: true },
+    { id: 'custom-my-mcp', name: 'My MCP', kind: 'custom', custom: true, status: 'disconnected' },
+  ]);
+  const ts = rows.find((r) => r.id === 'tailscale');
+  assert.equal(ts.kind, 'api-key'); assert.equal(ts.tailnet, 'example.com');
+  assert.equal(connectorRows([{ id: 'tailscale', kind: 'api-key', status: 'connected', tailnet: '-' }]).find((r) => r.id === 'tailscale').tailnet, '', "'-' = 토큰 자신의 tailnet은 따로 쓰지 않는다");
+  assert.equal(rows.find((r) => r.id === 'jev').ready, false, '입력 창이 없는 기기의 Jev는 준비 중');
+  const c = rows.at(-1);
+  assert.equal(c.id, 'custom-my-mcp'); assert.equal(c.custom, true); assert.equal(c.ready, true);
+  assert.equal(rows.filter((r) => r.custom).length, 1, '에이미 목록 줄은 custom이 아니다');
+});
+
+test('브라우저(#1237) — 상태 네 가지를 그대로 넘기고 why를 설명으로', async () => {
+  const { browserRows } = await import('../app/c/[ws]/settings/connector-rows.mjs');
+  const r = browserRows([{ id: 'ego-lite', state: 'installed-needs-link', why: 'ego lite를 한 번 열어…' }, { id: 'aside', state: 'missing' }]);
+  assert.equal(r[0].state, 'installed-needs-link'); assert.equal(r[0].summary, 'ego lite를 한 번 열어…'); assert.equal(r[0].ready, false);
+  assert.equal(r[1].state, 'missing'); assert.equal(r[1].known, true);
+});

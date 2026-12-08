@@ -22,8 +22,9 @@ export const AIMEE_CONNECTORS = [
   { id: 'aigit', name: 'AIGIT', kind: 'local', png: '/logos/aigit.png',
     summary: ['이 PC와 SSH로 닿는 PC의 에이전트를 한 방에 모아 대화시켜요.', 'Brings agents on this PC and PCs you reach over SSH into one room to talk.'] },
   // Tailscale — 유건 2026-12-09 「커넥터에 Tailscale도 추가해줘」. 로고는 Simple Icons(CC0)
-  { id: 'tailscale', name: 'Tailscale', kind: 'oauth',
-    summary: ['Tailscale로 묶인 내 기기·서버를 에이전트가 찾아 연결해요.', 'Lets agents find and reach your devices and servers on your Tailscale network.'] },
+  // 서버(#1237)는 API 토큰(입력 창)으로 붙고 도구는 읽기 전용(기기 목록·기기 한 대)이다 — 설명도 그 범위만 쓴다.
+  { id: 'tailscale', name: 'Tailscale', kind: 'api-key',
+    summary: ['Tailscale로 묶인 내 기기 목록과 상태를 에이전트가 읽기 전용으로 봐요.', 'Agents read the list and status of your devices on Tailscale (read-only).'] },
 ];
 
 const EXCLUDED = new Set(['lean-office', 'argo-office']); // 유건 2026-12-09 「lean office는 제외」
@@ -50,7 +51,8 @@ export function connectorRows(serverRows, lang = 'ko') {
     parts.forEach((p) => used.add(p.id));
     const known = parts.filter((p) => !p.notReady);
     return {
-      id: c.id, name: c.name, kind: c.kind, beta: !!c.beta, secret: c.secret ?? null, png: c.png ?? null,
+      id: c.id, name: c.name, kind: parts[0]?.kind ?? c.kind, beta: !!c.beta, secret: c.secret ?? null, png: c.png ?? null,
+      custom: false, tailnet: parts[0]?.tailnet && parts[0].tailnet !== '-' ? parts[0].tailnet : '',
       summary: c.summary[li],
       status: known.length ? foldStatus(known) : 'disconnected',
       ready: known.length > 0, // 서버가 연결 방법을 가진 줄만 [연결]을 단다
@@ -61,7 +63,8 @@ export function connectorRows(serverRows, lang = 'ko') {
   // 에이미 목록에 없는 서버 줄은 뒤에 그대로 붙인다(지금은 없음 — 서버가 새로 더하면 사라지지 않게)
   for (const r of serverRows ?? []) {
     if (used.has(r.id) || EXCLUDED.has(r.id)) continue;
-    rows.push({ id: r.id, name: r.name ?? r.id, kind: 'oauth', beta: false, secret: null, summary: r.note ?? '',
+    // 사용자가 더한 MCP 서버(kind 'custom')도 여기로 온다 — [지우기]가 붙는다.
+    rows.push({ id: r.id, name: r.name ?? r.id, kind: r.kind ?? 'oauth', custom: !!r.custom || r.kind === 'custom', tailnet: '', beta: false, secret: null, summary: r.note ?? '',
       status: r.notReady ? 'disconnected' : (r.status ?? 'disconnected'), ready: !r.notReady, parts: [r], error: r.error ?? '' });
   }
   return rows.filter((r) => !EXCLUDED.has(r.id));
@@ -76,13 +79,13 @@ export const BROWSERS = [
     summary: ['내 브라우저 계정으로 에이전트가 웹을 다뤄요. 맥과 윈도우에서 쓸 수 있어요.', 'Your agents work the web with your own browser account. macOS and Windows.'] },
 ];
 
-/** 서버 줄(있으면 {id, state:'ready'|'missing'|'installed-needs-link'|..., inUse?, why?})과 합친다. 서버가 모르면 준비 중. */
+/** 서버 줄(#1237 {id, state:'ready'|'missing'|'installed-needs-link'|'unsupported', inUse?, why?})과 합친다. 서버가 모르면 준비 중. */
 export function browserRows(serverRows, lang = 'ko') {
   const li = lang === 'en' ? 1 : 0;
   const byId = new Map((serverRows ?? []).map((r) => [r.id, r]));
   return BROWSERS.map((b) => {
     const s = byId.get(b.id);
     return { id: b.id, name: b.name, logo: b.logo, recommended: b.recommended, summary: s?.why || b.summary[li],
-      known: !!s, ready: s?.state === 'ready', inUse: !!s?.inUse };
+      known: !!s, state: s?.state ?? '', ready: s?.state === 'ready', inUse: !!s?.inUse };
   });
 }
