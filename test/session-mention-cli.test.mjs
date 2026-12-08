@@ -34,7 +34,7 @@ case "$P" in
   *) if [ "$M" = "fence" ]; then R="$(printf '예시:\\n\`\`\`\\n@비 이건 코드 안\\n\`\`\`\\n> @비 인용도 아님')"
      elif [ "$M" = "mention" ]; then R="$MENTION"
      elif [ "$M" = "inject" ]; then R="$(cat "${INJECT}")"
-     else case "$P" in *"세션 메시지 답"*) R="비의 답을 반영했습니다." ;; *) R="$MENTION" ;; esac; fi ;;
+     else case "$P" in *"세션 메시지 답"*) R="@비 고마워요. 반영했습니다." ;; *) R="$MENTION" ;; esac; fi ;;
 esac
 [ -n "$OUT" ] && printf '%s' "$R" > "$OUT"
 exit 0
@@ -76,7 +76,7 @@ test('CLI(codex) — 에이의 답에 든 `@비 …` 줄이 비의 턴을 돌리
   assert.equal(bee.at(-1).text, '@에이 검토 끝: 문제 없음', '비는 자연스럽게 @에이로 답한다 — 답은 이미 에이에게 가므로 세션 메시지를 하나 더 만들지 않는다(턴 수 3 그대로)');
   const ay = (await loadThread(WS, 'ay')).messages;
   assert.equal(ay.find((m) => m.src?.dir === 'reply')?.src.from, 'bee', '에이 방에 비의 답 알림');
-  assert.equal(ay.at(-1).text, '비의 답을 반영했습니다.');
+  assert.equal(ay.at(-1).text, '@비 고마워요. 반영했습니다.', '깨움 턴의 「@비 고마워요」는 비에게 또 가지 않는다(턴 수 3 그대로, 검수 MEDIUM-4)');
   assert.ok(!bee.some((m) => m.src?.code === 'mention') && !ay.some((m) => m.src?.code === 'mention'), '모르는 이름 안내 없음');
 });
 
