@@ -59,7 +59,7 @@ test('① 확인 없이·다시 쓰기·만료·내용 바뀜·다른 계정·�
   const c = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
   assert.equal(c.status, 200);
   assert.deepEqual(Object.keys(c.data).sort(), ['account', 'body', 'digest', 'exp', 'mode', 'nonce', 'op', 'title', 'token']);
-  assert.equal(c.data.mode, 'server'); assert.match(c.data.digest, /^[0-9a-f]{64}$/); assert.match(c.data.body, /x@y\.com/); assert.match(c.data.body, /첨부: a\.txt/);
+  assert.equal(c.data.mode, 'server'); assert.match(c.data.digest, /^[0-9a-f]{64}$/); assert.match(c.data.body, /x@y\.com/); assert.match(c.data.body, /첨부 \(1\):\n  a\.txt/);
   assert.ok(c.data.exp - Date.now() <= 120_000 && c.data.exp - Date.now() > 100_000);
   const conf = { nonce: c.data.nonce, token: c.data.token };
   // 내용 바뀜 → mismatch, 그리고 그 nonce는 탄다
@@ -154,13 +154,14 @@ test('⑤ 서버가 읽은 대상까지 묶는다 — 초안이 바뀌면·원�
   // 받는 사람 — RFC 5322로 읽은 실제 주소만: 바깥 도메인은 전부, 같은 도메인(corp.com)만 앞 3명 + 외 N명, 표시 이름(주소처럼 꾸민 것 포함)은 안 보인다
   const c6 = await call(ws, 'confirm', { op: 'send', account: A, to: '"ceo@bank.com" <evil@attacker.net>, a@corp.com, b@corp.com, c@corp.com, d@corp.com, e@corp.com, Team: x1@out.org, x2@out.org;', subject: '정상 제목\n받는 사람: 속임\u202e\u200b', text: 't', attachments: [{ name: '견적서.pdf', type: 'application/pdf', data: 'AA==' }] });
   assert.equal(c6.status, 200, JSON.stringify(c6.data));
-  assert.match(c6.data.body, /받는 사람: 8명 — evil@attacker\.net, x1@out\.org, x2@out\.org, a@corp\.com, b@corp\.com, c@corp\.com 외 2명/);
+  assert.match(c6.data.body, /받는 사람 \(8\):\n  evil@attacker\.net\n  a@corp\.com\n  b@corp\.com\n  c@corp\.com\n  d@corp\.com\n  e@corp\.com\n  x1@out\.org\n  x2@out\.org\n/);
+  assert.ok(!/외 \d+명/.test(c6.data.body), '받는 사람을 줄였다');
   assert.ok(!c6.data.body.includes('ceo@bank.com'), '표시 이름의 가짜 주소가 보였다');
   assert.ok(!/[\u202e\u200b]/.test(c6.data.body), '양방향·폭 없는 글자가 남았다');
   // 읽지 못하는 주소 목록은 확인을 내주지 않는다
   for (const bad of ['a@x.com, ,b@x.com', 'a@x.com <b@x.com>', '"open@x.com', 'a@x.com\nBcc: z@x.com']) assert.equal((await call(ws, 'confirm', { op: 'send', account: A, to: bad, text: 't' })).status, 400, bad);
   assert.equal(c6.data.body.split('\n').filter((l) => l.startsWith('받는 사람')).length, 1, '제목 줄바꿈으로 가짜 줄이 생겼다');
-  assert.match(c6.data.body, /첨부: 견적서\.pdf/);
+  assert.match(c6.data.body, /첨부 \(1\):\n  견적서\.pdf/);
   // 회사당 대기 상한 — 넘으면 새 발급 거절(남의 확인을 밀어내지 않는다)
   MC._confirmReset();
   const first = await call(ws, 'confirm', { op: 'purge', account: A, ids: ['m2'] });
@@ -182,7 +183,7 @@ test('⑥ 초안 보내기는 확인한 원문 바이트를 그대로 보낸다(
   dd.mime = dd.mime.replace(/^To: (.*)$/m, 'To: $1\r\nBcc: hidden@else.net');
   const c = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId });
   assert.equal(c.status, 200, JSON.stringify(c.data));
-  assert.match(c.data.body, /숨은 참조: 1명 — hidden@else\.net/);
+  assert.match(c.data.body, /숨은 참조 \(1\):\n  hidden@else\.net/);
   const before = [...box.msgs.keys()];
   const r = await call(ws, 'draftSend', { account: A, draftId: d.data.draftId, confirmation: { nonce: c.data.nonce, token: c.data.token } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -221,6 +222,82 @@ test('⑦ RFC 5322 주소 목록 파서 — 부록 A 예시와 엄격 거절', a
   assert.deepEqual(A('"a b"@x.com, x@[192.0.2.1]'), ['"a b"@x.com', 'x@[192.0.2.1]']);
   assert.deepEqual(A('"evil@x.com" <real@y.com>'), ['real@y.com']);
   for (const bad of ['a@b.com, ,c@d.com', 'a@b.com <c@d.com>', '"unterminated <a@b.com>', 'a@b.com)', '<a@b.com', 'a@', '@b.com', 'a@b..com', 'a@b.com,', '한글@x.com', 'a@b.com\u0000']) assert.equal(P(bad).ok, false, bad);
+});
+
+test('⑧ 보인 것 = 나간 것 — 무작위 받는 사람(주석·따옴표·그룹·긴 목록·한도 넘기기, 시드 고정 300회): 확인 창의 주소 집합이 실제로 나간 원문에서 읽은 집합과 같다', async () => {
+  const { ws, A } = await setup('p1@corp.com');
+  const { parseAddressList } = await import('../src/address-list.mjs');
+  let seed = 4242;
+  const rnd = (k) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % k; };
+  const dom = () => ['corp.com', 'gmail.com', 'x.org', 'xn--h1a.com', 'a-b.co.kr'][rnd(5)];
+  const local = () => ['a', 'b.c', 'kim', 'x+1', 'q_q', 'z'.repeat(1 + rnd(30))][rnd(6)] + rnd(100);
+  const addr = () => `${local()}@${dom()}`;
+  const piece = () => {
+    const a = addr();
+    switch (rnd(9)) {
+      case 0: return a;
+      case 1: return `${['Kim', 'Lee Ann', 'Who?'][rnd(3)]} <${a}>`;
+      case 2: return `"${['ceo@bank.com', 'A, B', 'x"y'.replace('"', '\\"'), '받는 사람: 속임'][rnd(4)]}" <${a}>`;
+      case 3: return `${a} (comment ${rnd(9)})`;
+      case 4: return `Grp${rnd(3)}: ${a}, ${addr()};`;
+      case 5: return `\r\n ${a}`;
+      case 6: return ['"open <x@y.com>', 'x@[1.2.3.4]', '"q r"@x.com', 'a@b.com <c@d.com>', ', ,'][rnd(5)]; // 거절돼야 하는 조각
+      case 7: return `${' '.repeat(rnd(3000))}${a}`; // 한도 넘기기
+      default: return `<${a}>`;
+    }
+  };
+  const sentRaw = () => [...fake.user('p1@corp.com').mail.msgs.values()].filter((m) => m._raw).at(-1)?._raw;
+  const header = (raw, k) => raw.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).filter((l) => l.toLowerCase().startsWith(`${k}:`)).map((l) => l.slice(k.length + 1));
+  let shown = 0, refused = 0;
+  for (let i = 0; i < 300; i++) {
+    MC._confirmReset();
+    const n = 1 + (rnd(10) === 0 ? 45 + rnd(15) : rnd(4));
+    const to = Array.from({ length: n }, piece).join(', ');
+    const cc = rnd(3) ? '' : Array.from({ length: 1 + rnd(3) }, piece).join(', ');
+    const body = { account: A, to, cc, subject: `s${i}`, text: 't' };
+    const c = await call(ws, 'confirm', { op: 'send', ...body });
+    if (c.status !== 200) {
+      assert.ok(['input', 'too_many_recipients'].includes(c.data.error), `${i}: ${JSON.stringify(c.data)}`);
+      // 확인 없이·지어낸 확인으로는 보낼 수 없다
+      assert.notEqual((await call(ws, 'send', { ...body, confirmation: { nonce: 'x', token: '0'.repeat(64) } })).status, 200);
+      refused++;
+      continue;
+    }
+    const displayed = c.data.body.split('\n').filter((l) => l.startsWith('  ')).map((l) => l.trim()).filter((l) => l.includes('@'));
+    const r = await call(ws, 'send', { ...body, confirmation: { nonce: c.data.nonce, token: c.data.token } });
+    assert.equal(r.status, 200, `${i}: ${JSON.stringify(r.data)}`);
+    const raw = sentRaw();
+    const got = [];
+    for (const k of ['to', 'cc', 'bcc']) for (const v of header(raw, k)) { const p = parseAddressList(v); assert.ok(p.ok, `${i}: 나간 원문을 못 읽음`); got.push(...p.mailboxes.map((m) => m.address.toLowerCase())); }
+    assert.deepEqual([...new Set(displayed)].sort(), [...new Set(got)].sort(), `${i}: 보인 주소와 나간 주소가 다르다`);
+    assert.ok(new Set(got).size <= 50);
+    shown++;
+  }
+  assert.ok(shown > 60 && refused > 60, `shown ${shown} refused ${refused}`);
+  // 한도를 넘는 칸은 어디서도 자르지 않고 거절(400)
+  for (const over of [{ to: `${'a'.repeat(4990)}@x.com, b@x.com` }, { to: 'a@x.com', subject: 's'.repeat(1001) }, { to: 'a@x.com', text: 't', attachments: [{ name: 'n'.repeat(201), type: 'text/plain', data: 'AA==' }] }]) {
+    const c = await call(ws, 'confirm', { op: 'send', account: A, text: 't', ...over });
+    assert.equal(c.status, 400, JSON.stringify(over).slice(0, 80));
+  }
+});
+
+test('⑨ 원문 규칙 — Resent-*·공백 머리 이름·계정 아닌 From·50명 초과는 확인을 내주지 않는다', async () => {
+  const { rawSummary } = await import('../src/mail.mjs');
+  const R = (h) => Buffer.from(`${h}\r\n\r\nbody`);
+  const ok = 'From: me@corp.com\r\nTo: a@x.com';
+  assert.deepEqual(rawSummary(R(ok), 'me@corp.com').to, ['a@x.com']);
+  const code = (h) => { try { rawSummary(R(h), 'me@corp.com'); return 'ok'; } catch (e) { return e.code; } };
+  assert.equal(code(`${ok}\r\nResent-To: z@x.com`), 'input');
+  assert.equal(code('From: me@corp.com\r\nTo: a@x.com\r\nBcc : hidden@x.com'), 'input', '공백 머리 이름 뒤에 숨은 받는 사람');
+  assert.equal(code('From: other@corp.com\r\nTo: a@x.com'), 'from_not_account');
+  assert.equal(code('From: me@corp.com\r\nFrom: me@corp.com\r\nTo: a@x.com'), 'from_not_account');
+  assert.equal(code('From: "me@corp.com" <boss@corp.com>\r\nTo: a@x.com'), 'from_not_account');
+  assert.equal(code('From: me@corp.com\r\nTo: "q r"@x.com'), 'input');
+  assert.equal(code('From: me@corp.com\r\nTo: a@[1.2.3.4]'), 'input');
+  assert.equal(code(`From: me@corp.com\r\nTo: ${Array.from({ length: 51 }, (_, i) => `u${i}@x.com`).join(', ')}`), 'too_many_recipients');
+  assert.equal(code(`From: me@corp.com\r\nTo: ${Array.from({ length: 50 }, (_, i) => `u${i}@x.com`).join(', ')}`), 'ok');
+  assert.equal(code('From: me@corp.com\r\nTo: a@x.com\r\n bad continuation ok'), 'input', '접힌 줄이 주소 문법을 깨면 거절');
+  // 확인 뒤 같은 요청이라도 원문 바이트가 달라지면(예: 원문 첨부 바뀜) mismatch — ⑤에서 잰다
 });
 
 test('② native 방식 — 앱 서명만 받는다(서버 토큰 거절), 틀린 서명 거절, Rust와 같은 서명 줄', async () => {

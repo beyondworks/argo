@@ -127,7 +127,7 @@ pub async fn mail_confirm(app: tauri::AppHandle, req: ConfirmRequest) -> Result<
     let (ok, cancel) = labels(&view.op, view.lang.as_deref());
     let dialog = app
         .dialog()
-        .message(clip(&view.body, 1200))
+        .message(clip(&view.body, 20_000)) // 서버가 20,000자를 넘는 글은 확인을 내주지 않는다 — 여기서 잘리는 일이 없다
         .title(clip(&view.title, 120))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(ok.to_string(), cancel.to_string()));
