@@ -855,7 +855,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
         // 메신저 v2 링크 범위면 전해 받은 일 표지(relayed)를 싣는다 — 위임받은 동료와 그 동료의 결재 후속 턴이 팀 방 일지를 쓰지 않고 방 단위로 회수된다(link-memory.mjs)
         const childCtx = rulesCtx ?? (turnScope(mirrorCtx) ? { kind: 'scope', scope: { ...turnScope(mirrorCtx), ...(linkScopeOf(mirrorCtx) ? { relayed: true } : {}) } } : null);
         let r;
-        r = await chat(wsId, target.slug, delegated, null, { from: fromSlug, hop: hop + 1, chain: [...chain, fromSlug], workFolder, journal, delegationRelaxed: lim.relaxed, delegationTree: budget, sessionChain: session?.child ?? null, mirrorCtx: childCtx, mentionSkip: fromSlug }); // 결과는 이 호출이 위임한 크루에게 돌려준다 — 답 글의 @위임한크루 줄이 세션 메시지를 하나 더 만들지 않게
+        r = await chat(wsId, target.slug, delegated, null, { from: fromSlug, hop: hop + 1, chain: [...chain, fromSlug], workFolder, journal, delegationRelaxed: lim.relaxed, delegationTree: budget, sessionChain: session?.child ?? null, mentionSkip: fromSlug, mirrorCtx: childCtx }); // 결과는 이 호출이 위임한 크루에게 돌려준다 — 답 글의 @위임한크루 줄이 세션 메시지를 하나 더 만들지 않게
         // 위임 트레이스 — 대상 크루의 대화에도 남긴다(세션은 건드리지 않음). 웹에서 양쪽 다 보인다.
         const { appendTurn } = await import('./thread.mjs');
         await appendTurn(wsId, target.slug, { userMsg: delegated, reply: r.reply, handover: r.handover, sessionId: null, via: 'delegate', artifacts: r.artifacts, ...(turnScope(childCtx) ? { contextScope: turnScope(childCtx) } : {}) })

@@ -6,7 +6,11 @@ import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp } from './helpers/tmp.mjs';
-import { parseMentions, mentionAllowed, mentionPrompt } from '../src/session-mention.mjs';
+// 작업 공간 루트(WS_ROOT)는 src/workspace.mjs를 처음 불러올 때 고정된다 — src 모듈보다 먼저 임시 루트를 정한다.
+// (예전엔 before()에서 정해 시험이 <저장소>/workspaces에 썼고, CI에서 같은 폴더를 쓰는 다른 시험 프로세스와 상태가 섞여 「사슬 상한·중복」이 실패했다)
+process.env.ARGO_ROOT = await mkdtemp(join(tmpdir(), 'argo-mention-'));
+process.env.ARGO_ENC_VAULT = '0';
+const { parseMentions, mentionAllowed, mentionPrompt } = await import('../src/session-mention.mjs');
 
 const AG = [
   { slug: 'minsu', name: '민수' }, { slug: 'kim', name: '김' }, { slug: 'kim-minsu', name: '김 민수' },
@@ -129,10 +133,10 @@ test('프롬프트 안내 — ko/en 모두 "@이름으로 줄 시작"과 동료 
 // ── 보내기: 세션 메시지 모듈로 실제 전송(턴 실행기만 가짜)
 let sm; let dm; let thread; let paths;
 const calls = [];
+// 붙잡기 — 이 상대의 턴을 시험이 놓을 때까지 끝내지 않는다(답 기다리는 상태를 시간에 기대지 않고 만든다. CI에서 가짜 턴이 먼저 끝나 기다림 기록이 지워지던 경합)
+let hold = null;
 const WS = 'mention-a';
 before(async () => {
-  process.env.ARGO_ROOT = await mkdtemp(join(tmpdir(), 'argo-mention-'));
-  process.env.ARGO_ENC_VAULT = '0';
   ({ paths } = await import('../src/workspace.mjs'));
   thread = await import('../src/thread.mjs');
   sm = await import('../src/session-msg.mjs');
@@ -142,7 +146,7 @@ before(async () => {
   for (const [slug, name, extra] of [['a', '알파', ''], ['b', '브라보', ''], ['c', '찰리', ''], ['ext', '외부봇', 'runner: http\n']]) {
     await writeFile(join(paths(WS).agents, `${slug}.md`), `---\nname: ${name}\nrole: 검증\n${extra}---\n${name}\n`);
   }
-  sm._setRunTurnForTest(async (ws, slug, prompt, sid, opts) => { calls.push({ slug, prompt, opts }); return { reply: `${slug} 답`, sessionId: sid }; });
+  sm._setRunTurnForTest(async (ws, slug, prompt, sid, opts) => { calls.push({ slug, prompt, opts }); if (hold?.slug === slug) await hold.p; return { reply: `${slug} 답`, sessionId: sid }; });
 });
 after(async () => { await rm(process.env.ARGO_ROOT, { recursive: true, force: true }).catch(() => {}); });
 beforeEach(async () => { calls.length = 0; await sm._resetForTest(); await mkdir(paths(WS).chats, { recursive: true }); for (const s of ['a', 'b', 'c']) await writeFile(join(paths(WS).chats, `${s}.json`), JSON.stringify({ sessionId: `s-${s}`, messages: [] })); });
@@ -175,8 +179,11 @@ test('사슬 상한·중복 — 상한 단계면 보내지 않고 방에 안전 
   const cap = await dm.dispatchMentions(WS, 'a', '@브라보 더', { hop: 4, chain: ['x', 'y', 'z', 'w'], sessCtx: { relaxed: true, tree: null } });
   assert.deepEqual(cap.sent, []);
   assert.match((await msgs('a')).find((m) => m.src?.code === 'cap').text, /안전 정지/);
-  await sm.sendSessionMessage(WS, { room: 'a', sender: { slug: 'a' }, to: 'c', message: '먼저', hop: 0, chain: [], relaxed: true }); // 답 기다리는 중
-  const dup = await dm.dispatchMentions(WS, 'a', '@찰리 또', root());
-  assert.deepEqual(dup.sent, []); assert.deepEqual(dup.skipped, ['c']);
+  let release; hold = { slug: 'c', p: new Promise((r) => { release = r; }) };
+  try {
+    await sm.sendSessionMessage(WS, { room: 'a', sender: { slug: 'a' }, to: 'c', message: '먼저', hop: 0, chain: [], relaxed: true }); // 답 기다리는 중(찰리 턴을 붙잡아 둔다)
+    const dup = await dm.dispatchMentions(WS, 'a', '@찰리 또', root());
+    assert.deepEqual(dup.sent, []); assert.deepEqual(dup.skipped, ['c']);
+  } finally { release(); hold = null; }
   await sm._drainForTest();
 });
