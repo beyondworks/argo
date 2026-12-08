@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { register } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { mkdtemp } from './helpers/tmp.mjs';
 
 const ROOT = await mkdtemp(join(tmpdir(), 'argo-todos-'));
@@ -190,7 +189,7 @@ test('동시 추가 — 한 프로세스에서 60건을 Promise.all로 보내도
 
 test('동시 추가 — 두 프로세스(앱 사이드카·CLI 모양)가 같은 파일에 25건씩 더해도 50건이 모두 남는다', async () => {
   const ws = 'td-xproc'; await seed(ws);
-  const mod = fileURLToPath(new URL('../src/todos.mjs', import.meta.url));
+  const mod = new URL('../src/todos.mjs', import.meta.url).href; // file:// URL — 윈도에서 import(D:\…)는 ERR_UNSUPPORTED_ESM_URL_SCHEME
   const child = (tag) => new Promise((resolve, reject) => {
     const code = `const T = await import(${JSON.stringify(mod)}); await Promise.all(Array.from({ length: 25 }, (_, i) => T.addTodo(${JSON.stringify(ws)}, { kind: 'todo', text: '${tag}' + i })));`;
     const p = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ARGO_ROOT: ROOT }, stdio: ['ignore', 'ignore', 'pipe'] });
