@@ -1434,3 +1434,7 @@
   :root[data-theme^='aimee'] .content-row { position: relative; }
   :root[data-theme^='aimee'] .content-row::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 6; box-shadow: inset 1px 0 0 var(--g-hair), inset -1px 0 0 var(--g-hair), inset 0 -1px 0 var(--g-hair); }
 }
+/* 내 말풍선 폭 — 감싼 칸 75% × 말풍선 80%(최대 608)로 두 번 줄어 긴 글이 425px에 갇혔다(유건 2026-12-08 「대화 화면을 채팅창 너비만큼 쓰지 왜 좁게 쓰는거야?」).
+   한 번만 줄인다: 칸은 대화 폭의 85%까지, 말풍선은 그 칸을 다 쓴다. 답 글·입력창은 이미 대화 폭(712) 그대로 */
+:root[data-theme^='aimee'] .chat-cols .thread .msg-wrap:has(> .msg-user) { max-width: 85% !important; }
+:root[data-theme^='aimee'] .chat-cols .thread .msg-user { max-width: 100% !important; }
