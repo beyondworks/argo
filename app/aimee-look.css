@@ -1623,3 +1623,18 @@
 :root[data-theme^='aimee'] .card-float .scope-list { background: var(--glass-inner); }
 :root[data-theme='aimee-light'] .scope-switch.on, :root[data-theme^='aimee'] .scope-switch.on { background: var(--fg); }
 :root[data-theme^='aimee'] .scope-switch.on::after { background: var(--bg, #fff); }
+
+/* 업무 현황·결재 대기 — 칸·카드는 유리 면(뒤가 비치지 않는 카드 면 --card), 테두리는 안쪽 빛 */
+:root[data-theme^='aimee'] :is(.ws-tile, .wb-c, .wb-card, .wb-chip) { background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); border-radius: 16px; }
+:root[data-theme^='aimee'] .wb-chip { border-radius: 999px; }
+:root[data-theme^='aimee'] .ws-panel .insight-sec, :root[data-theme^='aimee'] .ws-approvals .insight-sec { padding: 0; }
+/* 업무 현황·결재 대기 화면의 결재 카드 — 데크 오른쪽 전용(.deck-insight) 카드 결을 본문에서도(맨 글자로 보이던 것) */
+:root[data-theme^='aimee'] .ws-page .dside-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+:root[data-theme^='aimee'] .ws-page .dside-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 16px; min-width: 0; background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); }
+:root[data-theme^='aimee'] .ws-page .dside-card .dside-pill:not(.primary) { background: var(--glass-inner); }
+:root[data-theme^='aimee'] .ws-page .insight-sec { display: grid; gap: 10px; }
+:root[data-theme^='aimee'] .ws-page .insight-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; color: var(--fg); }
+:root[data-theme^='aimee'] .ws-page .insight-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--card-2); color: var(--fg-2); font-size: 12px; text-align: center; }
+:root[data-theme^='aimee'] .ws-page .insight-empty { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); font-size: 13px; color: var(--fg-3); }
+/* 결재 화면은 큰 제목이 이미 「결재 대기」 — 카드 묶음 제목을 겹쳐 달지 않는다 */
+:root[data-theme^='aimee'] .approvals-page .insight-title { display: none; }

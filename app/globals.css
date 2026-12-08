@@ -3023,3 +3023,69 @@ img.conn-logo.app-tile { object-fit: cover; }
 .scope-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
 .scope-switch.on { background: var(--ok); }
 .scope-switch.on::after { transform: translateX(12px); }
+
+/* 업무 현황·결재 대기(유건 2026-12-09) — Lean Office 업무 현황(work-status.css .wb-*)과 같은 틀. 색·둥글기는 토큰만 */
+.ws-page { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 1180px; margin: 0 auto; width: 100%; container-type: inline-size; }
+.ws-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ws-h1 { margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; color: var(--fg); }
+.ws-sub { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--fg-3); }
+.ws-sub.tone-danger { color: var(--danger); }
+.ws-panel { min-width: 0; }
+.ws-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ws-tile { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border-soft); min-width: 0; }
+.ws-tile-label { font-size: 12.5px; color: var(--fg-2); font-weight: 500; }
+.ws-tile-num { font-size: 30px; line-height: 34px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.ws-tile-num small { font-size: 14px; font-weight: 500; color: var(--fg-3); }
+.ws-tile-num.wb-warn { color: var(--warn); }
+.ws-tile-sub { font-size: 12px; color: var(--fg-3); word-break: keep-all; overflow-wrap: anywhere; }
+.wb-tools { display: flex; align-items: center; gap: 10px; }
+.wb-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-3); }
+.wb-live-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--fg-3); }
+.wb-live.on { color: var(--ok); } .wb-live.on .wb-live-dot { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.wb-sec { display: grid; gap: 10px; min-width: 0; }
+.wb-h-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wb-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; color: var(--fg); }
+.wb-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--card-2); color: var(--fg-2); font-size: 12px; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; }
+.wb-more { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 0; border: 0; background: none; color: var(--fg-3); font: inherit; font-size: 12px; cursor: pointer; }
+@media (hover: hover) { .wb-more:hover { color: var(--fg); } } .wb-more:active { color: var(--fg); }
+.wb-up { transform: rotate(180deg); }
+.wb-c-day { display: grid; gap: 6px; }
+.wb-c-date { margin: 4px 0 0; font-size: 12.5px; font-weight: 500; color: var(--fg-3); }
+.wb-cs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wb-c { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border-soft); }
+.wb-c-time { font-size: 13px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; line-height: 22px; }
+.wb-c-main { display: grid; gap: 4px; min-width: 0; }
+.wb-c-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wb-c-name { font-size: 13px; font-weight: 600; color: var(--fg); text-decoration: none; }
+.wb-c-body { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.wb-undo { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--fg-2); }
+.wb-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@container (max-width: 1080px) { .wb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 800px) { .wb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 540px) { .wb-grid { grid-template-columns: minmax(0, 1fr); } .ws-stats { gap: 8px; } .ws-tile { padding: 12px; } .ws-tile-num { font-size: 24px; } .wb-c { grid-template-columns: minmax(0, 1fr) auto; } .wb-c-time { grid-column: 1 / -1; } }
+.wb-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border-soft); }
+.wb-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wb-head b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--fg-3); flex: none; }
+.wb-dot.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.wb-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wb-since { font-size: 11.5px; color: var(--fg-3); }
+.wb-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wb-ask { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--fg-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wb-prog { display: flex; align-items: center; gap: 8px; }
+.wb-stepn { font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.wb-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.wb-s { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-2); min-width: 0; }
+.wb-ico { width: 14px; height: 14px; flex: none; display: inline-grid; place-items: center; border-radius: 999px; background: var(--card-2); color: var(--ok); }
+.wb-s.doing .wb-ico { box-shadow: inset 0 0 0 1.5px var(--fg-2); background: none; }
+.wb-s.doing { color: var(--fg); }
+.wb-st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--fg-3); }
+.wb-log { color: var(--fg-2); text-decoration: none; }
+@media (hover: hover) { .wb-log:hover { color: var(--fg); text-decoration: underline; } } .wb-log:active { color: var(--fg); }
+.wb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wb-chip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 8px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border-soft); color: var(--fg); font-size: 13px; text-decoration: none; max-width: 260px; }
+.wb-chip small { color: var(--fg-3); font-size: 11.5px; white-space: nowrap; }
+@media (hover: hover) { .wb-chip:hover { background: var(--card-2); } } .wb-chip:active { background: var(--card-2); }
+.clamp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ws-approvals .insight-title { font-size: 14px; }

@@ -384,6 +384,8 @@ function Shell({ children, params }) {
     : pathname.endsWith('/mail') ? t('nav.mail')
     : pathname.endsWith('/settings') ? t('nav.settings')
     : pathname.endsWith('/artifacts') ? t('nav.artifacts')
+    : pathname.endsWith('/approvals') ? t('home.pendingTitle')
+    : pathname.endsWith('/status') ? t('nav.status')
     : currentCrew ? currentCrew.name : t('nav.deck');
   // 슬롯 밖 항목(제목·업데이트 칩·버전)이 바뀌면 상자 크기가 안 변해 관찰기가 안 돈다 — 직접 재측정.
   // title 선언 뒤여야 한다(위에 두면 TDZ로 클라이언트 렌더가 통째로 죽는다 — 실측).
@@ -480,9 +482,13 @@ function Shell({ children, params }) {
           </button>
         </div>
         {sideQn && !listAgents.length && <p className="side-search-empty">{t('nav.searchNone')}</p>}
-        {/* 결재 대기 — 에이미 「결정 대기 N」 줄. 누르면 데크 오른쪽 결재 대기로 */}
-        <Link href={L(`/c/${ws}#approvals`)} className="nav-item side-pending">
+        {/* 결재 대기 — 에이미 「결정 대기 N」 줄. 데크 주소(#approvals)로 가던 것은 데크에서 누르면 아무 일도 없었다(유건 2026-12-09 「'결재 대기'는 눌러도 안들어가지는데」) — 결재 목록 화면으로 */}
+        <Link href={L(`/c/${ws}/approvals`)} onClick={navClick(`/c/${ws}/approvals`)} className={`nav-item side-pending${pathname.endsWith('/approvals') ? ' active' : ''}`}>
           <Icon name="check" size={15} /><span style={{ flex: 1 }}>{t('home.pendingTitle')}</span>{pendingN > 0 && <span className="side-count">{pendingN}</span>}
+        </Link>
+        {/* 업무 현황 — Lean Office 업무 현황과 같은 틀, 에이전트가 지금 하는 일을 실시간으로(유건 2026-12-09) */}
+        <Link href={L(`/c/${ws}/status`)} onClick={navClick(`/c/${ws}/status`)} className={`nav-item side-pending${pathname.endsWith('/status') ? ' active' : ''}`}>
+          <Icon name="layout" size={15} /><span style={{ flex: 1 }}>{t('nav.status')}</span>
         </Link>
         {/* 회사 메뉴 — 다른 테마는 사이드바에, 에이미 룩은 왼쪽 레일(.look-rail)에 그린다(유건 2026-12-08 「왼쪽 레일에는 데크, 회의실, 경쟁시안 등등 현재 메뉴 넣고, 패널에 에이전트 목록 넣으면」).
             두 자리가 같은 목록(navMenu)을 쓰고, 어느 쪽을 보일지는 CSS(app/aimee-look.css)만 정한다. */}
