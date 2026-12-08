@@ -1,0 +1,205 @@
+// 메일 보내기·영구 삭제 1회용 확인(src/mail-confirm.mjs, src-tauri/src/mail_confirm.rs) — 2026-12-09 팀장 결정(보안 검수 중간 3 후속).
+// 잠그는 것:
+//  ① 확인 없이·다시 쓰기·2분 지남·내용 바뀜·다른 계정·다른 op·다른 회사 → 보내지 않는다(Gmail send·batchDelete 요청 0), 오류 코드·ko/en 문구
+//  ② native 방식(앱 공개 키가 있을 때) — 앱 서명만 받고 서버 토큰은 거절, 틀린 서명 거절, Rust와 같은 서명 줄(고정 시드 벡터)
+//  ③ agent-peer — 확인 발급(POST email/confirm)도 에이전트 판정(fail-closed) 대상
+//  ④ 무작위 내용 바꿔치기(시드 고정 600회) — 한 칸이라도 바뀌면 confirm_mismatch, 그대로면 통과
+import { test, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createPrivateKey, createPublicKey, sign as edSign, generateKeyPairSync } from 'node:crypto';
+import { mkdtemp } from './helpers/tmp.mjs';
+import { startFakeGoogle } from './helpers/fake-google.mjs';
+
+register(new URL('./helpers/next-esm-resolve.mjs', import.meta.url));
+process.env.ARGO_ROOT = await mkdtemp(join(tmpdir(), 'argo-mail-confirm-'));
+delete process.env.ARGO_CONFIRM_PUBKEY;
+const { createCompany } = await import('../src/workspace.mjs');
+const GA = await import('../src/google-account.mjs');
+const MC = await import('../src/mail-confirm.mjs');
+const { denyAgentPeer } = await import('../src/agent-peer.mjs');
+const route = await import('../app/api/companies/[ws]/email/[op]/route.js');
+
+const fake = await startFakeGoogle();
+GA._setGoogleAccountEndpoints(fake.endpoints);
+GA._setGoogleClient({ client_id: fake.clientId, client_secret: fake.clientSecret });
+after(async () => { GA._setGoogleAccountEndpoints(); GA._setGoogleClient(undefined); GA.closeGoogleConnects(); MC._setConfirmClock(); await fake.close(); });
+beforeEach(() => { delete process.env.ARGO_CONFIRM_PUBKEY; MC._setConfirmClock(); });
+
+let n = 0;
+async function call(ws, op, body, { headers = {} } = {}) {
+  const req = new Request(`http://x/api/companies/${ws}/email/${op}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const res = await route.POST(req, { params: Promise.resolve({ ws, op }) });
+  return { status: res.status, data: await res.json() };
+}
+async function setup(email) {
+  const ws = `co-mc-${++n}`;
+  await createCompany(ws, '확인 시험사', 'captain');
+  const r = await call(ws, 'start', {});
+  await fetch(fake.authorize(r.data.url, email, { grant: ['https://www.googleapis.com/auth/gmail.modify', 'https://mail.google.com/'] }));
+  return { ws, A: GA.accountIdOf(email) };
+}
+const sends = () => fake.st.reqs.filter((q) => /\/messages\/send$|\/drafts\/send$|\/batchDelete$/.test(q.path)).length;
+const MSG = { to: 'x@y.com', cc: '', subject: '견적', text: '본문입니다', attachments: [{ name: 'a.txt', type: 'text/plain', data: Buffer.from('hi').toString('base64') }] };
+
+test('① 확인 없이·다시 쓰기·만료·내용 바뀜·다른 계정·다른 op·다른 회사 — 보내지 않는다', async () => {
+  const { ws, A } = await setup('c1@corp.com');
+  const { A: B } = await setup('c2@corp.com').then(async (x) => { // 같은 회사에 두 번째 계정
+    const r = await call(ws, 'start', {}); await fetch(fake.authorize(r.data.url, 'c2@corp.com')); return { A: GA.accountIdOf('c2@corp.com'), other: x };
+  });
+  const s0 = sends();
+  // 확인 없음
+  let r = await call(ws, 'send', { account: A, ...MSG });
+  assert.equal(r.status, 403); assert.equal(r.data.error, 'confirm_required'); assert.equal(r.data.errorCode, 'mail_confirm_required'); assert.match(r.data.message, /확인/);
+  r = await call(ws, 'send', { account: A, ...MSG }, { headers: { cookie: 'argo-lang=en' } });
+  assert.match(r.data.message, /confirmation/i, '영어 문구');
+  // 발급 모양
+  const c = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  assert.equal(c.status, 200);
+  assert.deepEqual(Object.keys(c.data).sort(), ['account', 'body', 'digest', 'exp', 'mode', 'nonce', 'op', 'title', 'token']);
+  assert.equal(c.data.mode, 'server'); assert.match(c.data.digest, /^[0-9a-f]{64}$/); assert.match(c.data.body, /x@y\.com/); assert.match(c.data.body, /첨부 1개/);
+  assert.ok(c.data.exp - Date.now() <= 120_000 && c.data.exp - Date.now() > 100_000);
+  const conf = { nonce: c.data.nonce, token: c.data.token };
+  // 내용 바뀜 → mismatch, 그리고 그 nonce는 탄다
+  r = await call(ws, 'send', { account: A, ...MSG, subject: '견적(수정)', confirmation: conf });
+  assert.equal(r.data.error, 'confirm_mismatch');
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: conf });
+  assert.equal(r.data.error, 'confirm_used', '틀린 시도 뒤에도 nonce가 살아 있다');
+  // 정상 1회 → 다시 쓰기는 used
+  const c2 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  const conf2 = { nonce: c2.data.nonce, token: c2.data.token };
+  assert.equal((await call(ws, 'send', { account: A, ...MSG, confirmation: conf2 })).status, 200);
+  assert.equal(sends(), s0 + 1);
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: conf2 });
+  assert.equal(r.status, 409); assert.equal(r.data.error, 'confirm_used');
+  // 다른 계정(B)으로 A의 확인을 쓰기 → mismatch
+  const c3 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  r = await call(ws, 'send', { account: B, ...MSG, confirmation: { nonce: c3.data.nonce, token: c3.data.token } });
+  assert.equal(r.data.error, 'confirm_mismatch');
+  // 다른 op(send 확인으로 purge)
+  const c4 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  r = await call(ws, 'purge', { account: A, confirm: 'purge', confirmation: { nonce: c4.data.nonce, token: c4.data.token } });
+  assert.equal(r.data.error, 'confirm_mismatch');
+  // 다른 회사에서 쓰기
+  const other = `co-mc-${++n}`; await createCompany(other, 'x', 'captain');
+  const c5 = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: 'd123' });
+  assert.match(c5.data.title, /초안/);
+  r = await call(other, 'draftSend', { account: A, draftId: 'd123', confirmation: { nonce: c5.data.nonce, token: c5.data.token } });
+  assert.equal(r.status, 404, '다른 회사에는 그 계정이 없다'); // 계정 검사가 먼저
+  // 위조 토큰·모르는 nonce
+  const c6 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c6.data.nonce, token: '0'.repeat(64) } });
+  assert.equal(r.data.error, 'confirm_invalid');
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: 'nope', token: c6.data.token } });
+  assert.equal(r.data.error, 'confirm_invalid');
+  // 2분 지남
+  const c7 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  MC._setConfirmClock(() => Date.now() + 121_000);
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c7.data.nonce, token: c7.data.token } });
+  assert.equal(r.data.error, 'confirm_expired');
+  MC._setConfirmClock();
+  // purge·draftSend도 확인 없이는 안 된다
+  assert.equal((await call(ws, 'purge', { account: A, confirm: 'purge' })).data.error, 'confirm_required');
+  assert.equal((await call(ws, 'draftSend', { account: A, draftId: 'd1' })).data.error, 'confirm_required');
+  // 잘못된 발급 요청
+  assert.equal((await call(ws, 'confirm', { op: 'trash', account: A })).status, 400);
+  assert.equal((await call(ws, 'confirm', { op: 'send', account: 'g0000000000000000', ...MSG })).status, 404);
+  assert.equal(sends(), s0 + 1, '실패한 확인으로 보내기·삭제가 나갔다');
+});
+
+test('② native 방식 — 앱 서명만 받는다(서버 토큰 거절), 틀린 서명 거절, Rust와 같은 서명 줄', async () => {
+  const { ws, A } = await setup('n1@corp.com');
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  process.env.ARGO_CONFIRM_PUBKEY = publicKey.export({ format: 'der', type: 'spki' }).subarray(12).toString('hex');
+  const c = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  assert.equal(c.data.mode, 'native'); assert.equal(c.data.token, undefined, 'native에서 서버 토큰을 줬다');
+  const msg = MC.confirmMessage(c.data.nonce, 'send', A, c.data.digest, c.data.exp);
+  // 서버 토큰 모양으로는 안 된다
+  let r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c.data.nonce, token: 'a'.repeat(64) } });
+  assert.equal(r.data.error, 'confirm_invalid');
+  // 다른 키의 서명
+  const other = generateKeyPairSync('ed25519').privateKey;
+  const c2 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c2.data.nonce, sig: edSign(null, Buffer.from(MC.confirmMessage(c2.data.nonce, 'send', A, c2.data.digest, c2.data.exp)), other).toString('hex') } });
+  assert.equal(r.data.error, 'confirm_invalid');
+  // 앱 키 서명이지만 다른 nonce의 줄
+  const c3 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c3.data.nonce, sig: edSign(null, Buffer.from(msg), privateKey).toString('hex') } });
+  assert.equal(r.data.error, 'confirm_invalid');
+  // 앱(Rust)처럼 — 서버에 nonce로 확인 창 글을 물어(GET confirmView) 그 값으로 서명한다. 글·digest는 서버가 만든 값, 토큰은 없다
+  const c4 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  const vr = await route.GET(new Request(`http://x/api/companies/${ws}/email/confirmView?nonce=${c4.data.nonce}`), { params: Promise.resolve({ ws, op: 'confirmView' }) });
+  const view = await vr.json();
+  assert.equal(vr.status, 200);
+  assert.deepEqual(Object.keys(view).sort(), ['account', 'body', 'digest', 'exp', 'op', 'title']);
+  assert.equal(view.digest, c4.data.digest); assert.match(view.body, /x@y\.com/);
+  const vo = await route.GET(new Request(`http://x/api/companies/co-none/email/confirmView?nonce=${c4.data.nonce}`), { params: Promise.resolve({ ws: 'co-none', op: 'confirmView' }) });
+  assert.notEqual(vo.status, 200, '다른 회사에서 확인 창 글을 읽었다');
+  const sig = edSign(null, Buffer.from(MC.confirmMessage(c4.data.nonce, view.op, view.account, view.digest, view.exp)), privateKey).toString('hex');
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c4.data.nonce, sig } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  // 서버 방식일 때 받은 토큰을 앱 키가 생긴 뒤 쓰면 거절(native에서는 서버 토큰을 받지 않는다)
+  delete process.env.ARGO_CONFIRM_PUBKEY;
+  const c5 = await call(ws, 'confirm', { op: 'send', account: A, ...MSG });
+  assert.equal(c5.data.mode, 'server');
+  process.env.ARGO_CONFIRM_PUBKEY = publicKey.export({ format: 'der', type: 'spki' }).subarray(12).toString('hex');
+  r = await call(ws, 'send', { account: A, ...MSG, confirmation: { nonce: c5.data.nonce, token: c5.data.token } });
+  assert.equal(r.data.error, 'confirm_invalid', 'native에서 서버 토큰이 통했다');
+  // Rust mail_confirm.rs matches_node_vector와 같은 벡터(고정 시드 0x01 × 32)
+  const seed = Buffer.alloc(32, 1);
+  const k = createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]), format: 'der', type: 'pkcs8' });
+  assert.equal(createPublicKey(k).export({ format: 'der', type: 'spki' }).subarray(12).toString('hex'), '8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c');
+  assert.equal(edSign(null, Buffer.from(MC.confirmMessage('n1', 'send', 'g0123456789abcdef', 'a'.repeat(64), 1700000000000)), k).toString('hex'),
+    'bb2c7731c1236960d24a1aab21b1a9674f294028da1a3ce7f4036e909a11cc0fc1f221f72c73bb5074e71035e98926ef74e226517d373f43ccff00a4983aa20b');
+});
+
+test('③ agent-peer — 확인 발급(POST email/confirm)은 에이전트 판정(fail-closed) 대상', async () => {
+  const fakeRes = () => { const r = { status: 0, body: '' }; r.writeHead = (st) => { r.status = st; }; r.end = (b) => { r.body = String(b); }; return r; };
+  const req = { method: 'POST', url: '/api/companies/w/email/confirm', headers: {}, socket: { remoteAddress: '127.0.0.1', remotePort: 52001, localAddress: '127.0.0.1', localPort: 3001 }, resume() {} };
+  const res = fakeRes();
+  assert.equal(await denyAgentPeer(req, res, { platform: 'linux', classify: async () => ({ agent: true, pid: 7, reason: 'marked' }) }), true);
+  assert.equal(res.status, 403);
+  const res2 = fakeRes();
+  assert.equal(await denyAgentPeer({ ...req, socket: { ...req.socket, remotePort: 52002 } }, res2, { platform: 'linux', classify: async () => { throw new Error('lsof'); } }), true, '판정 실패도 거절');
+});
+
+test('④ 무작위 내용 바꿔치기(시드 고정 600회) — 한 칸이라도 바뀌면 mismatch, 그대로면 통과', () => {
+  let seed = 1209;
+  const rnd = (k) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % k; };
+  const word = () => ['a', 'b', '가', 'x@y.com', '', ' ', '\n'][rnd(7)] + rnd(1000);
+  const tamper = {
+    send: [(b) => ({ ...b, to: `${b.to}${word()}` }), (b) => ({ ...b, cc: `${b.cc}x` }), (b) => ({ ...b, subject: `${b.subject}!` }), (b) => ({ ...b, text: `${b.text} ` }),
+      (b) => ({ ...b, html: `${b.html ?? ''}<b>` }), (b) => ({ ...b, threadId: `${b.threadId ?? ''}t` }), (b) => ({ ...b, inReplyTo: 'z' }), (b) => ({ ...b, references: 'r' }),
+      (b) => ({ ...b, draftId: 'd9' }), (b) => ({ ...b, attachments: [...b.attachments, { name: 'evil.exe', type: 'x', data: 'AA==' }] }),
+      (b) => ({ ...b, attachments: b.attachments.map((a, i) => (i === 0 ? { ...a, data: `${a.data}AA` } : a)) }),
+      (b) => ({ ...b, attachments: b.attachments.map((a, i) => (i === 0 ? { ...a, name: `${a.name}.exe` } : a)) }),
+      (b) => ({ ...b, carry: { id: 'm1', from: 'mail' } }), (b) => ({ ...b, keep: [{ name: 'k', size: 1 }] })],
+    draftSend: [(b) => ({ ...b, draftId: `${b.draftId}x` })],
+    purge: [(b) => ({ ...b, ids: [...(b.ids ?? []), 'zz'] }), (b) => ({ ...b, ids: undefined }), (b) => ({ ...b, keep: ['k1'] })],
+  };
+  let ok = 0, caught = 0;
+  for (let i = 0; i < 600; i++) {
+    const op = MC.CONFIRM_OPS[rnd(3)], account = `g${'0123456789abcdef'.slice(rnd(4))}${'0'.repeat(rnd(4))}`.slice(0, 17).padEnd(17, '0');
+    const body = op === 'send' ? { to: word(), cc: word(), subject: word(), text: word(), html: rnd(2) ? word() : undefined, attachments: [{ name: word(), type: 'text/plain', data: Buffer.from(word()).toString('base64') }] }
+      : op === 'draftSend' ? { draftId: `d${rnd(99999)}` } : { ids: rnd(2) ? [`m${rnd(9)}`, `m${rnd(9) + 10}`] : undefined };
+    const c = MC.issueConfirm('ws1', op, account, body);
+    const conf = { nonce: c.nonce, token: c.token };
+    if (rnd(4) === 0) { MC.consumeConfirm('ws1', op, account, { ...body, confirmation: conf }); ok++; continue; }
+    const fns = tamper[op];
+    let next = fns[rnd(fns.length)](body);
+    let acct = account;
+    if (rnd(5) === 0) acct = `${account.slice(0, 16)}${account.at(-1) === 'f' ? 'e' : 'f'}`;
+    if (JSON.stringify(next) === JSON.stringify(body) && acct === account) next = { ...body, ...(op === 'draftSend' ? { draftId: 'other' } : op === 'purge' ? { keep: ['q'] } : { to: 'changed' }) };
+    assert.throws(() => MC.consumeConfirm('ws1', op, acct, { ...next, confirmation: conf }), (e) => e.code === 'confirm_mismatch', `${i}: ${op} 바꿔치기가 통과했다`);
+    caught++;
+  }
+  assert.ok(ok > 100 && caught > 350, `ok ${ok} caught ${caught}`);
+  // 다른 회사에서 쓰기 → mismatch
+  const cw = MC.issueConfirm('ws1', 'draftSend', 'g0', { draftId: 'd1' });
+  assert.throws(() => MC.consumeConfirm('ws2', 'draftSend', 'g0', { draftId: 'd1', confirmation: { nonce: cw.nonce, token: cw.token } }), (e) => e.code === 'confirm_mismatch');
+  // purge ids 순서·중복은 같은 뜻 — 통과
+  const c = MC.issueConfirm('ws1', 'purge', 'g0', { ids: ['b', 'a', 'a'] });
+  MC.consumeConfirm('ws1', 'purge', 'g0', { ids: ['a', 'b'], confirmation: { nonce: c.nonce, token: c.token } });
+});

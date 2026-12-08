@@ -97,6 +97,12 @@ export const API_MSG = {
   // 첨부 업로드(app/api/companies/[ws]/chat/upload — 한도는 app/lib/upload-limit.mjs 한 곳)
   upload_too_large: { status: 413, ko: '파일은 하나에 10MB까지 첨부할 수 있어요', en: 'Each file can be up to 10MB' },
   company_load_failed: { status: 500, ko: '회사 정보를 불러오지 못했습니다 — 잠시 후 다시 시도해 주세요', en: "Couldn't load the company — please try again shortly" },
+  // 메일 보내기·영구 삭제 1회용 확인(src/mail-confirm.mjs) — 메일 라우트는 error에 코드(confirm_*)를, message에 이 문구를 싣는다
+  mail_confirm_required: { status: 403, ko: '보내기·영구 삭제는 먼저 확인을 받아야 합니다 — 다시 시도해 주세요', en: 'Sending or permanently deleting needs a confirmation first — try again' },
+  mail_confirm_invalid: { status: 403, ko: '확인이 올바르지 않습니다 — 다시 확인해 주세요', en: 'The confirmation is not valid — confirm again' },
+  mail_confirm_used: { status: 409, ko: '이미 쓴 확인입니다 — 같은 메일이 두 번 나가지 않게 다시 확인해 주세요', en: 'This confirmation was already used — confirm again so nothing is sent twice' },
+  mail_confirm_expired: { status: 409, ko: '확인한 지 2분이 지났습니다 — 다시 확인해 주세요', en: 'More than 2 minutes passed since you confirmed — confirm again' },
+  mail_confirm_mismatch: { status: 409, ko: '확인한 내용과 보내려는 내용이 다릅니다 — 바뀐 내용으로 다시 확인해 주세요', en: 'What you confirmed differs from what is being sent — confirm the changed content again' },
   // 1:1 대화 인용(app/api/companies/[ws]/chat quotes, src/chat-quotes.mjs parseQuotes)
   chat_quotes_invalid: { status: 400, ko: '인용 형식이 올바르지 않습니다 — 인용마다 비어 있지 않은 글(text)이 필요합니다', en: 'Invalid quotes — each quote needs non-empty text' },
   chat_quotes_too_many: { status: 400, ko: '인용은 한 번에 20개까지 보낼 수 있습니다', en: 'You can send up to 20 quotes at once' },

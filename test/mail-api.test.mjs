@@ -67,6 +67,12 @@ async function connect(ws, email, { full = false, hint, grant } = {}) {
   return acc.id;
 }
 const storeOf = (ws) => readJson(join(paths(ws).root, CONNECTOR_SECRETS_BASE), {});
+/** 화면과 같은 흐름 — confirm 발급(서버 방식 토큰) 뒤 그 op 본문에 confirmation을 실어 부른다 */
+async function confirmed(ws, op, body, opts) {
+  const c = await call(ws, 'confirm', { op, ...body });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  return call(ws, op, { ...body, confirmation: { nonce: c.data.nonce, token: c.data.token } }, opts);
+}
 
 before(() => { fake.st.rate.clear(); });
 beforeEach(() => { fake.st.rate.clear(); _mailCacheClear(); });
@@ -335,12 +341,12 @@ test('④ 영구 삭제 — confirm 필요, 전권 없으면 지우지 않고 sc
   assert.equal(fake.user('purge@corp.com').mail.msgs.size, 3);
   await connect(ws, 'purge@corp.com', { full: true, hint: 'purge@corp.com' });
   // 고른 메일: 휴지통 아닌 것(live)은 지우지 않는다
-  const p1 = await call(ws, 'purge', { account: A, confirm: 'purge', ids: [t1.id, live.id] });
+  const p1 = await confirmed(ws, 'purge', { account: A, confirm: 'purge', ids: [t1.id, live.id] });
   assert.deepEqual(p1.data, { deleted: 1, ids: [t1.id], more: false });
   assert.ok(fake.user('purge@corp.com').mail.msgs.has(live.id));
   // 전체 비우기 — keep은 남긴다
   const t3 = fake.addMessage('purge@corp.com', { subject: '휴지통3', labels: ['TRASH'] });
-  const p2 = await call(ws, 'purge', { account: A, confirm: 'purge', keep: [t3.id] });
+  const p2 = await confirmed(ws, 'purge', { account: A, confirm: 'purge', keep: [t3.id] });
   assert.deepEqual(p2.data, { deleted: 1, ids: [t2.id], more: false });
   assert.ok(fake.user('purge@corp.com').mail.msgs.has(t3.id) && fake.user('purge@corp.com').mail.msgs.has(live.id));
   assert.equal((await call(ws, 'purge', { account: A, confirm: 'purge', ids: [] })).status, 400);
@@ -349,7 +355,7 @@ test('④ 영구 삭제 — confirm 필요, 전권 없으면 지우지 않고 sc
 test('⑤ 보내기·초안 — From은 계정 주소로 고정, 헤더 주입 차단, 초안 만들기·고치기·보내기·지우기, CSRF', async () => {
   const ws = await company();
   const A = await connect(ws, 'send@corp.com');
-  const r = await call(ws, 'send', { account: A, from: 'ceo@other.com', to: 'x@y.com\r\nBcc: evil@z.com', subject: '안녕\r\nX-Evil: 1', text: '본문', attachments: [{ name: 'a.txt', type: 'text/plain', data: Buffer.from('hi').toString('base64') }] });
+  const r = await confirmed(ws, 'send', { account: A, from: 'ceo@other.com', to: 'x@y.com\r\nBcc: evil@z.com', subject: '안녕\r\nX-Evil: 1', text: '본문', attachments: [{ name: 'a.txt', type: 'text/plain', data: Buffer.from('hi').toString('base64') }] });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const sent = [...fake.user('send@corp.com').mail.msgs.values()].find((m) => m.id === r.data.id);
   assert.match(sent._raw, /^From: send@corp\.com\r$/m, 'From이 계정 주소가 아니다');
@@ -361,18 +367,18 @@ test('⑤ 보내기·초안 — From은 계정 주소로 고정, 헤더 주입 �
   assert.equal((await call(ws, 'draft', { account: A, draftId: d.data.draftId, to: 'x@y.com', subject: '초안2', text: '...' })).data.draftId, d.data.draftId);
   const ld = await call(ws, 'list', { account: A, folder: 'drafts' });
   assert.equal(ld.data.items[0].draftId, d.data.draftId);
-  assert.equal((await call(ws, 'draftSend', { account: A, draftId: d.data.draftId })).status, 200);
+  assert.equal((await confirmed(ws, 'draftSend', { account: A, draftId: d.data.draftId })).status, 200);
   const d2 = await call(ws, 'draft', { account: A, to: 'x@y.com', subject: '지울 초안', text: '...' });
   assert.deepEqual((await call(ws, 'draftDelete', { account: A, draftId: d2.data.draftId })).data, { ok: true });
   assert.deepEqual((await call(ws, 'draftDelete', { account: A, draftId: d2.data.draftId })).data, { ok: true }, '이미 없는 초안 지우기는 성공');
   // 너무 큰 첨부 → too_big, 보내지 않는다
   const sentBefore = fake.st.reqs.filter((q) => q.path.endsWith('/messages/send')).length;
   const big = Buffer.alloc(21 * 1024 * 1024).toString('base64');
-  assert.equal((await call(ws, 'send', { account: A, to: 'x@y.com', text: 'x', attachments: [{ name: 'b', type: 'application/zip', data: big }] })).status, 413);
+  assert.equal((await confirmed(ws, 'send', { account: A, to: 'x@y.com', text: 'x', attachments: [{ name: 'b', type: 'application/zip', data: big }] })).status, 413);
   assert.equal(fake.st.reqs.filter((q) => q.path.endsWith('/messages/send')).length, sentBefore);
   // 요청 제한이면 보내기를 다시 보내지 않는다(두 번 나가지 않게)
   fake.st.rate.set('send@corp.com', 1);
-  const rl = await call(ws, 'send', { account: A, to: 'x@y.com', text: 'x' });
+  const rl = await confirmed(ws, 'send', { account: A, to: 'x@y.com', text: 'x' });
   assert.equal(rl.status, 429);
   fake.st.rate.clear();
   // CSRF — 다른 사이트에서 온 POST는 거절

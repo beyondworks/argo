@@ -10,6 +10,7 @@
 //  - 보내기·초안 쓰기는 자동으로 다시 보내지 않는다(두 번 나가지 않게). 읽기·라벨 바꾸기만 짧은 요청 제한(≤2초)에서 한 번 다시.
 //  - 부하: 화면이 보이는 동안 30초마다 sync 1회(계정 수와 무관하게 요청 하나) → 계정마다 history.list 1회(+ 바뀐 메일 수만큼 머리 읽기, 30통 넘으면 reset).
 import { googleCaller, googleEndpoint, SCOPE, GoogleError, accountAddress, startGoogleConnect, disconnectGoogleAccount, listGoogleAccounts, googleClient } from './google-account.mjs';
+import { CONFIRM_OPS, issueConfirm, consumeConfirm, confirmView } from './mail-confirm.mjs';
 
 const fail = (code, status, extra) => new GoogleError(code, status, extra);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -357,12 +358,13 @@ export const MAIL_OPS = {
    * 전권(mail.google.com) 범위가 없으면 아무것도 하지 않고 scope_needed. ids 없으면 휴지통 전체를 500통씩 최대 10쪽(5천 통), 남으면 more.
    * keep = 화면에서 꺼냈지만 untrash가 아직 안 나간 메일(지우지 않는다).
    */
-  async purge(ws, { account, ids, keep, confirm } = {}) {
+  async purge(ws, { account, ids, keep, confirm, confirmation } = {}) {
     if (confirm !== 'purge') throw fail('input', 400);
     const set = (v) => { if (!Array.isArray(v) || v.length > 1000) throw fail('input', 400); return new Set(v.map(gid)); };
     if (ids !== undefined && !(Array.isArray(ids) && ids.length)) throw fail('input', 400);
     const want = ids === undefined ? null : set(ids), skip = keep === undefined ? new Set() : set(keep);
     const gm = await gmailFor(ws, account, SCOPE.purge); // 범위 없으면 여기서 scope_needed — 지우기 전에 멈춘다
+    consumeConfirm(ws, 'purge', account, { ids, keep, confirmation }); // 사람이 확인한 바로 그 대상만 한 번(mail-confirm.mjs)
     let deleted = 0;
     const del = async (batch) => {
       try { await gm('POST', '/messages/batchDelete', { body: { ids: batch } }); } catch (e) { throw Object.assign(e, { deleted }); }
@@ -411,16 +413,57 @@ export const MAIL_OPS = {
   /** 보내기(사람이 화면에서 누른 것만 — 라우트 가드). 자동 재시도 없음. draftId가 있으면 보낸 뒤 그 초안을 지운다 */
   async send(ws, body = {}) {
     if (!String(body.to ?? '').trim()) throw fail('input', 400);
+    if (!(await accountAddress(ws, body.account))) throw fail('not_found', 404);
+    consumeConfirm(ws, 'send', body.account, body); // 사람이 확인한 바로 그 내용만 한 번 — 아래 어떤 실패에도 다시 쓰지 않는다(두 번 나가지 않게)
     const gm = await gmailFor(ws, body.account);
     const mime = buildMime(await messageOf(ws, gm, body));
     const sent = await uploadMessage(ws, body.account, { method: 'POST', path: '/messages/send', meta: body.threadId ? { threadId: gid(body.threadId) } : {}, wrapBody: (x) => x }, mime);
     if (body.draftId) await gm('DELETE', `/drafts/${gid(body.draftId)}`).catch(() => {});
     return { id: sent?.id ?? null };
   },
-  async draftSend(ws, { account, draftId } = {}) {
+  async draftSend(ws, { account, draftId, confirmation } = {}) {
+    gid(draftId);
+    if (!(await accountAddress(ws, account))) throw fail('not_found', 404);
+    consumeConfirm(ws, 'draftSend', account, { draftId, confirmation });
     const gm = await gmailFor(ws, account);
     const sent = await gm('POST', '/drafts/send', { body: { id: gid(draftId) } });
     return { id: sent?.id ?? null };
+  },
+  /**
+   * 보내기·영구 삭제 확인 발급 — { op, account, ...그 op의 본문 }(send면 send와 같은 본문, draftSend면 draftId, purge면 ids?·keep?).
+   * 반환 { nonce, op, account, digest, exp, mode: 'native'|'server', token?, title, body } — title·body는 확인 창 글(표시 언어).
+   * native면 화면이 앱 invoke('mail_confirm', { req })로 서명(sig)을 받고, server면 token을 그대로 쓴다. 다음 요청 본문에 confirmation: { nonce, sig|token }.
+   */
+  async confirm(ws, body = {}, { lang = 'ko' } = {}) {
+    const { op, account } = body;
+    if (!CONFIRM_OPS.includes(op)) throw fail('input', 400);
+    const address = await accountAddress(ws, account);
+    if (!address) throw fail('not_found', 404);
+    const en = lang === 'en';
+    let title, text;
+    if (op === 'send') {
+      if (!String(body.to ?? '').trim()) throw fail('input', 400);
+      const n = (Array.isArray(body.attachments) ? body.attachments.length : 0) + (Array.isArray(body.keep) ? body.keep.length : 0);
+      title = en ? 'Send this email?' : '이 메일을 보낼까요?';
+      text = [`${en ? 'From' : '보내는 계정'}: ${address}`, `${en ? 'To' : '받는 사람'}: ${str(body.to, 300)}`, body.cc ? `${en ? 'Cc' : '참조'}: ${str(body.cc, 300)}` : null,
+        `${en ? 'Subject' : '제목'}: ${str(body.subject, 200) || (en ? '(no subject)' : '(제목 없음)')}`, n ? (en ? `${n} attachment(s)` : `첨부 ${n}개`) : null].filter(Boolean).join('\n');
+    } else if (op === 'draftSend') {
+      gid(body.draftId);
+      // 확인 창에 실제 초안의 받는 사람·제목을 보인다(화면이 넘긴 글이 아니라 Gmail 값). 못 읽으면 초안 id만
+      let to = '', subject = '';
+      try { const gm = await gmailFor(ws, account); const d = await gm('GET', `/drafts/${gid(body.draftId)}?format=metadata`); const h = d?.message?.payload?.headers ?? []; const v = (k) => decodeWords(h.find((x) => String(x?.name).toLowerCase() === k)?.value ?? ''); to = v('to'); subject = v('subject'); } catch { /* 표시만 줄인다 */ }
+      title = en ? 'Send this draft?' : '이 초안을 보낼까요?';
+      text = [`${en ? 'From' : '보내는 계정'}: ${address}`, to ? `${en ? 'To' : '받는 사람'}: ${to.slice(0, 300)}` : null, subject ? `${en ? 'Subject' : '제목'}: ${subject.slice(0, 200)}` : null].filter(Boolean).join('\n');
+    } else {
+      if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.length && body.ids.length <= 1000)) throw fail('input', 400);
+      title = en ? 'Permanently delete?' : '영구 삭제할까요?';
+      text = `${address}\n${Array.isArray(body.ids) ? (en ? `${body.ids.length} email(s) in Trash` : `휴지통의 메일 ${body.ids.length}통`) : (en ? 'Everything in Trash' : '휴지통 전체')}\n${en ? 'This cannot be undone.' : '되돌릴 수 없습니다.'}`;
+    }
+    return { ...issueConfirm(ws, op, account, body, { title, text }), title, body: text };
+  },
+  /** 확인 창 글(앱 Rust 전용 — native 확인 창이 웹뷰 글 대신 이것을 띄운다) */
+  async confirmView(ws, { nonce } = {}) {
+    return confirmView(ws, nonce);
   },
   async draftDelete(ws, { account, draftId } = {}) {
     const gm = await gmailFor(ws, account);
@@ -428,5 +471,5 @@ export const MAIL_OPS = {
     return { ok: true };
   },
 };
-export const MAIL_GET_OPS = new Set(['config', 'accounts', 'read', 'attachment']);
-export const MAIL_POST_OPS = new Set(['list', 'sync', 'flag', 'star', 'trash', 'trashCount', 'purge', 'start', 'disconnect', 'draft', 'send', 'draftSend', 'draftDelete']);
+export const MAIL_GET_OPS = new Set(['config', 'accounts', 'read', 'attachment', 'confirmView']);
+export const MAIL_POST_OPS = new Set(['confirm', 'list', 'sync', 'flag', 'star', 'trash', 'trashCount', 'purge', 'start', 'disconnect', 'draft', 'send', 'draftSend', 'draftDelete']);

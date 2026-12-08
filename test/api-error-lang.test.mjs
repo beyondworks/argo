@@ -113,7 +113,12 @@ const EXPECT = {
   // 1:1 대화 인용(chat 라우트 quotes 검사)
   chat_quotes_invalid: { status: 400, ko: '인용 형식이 올바르지 않습니다 — 인용마다 비어 있지 않은 글(text)이 필요합니다', en: 'Invalid quotes — each quote needs non-empty text' },
   chat_quotes_too_many: { status: 400, ko: '인용은 한 번에 20개까지 보낼 수 있습니다', en: 'You can send up to 20 quotes at once' },
-  chat_quote_too_long: { status: 400, ko: '인용은 4000자, 코멘트는 1000자까지입니다', en: 'A quote can be up to 4000 characters and a note up to 1000' },
+  chat_quote_too_long: { status: 400, ko: '인용은 4000자, 코멘트는 1000자까지입니다', en: 'A quote can be up to 4000 characters and a note up to 1000' },  // 메일 보내기·영구 삭제 1회용 확인(src/mail-confirm.mjs)
+  mail_confirm_required: { status: 403, ko: '보내기·영구 삭제는 먼저 확인을 받아야 합니다 — 다시 시도해 주세요', en: 'Sending or permanently deleting needs a confirmation first — try again' },
+  mail_confirm_invalid: { status: 403, ko: '확인이 올바르지 않습니다 — 다시 확인해 주세요', en: 'The confirmation is not valid — confirm again' },
+  mail_confirm_used: { status: 409, ko: '이미 쓴 확인입니다 — 같은 메일이 두 번 나가지 않게 다시 확인해 주세요', en: 'This confirmation was already used — confirm again so nothing is sent twice' },
+  mail_confirm_expired: { status: 409, ko: '확인한 지 2분이 지났습니다 — 다시 확인해 주세요', en: 'More than 2 minutes passed since you confirmed — confirm again' },
+  mail_confirm_mismatch: { status: 409, ko: '확인한 내용과 보내려는 내용이 다릅니다 — 바뀐 내용으로 다시 확인해 주세요', en: 'What you confirmed differs from what is being sent — confirm the changed content again' },
 };
 
 test('apiError — ko 문구는 기존 프로덕션 문자열 그대로 + 상태코드 + errorCode 동봉', async () => {
