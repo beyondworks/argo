@@ -414,7 +414,7 @@ const DICT = {
   'compete.modelSlotPh': ['모델 선택', 'Select model'],
   'compete.modelSlotOptPh': ['+ 모델 추가', '+ Add model'],
   'compete.connectFirst': ['설정에서 러너를 먼저 연결하세요', 'Connect a runner in Settings first'],
-  'compete.costNote': ['{n}개 답변이 동시에 실행됩니다 — 비용도 약 {n}배입니다.', 'Runs {n} answers at once — cost is roughly {n}×.'],
+  'compete.costNote': ['비용 약 {n}배', 'About {n}× cost'],
   'compete.start': ['경쟁 시작', 'Start contest'],
   'compete.running': ['시안 작성 중', 'Drafting'],
   'compete.done': ['완성', 'Done'],

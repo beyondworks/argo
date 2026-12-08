@@ -1187,3 +1187,65 @@
 :root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user) > .msg-actions { position: absolute; right: calc(100% + 4px); bottom: 2px; white-space: nowrap; }
 :root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user):has(> .msg-fail) > .msg-time,
 :root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user):has(> .msg-fail) > .msg-actions { display: none; }
+
+/* ==== 대화 5판 — 에이미 값 그대로(유건 2026-12-08 「이게 Aimee랑 똑같은거야??」 「'똑같다'라는 의미를 몰라서 이런거야??」)
+   값 출처: Aimee src/renderer/src/styles/tokens.css(:root·dark)·app.css(.convo-col·.md·.md table·.md code·.composer·.composer textarea·.composer-bar·.tool-btn·.send).
+   앞 판의 입력창 규칙이 `form.input-bar:not(.deck-ask *)`(특이도 더 높음)에 밀려 안 먹었다 — 여기서는 같은 꼴에 .chat-input을 더해 이긴다. */
+:root[data-theme^='aimee'] { --font: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Segoe UI', 'Noto Sans KR', sans-serif; }
+/* 대화 열 — 에이미 .convo-col: 760 안에서 양옆 24 → 글 폭 712 */
+:root[data-theme^='aimee'] .chat-cols .thread { max-width: 712px; margin-left: auto; margin-right: auto; width: 100%; }
+:root[data-theme^='aimee'] .chat-cols > div:has(form.chat-input) { max-width: 712px !important; }
+/* 답 본문 — 14 / 22, 블록 사이 8 */
+:root[data-theme^='aimee'] .thread .msg-crew .msg-wrap > .card,
+:root[data-theme^='aimee'] .thread .msg-crew .md { font-size: 14px !important; line-height: 22px !important; }
+:root[data-theme^='aimee'] .thread .md > * { margin: 0 !important; }
+:root[data-theme^='aimee'] .thread .md > * + * { margin-top: 8px !important; }
+:root[data-theme^='aimee'] .thread .msg-user { line-height: 22px !important; font-size: 14px !important; }
+/* 표 — 세로 선 없음, 아래 선만(border-default), 13 / 18, 칸 8×12, 머리 600 */
+:root[data-theme^='aimee'] .thread .md table { font-size: 13px !important; line-height: 18px !important; border-collapse: collapse; }
+:root[data-theme^='aimee'] .thread .md th, :root[data-theme^='aimee'] .thread .md td { border: 0 !important; border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important; padding: 8px 12px !important; text-align: left; }
+:root[data-theme^='aimee'] .thread .md th { font-weight: 600 !important; }
+/* 글 안 코드 — 0.9em, 2×4, 모서리 4, bg-hover, 테두리 없음 */
+:root[data-theme^='aimee'] .thread .md code { font-size: 0.9em !important; padding: 2px 4px !important; border-radius: 4px !important; border: 0 !important; background: rgba(0, 0, 0, 0.05) !important; }
+/* 입력창 — 모서리 22, 안쪽 0, bg-raised, shadow-composer */
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *) { padding: 0 !important; background: #ffffff !important; box-shadow: 0 0 0 1px #f0f0f0, 0 2px 6px rgba(0, 0, 0, 0.035) !important; border-radius: 22px !important; }
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: 0 0 0 1px #e6e6e6, 0 2px 8px rgba(0, 0, 0, 0.05) !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > textarea { padding: 16px 16px 0 !important; min-height: 54px !important; font-size: 14px !important; line-height: 20px !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .composer-tools { padding: 8px 0 8px 8px !important; min-height: 44px !important; gap: 4px !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .composer-tools > div { gap: 4px !important; }
+/* 도구 단추 — 28 높이, 0×8, 13px, 알약 */
+:root[data-theme^='aimee'] .chat-cols form.chat-input .composer-tools :is(.btn, .ce-btn, .chip) { height: 28px !important; min-height: 28px !important; padding: 0 8px !important; font-size: 13px !important; border-radius: 9999px !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .composer-tools .ce-clip { width: 28px !important; padding: 0 !important; }
+/* 보내기 — 28 원, btn-primary, 못 누를 때 0.25 */
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .btn-primary { width: 28px !important; height: 28px !important; min-width: 28px !important; margin: 0 8px 0 4px !important; border: 0 !important; background: #18181a !important; color: #ffffff !important; opacity: 1; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .btn-primary:disabled { background: #18181a !important; opacity: 0.25 !important; }
+/* 다크 — Aimee :root[data-theme='dark'] 값 */
+:root[data-theme='aimee-dark'] .thread .md :is(th, td) { border-bottom-color: rgba(232, 232, 234, 0.09) !important; }
+:root[data-theme='aimee-dark'] .thread .md code { background: rgba(232, 232, 234, 0.06) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.input-bar.chat-input:not(.deck-ask *) { background: rgba(255, 255, 255, 0.055) !important; box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.13), 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px -4px rgba(0, 0, 0, 0.36) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.chat-input > .btn-primary, :root[data-theme='aimee-dark'] .chat-cols form.chat-input > .btn-primary:disabled { background: rgba(232, 232, 234, 0.88) !important; color: #161618 !important; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='aimee'] .thread .md :is(th, td) { border-bottom-color: rgba(232, 232, 234, 0.09) !important; }
+  :root[data-theme='aimee'] .thread .md code { background: rgba(232, 232, 234, 0.06) !important; }
+  :root[data-theme='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *) { background: rgba(255, 255, 255, 0.055) !important; box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; }
+  :root[data-theme='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.13), 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px -4px rgba(0, 0, 0, 0.36) !important; }
+  :root[data-theme='aimee'] .chat-cols form.chat-input > .btn-primary, :root[data-theme='aimee'] .chat-cols form.chat-input > .btn-primary:disabled { background: rgba(232, 232, 234, 0.88) !important; color: #161618 !important; }
+}
+/* 도구 줄 글자 — 에이미 .picker-btn: 이름표(모델·러너)는 text-secondary, 값은 text-primary 500. 권한은 .tool-btn 한 줄(쉐브론 없음, 보통 굵기) */
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-k { color: var(--fg-2) !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-v { font-weight: 500 !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-perm .ce-btn > svg:last-child { display: none; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-perm:not(.perm-full) .ce-v { color: var(--fg-2) !important; font-weight: 400 !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-perm.perm-full .ce-v { font-weight: 400 !important; }
+/* 말풍선 안 인용 줄 — 번호 + 인용(12, 옅게) + 메모(13). 왼쪽 색 띠 없음(규칙집 2-13) */
+:root[data-theme^='aimee'] .thread .msg-user .msg-quote { background: rgba(0, 0, 0, 0.04); }
+:root[data-theme='aimee-dark'] .thread .msg-user .msg-quote { background: rgba(255, 255, 255, 0.05); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .thread .msg-user .msg-quote { background: rgba(255, 255, 255, 0.05); } }
+
+/* 경쟁 시안 입력창 아래 줄 — 크루 대화 입력 줄과 같은 한 줄(이름표 text-secondary 13, 값 단추 28, 사이 4). 모델이 둘째 줄로 꺾이던 결함(유건 2026-12-08 「모델 고르는쪽 어그러졌으니까」) */
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .compete-tools, :root[data-theme^='aimee'] form.chat-input > .compete-tools { padding: 8px 0 8px 12px !important; min-height: 44px !important; flex-wrap: nowrap !important; }
+:root[data-theme^='aimee'] .compete-tools .compete-k { font-size: 13px; color: var(--fg-2); white-space: nowrap; flex: none; padding: 0 2px 0 4px; }
+:root[data-theme^='aimee'] .compete-tools .compete-vs { font-size: 12px; color: var(--fg-3); padding: 0 2px; }
+:root[data-theme^='aimee'] .compete-tools .dropup-btn { height: 28px !important; padding: 0 8px !important; white-space: nowrap; max-width: 150px; }
+:root[data-theme^='aimee'] .compete-tools .dropup-btn > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

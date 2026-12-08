@@ -2839,11 +2839,11 @@ form.chat-input > .composer-tools { flex: 1 0 100%; order: 3; margin: 6px -6px -
 .quote-pop { position: fixed; z-index: 60; transform: translate(-50%, calc(-100% - 8px)); }
 .quote-pop-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow-float); }
 .quote-pop-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; width: min(360px, calc(100vw - 32px)); padding: 10px; border-radius: 16px; background: var(--g-float, var(--card)); box-shadow: var(--shadow-float); }
-.quote-pop-q { grid-column: 1 / -1; padding-left: 10px; border-left: 2px solid var(--fg-3); font-size: 12.5px; color: var(--fg-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.quote-pop-q { grid-column: 1 / -1; padding: 6px 10px; border-radius: 8px; background: var(--card-2); font-size: 12.5px; color: var(--fg-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .quote-pop-form input { min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--card-2); color: var(--fg); font: inherit; font-size: 13px; outline: none; }
 .quote-pop-add { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .quote-stack { display: grid; gap: 6px; width: 100%; padding: 6px 6px 2px; max-height: 168px; overflow-y: auto; scrollbar-width: none; }
-.quote-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--card-2); border-left: 2px solid var(--fg-3); }
+.quote-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--card-2); }
 .quote-chip-q { font-size: 12.5px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quote-chip-n { grid-column: 1; font-size: 12.5px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quote-chip > button { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-3); cursor: pointer; }
@@ -2851,9 +2851,11 @@ form.chat-input > .composer-tools { flex: 1 0 100%; order: 3; margin: 6px -6px -
 .quote-chip:not(:has(.quote-chip-n)) > button { grid-row: 1; }
 /* 보낸 인용 — 사용자 말풍선 안 인용 카드(#1226 quotes) */
 .msg-quotes { display: grid; gap: 6px; margin-bottom: 8px; }
-.msg-quote { display: grid; gap: 2px; padding: 6px 10px; border-left: 2px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); white-space: normal; }
-.msg-quote-q { font-size: 12.5px; opacity: .75; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.msg-quote-n { font-size: 13px; }
+.msg-quote { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; padding: 8px 8px 8px 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 6%, transparent); white-space: normal; }
+.msg-quote-no { grid-row: 1 / span 2; font-size: 12px; line-height: 18px; font-weight: 600; opacity: .55; font-variant-numeric: tabular-nums; }
+.msg-quote > :not(.msg-quote-no) { grid-column: 2; min-width: 0; }
+.msg-quote-q { font-size: 12px; line-height: 18px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-quote-n { font-size: 13px; line-height: 18px; }
 
 /* ==== 대화 작업 줄 · 답 아래 줄 · 실패 안내 — 에이미 Conversation 구조(유건 2026-12-08). 모든 테마 공통 ==== */
 .trace-line { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 13px; color: var(--fg-2); text-align: left; }

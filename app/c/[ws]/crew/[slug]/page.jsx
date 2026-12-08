@@ -1069,7 +1069,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
                 {(() => { const qv = m.quotes?.length ? { quotes: m.quotes, typed: m.typed } : parseQuoted(m.text); return qv ? (<>
                   <span className="msg-quotes">
                     {qv.quotes.map((q, j) => (
-                      <span key={j} className="msg-quote"><span className="msg-quote-q">{q.text}</span>{q.note && <span className="msg-quote-n">{q.note}</span>}</span>
+                      <span key={j} className="msg-quote"><span className="msg-quote-no">{j + 1}</span><span className="msg-quote-q">{q.text}</span>{q.note && <span className="msg-quote-n">{q.note}</span>}</span>
                     ))}
                   </span>
                   {qv.typed && <UserText text={qv.typed} />}

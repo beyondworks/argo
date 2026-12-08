@@ -331,16 +331,16 @@ export default function Compete({ params }) {
               <button className="btn btn-primary btn-icon" disabled={busy || !prompt.trim() || !pickedCrew || pickedModels.length < 2} aria-label={t('compete.start')}>
                 {busy ? <ArgoSpinner size={14} /> : <Icon name="send" size={15} />}
               </button>
-            <div className="composer-tools" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px 14px', flexWrap: 'wrap', padding: '0 6px', minWidth: 0 }}>
+            <div className="composer-tools compete-tools" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'nowrap', minWidth: 0 }}>
               {/* 라벨 열 공유 grid — 두 행의 박스 좌측 라인이 정렬된다(모델 선택 왼편 기준, 유건 지시 2026-07-21).
                   드롭다운은 전부 DropUp(위로 열림) — 하단 배치라 네이티브 select 팝업이 아래로 열려 잘렸다. */}
               {/* 크루·모델 선택을 한 줄로(유건 2026-08-23) — 좁으면 줄바꿈 */}
               {/* 그룹 minWidth:0 — flex 아이템 자동 최소치(내용 min-content)가 좁은 유효 폭(배율 2,
                   1280 창 실측 열 106 CSS px)에서 DropUp 바닥(148)을 그대로 전파해 문서 가로 넘침을
                   만든다(실측 1283>1264 → 해제 후 1264=1264). DropUp 자체 클램프(ui.jsx)와 한 세트. */}
-              <div style={{ display: 'flex', gap: '6px 14px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
-                <span className="microlabel">{t('compete.pick')}</span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
+                <span className="ce-k compete-k">{t('compete.pick')}</span>
+                <div style={{ display: 'flex', gap: 2, flexWrap: 'nowrap', alignItems: 'center', minWidth: 0 }}>
                   {/* 크루 1명 — 등록된 모든 크루 중 선택 */}
                   <DropUp value={pickedCrew} disabled={busy} width={220} placeholder="—"
                     groups={[{ items: agents.map((a) => ({ value: a.slug, label: `${a.name} · ${a.role}` })) }]}
@@ -349,8 +349,8 @@ export default function Compete({ params }) {
                     <Link href={`/c/${ws}`} style={{ fontSize: 12, color: 'var(--primary-strong)', fontWeight: 650 }}>{t('nav.hire')} →</Link>
                   )}
                 </div>
-                <span className="microlabel">{t('compete.pickModels')}</span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
+                <span className="ce-k compete-k">{t('compete.pickModels')}</span>
+                <div style={{ display: 'flex', gap: 2, flexWrap: 'nowrap', alignItems: 'center', minWidth: 0 }}>
                   {/* 슬롯 — 연결된 러너의 모델만, 러너별 그룹. 다른 슬롯이 고른 모델은 비활성(중복 방지). */}
                   {runners === null ? <Skeleton h={28} w={220} /> : (() => {
                     const connected = (runners ?? []).filter((r) => r.authed && !r.hidden && r.models?.length); // 숨김 러너(gemini)는 새 경쟁에 못 세운다
@@ -374,7 +374,7 @@ export default function Compete({ params }) {
                     return (<>
                       <DropUp value={pickedModels[0] ?? ''} disabled={busy} width={210} placeholder={t('compete.modelSlotPh')}
                         groups={slotGroups(0, false)} onChange={(v) => setModelSlot(0, v)} />
-                      <span className="microlabel" aria-hidden>vs</span>
+                      <span className="ce-k compete-vs" aria-hidden>vs</span>
                       <DropUp value={pickedModels[1] ?? ''} disabled={busy} width={210} placeholder={t('compete.modelSlotPh')}
                         groups={slotGroups(1, false)} onChange={(v) => setModelSlot(1, v)} />
                       {/* 3번째는 선택 — 앞 2개를 고른 뒤에만 열린다. 빈 값 선택 = 슬롯 비우기 */}
@@ -386,7 +386,7 @@ export default function Compete({ params }) {
               </div>
               {/* 안내 문장은 없앴다(유건 2026-09-02) — 비용 안내만 모델 2개 이상일 때 */}
               {pickedModels.length >= 2 && (
-                <p style={{ fontSize: 11, color: 'var(--warn)', margin: 0, minWidth: 0, flex: '1 1 200px', textAlign: 'right' }}>
+                <p className="compete-cost" style={{ fontSize: 12, color: 'var(--warn)', margin: '0 4px 0 auto', minWidth: 0, flex: 'none', whiteSpace: 'nowrap' }}>
                   {t('compete.costNote', { n: pickedModels.length })}
                 </p>
               )}

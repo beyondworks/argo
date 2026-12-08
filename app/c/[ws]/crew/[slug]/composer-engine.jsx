@@ -136,7 +136,7 @@ export function PermissionSelect({ ws, slug, disabled }) {
     </>
   );
   return (
-    <DropMenu label={label} disabled={disabled || perm === null} align="left" className={effFull ? 'perm-full' : ''}>
+    <DropMenu label={label} disabled={disabled || perm === null} align="left" className={effFull ? 'ce-perm perm-full' : 'ce-perm'}>
       {[['', 'followCompany'], ['ask', 'ask'], ['full', 'full']].map(([v, k]) => (
         <button key={k} type="button" role="menuitemradio" aria-checked={perm === v} data-close className="ce-item ce-item-2" onClick={() => save(v)}>
           <span className="ce-item-main"><b>{t(`perm.${k}`)}</b><span>{t(`perm.${k}.desc`, { state: t(company ? 'perm.full' : 'perm.ask') })}</span></span>
