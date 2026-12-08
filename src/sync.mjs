@@ -2056,7 +2056,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
       const remoteBuf = await pullBuf(rel); // 객체 없음이면 catch가 missing으로 건너뛴다 — 편집본은 로컬에 그대로(아래 catch 주석)
       if (isLedger(rel)) { // 원장 — 행 합집합 병합 후 양쪽 수렴
         const mBuf = mergeLedger(localBuf, remoteBuf);
-        await writeLocal(rel, mBuf, undefined, hashBuf(localBuf)); // 원장은 재확인 대상이 아니라 이 인자는 무시된다(guarded 주석) — 형식을 맞춰 둘 뿐
+        await writeLocal(rel, mBuf, undefined, hashBuf(localBuf)); // events·usage 원장은 재확인 대상이 아니라 이 인자가 무시된다. isFileLockedRel 원장(.task-acks.jsonl)은 잠금 안에서 재확인해 사이에 바뀌었으면 미룬다(guarded 주석)
         await upload(remoteKey(rel), sealFor(rel, mBuf));
         local[rel] = { m: Date.now(), s: mBuf.length, h: hashBuf(mBuf) };
         remote.files[rel] = local[rel]; merged++;
