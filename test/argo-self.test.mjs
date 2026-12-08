@@ -264,8 +264,8 @@ test('출처 판정 표 — 데스크톱 대화 라우트 표지 + 주인 혼자
 
 test('데스크톱 표지는 대화 라우트만 붙이고(요청 본문에서 받지 않는다) 재시도 재귀만 잇는다', () => {
   const route = readFileSync(new URL('../app/api/companies/[ws]/chat/route.js', import.meta.url), 'utf8');
-  assert.match(route, /const \{ slug, message, sessionId, attachments: rawAtt \} = await req\.json\(\);/, '본문에서 표지를 받지 않는다');
-  assert.match(route, /await chat\(ws, slug, message\.trim\(\), sessionId \|\| null, \{ attachments, ownerSeat: 'desktop',/);
+  assert.match(route, /const \{ slug, message, sessionId, attachments: rawAtt, quotes: rawQuotes \} = await req\.json\(\);/, '본문에서 표지를 받지 않는다(인용 quotes만 더 받는다 — src/chat-quotes.mjs)');
+  assert.match(route, /await chat\(ws, slug, text, sessionId \|\| null, \{ attachments, ownerSeat: 'desktop',/); // text = 인용이 없으면 message.trim() 그대로(test/chat-quotes.test.mjs가 행동으로 잠근다)
   const chatSrc = readFileSync(new URL('../src/chat.mjs', import.meta.url), 'utf8');
   assert.equal((chatSrc.match(/await chat\(wsId, agentSlug, userMsg, (?:sessionId|null), \{ __turnControl, from, source, ownerSeat,/g) ?? []).length, 8, '재시도 재귀 8곳(2026-10-15 같은 계정 codex 구독 회복의 같은 러너 1회 재시도 포함 — 크래시 재시도와 같은 인자로 표지를 잇는다)');
   assert.doesNotMatch(chatSrc.match(/chatOpts: \{[^}]*\}/)[0], /ownerSeat/, '도구 결과 후속 턴은 잇지 않는다(외부 결과가 담긴 턴)');

@@ -7,7 +7,9 @@ import { threadMtime, loadThread, appendTurn, beginTurn, resetThread, getDelegat
 import { getTurnStatus } from '../../../../../src/turn-status.mjs';
 import { pickLiveTrace, traceSummaries } from '../../../../../src/turn-trace.mjs';
 import { nudgeSync } from '../../../../../src/sync.mjs';
-import { guardCompany } from '../../../../auth.mjs';
+import { guardCompany, requestLang } from '../../../../auth.mjs';
+import { parseQuotes, composeQuoted } from '../../../../../src/chat-quotes.mjs';
+import { apiError } from '../../../../apimsg.mjs';
 
 export const maxDuration = 800; // 호스티드(Vercel Pro) 함수 상한 800 — SDK 턴(상한 없음)이 5분을 넘으면 옛 300은 HTTP가 먼저 죽었다. 로컬·상주·데스크톱은 무관, CLI 러너는 호스티드에서 안 돈다
 
@@ -47,10 +49,22 @@ export async function POST(req, { params }) {
   try {
     const { ws } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
-    const { slug, message, sessionId, attachments: rawAtt } = await req.json();
-    if (!slug || !message?.trim()) {
+    const { slug, message, sessionId, attachments: rawAtt, quotes: rawQuotes } = await req.json();
+    // 인용(quotes, src/chat-quotes.mjs) — 있으면 입력 글은 비어도 된다(인용만 보내기). 없으면(null·빈 배열 포함) 종전 경로 그대로:
+    // 화면이 늘 목록을 실어 보내도 인용이 없는 보통 글은 400이 아니다. 옛 화면이 인용을 글에 합쳐 보내는 경우도 여기서는 보통 글이다.
+    const hasQuotes = rawQuotes !== undefined && rawQuotes !== null && !(Array.isArray(rawQuotes) && rawQuotes.length === 0);
+    if (!slug || (!hasQuotes && !message?.trim())) {
       return Response.json({ error: 'slug와 message가 필요합니다' }, { status: 400 });
     }
+    let quoted = null; // { prompt, typed, quotes } — 서버가 만든 지시문(모든 러너가 같은 입력을 받는다)
+    if (hasQuotes) {
+      if (message !== undefined && message !== null && typeof message !== 'string') return apiError('chat_quotes_invalid', await requestLang());
+      const q = parseQuotes(rawQuotes);
+      if (!q.ok) return apiError(q.code, await requestLang());
+      const lang = (await loadCompany(ws).catch(() => ({}))).lang === 'en' ? 'en' : 'ko'; // 지시문은 회사 언어(러너에 가는 글)
+      quoted = { ...composeQuoted(message, q.quotes, lang), quotes: q.quotes };
+    }
+    const text = quoted ? quoted.prompt : message.trim(); // 러너에 넘기고 스레드 text로 남기는 글 — 인용이 없으면 종전과 같은 값
     // 첨부는 업로드 API가 발급한 vault/files/ 상대경로만 신뢰한다(경로 탈출 차단)
     const attachments = (Array.isArray(rawAtt) ? rawAtt : [])
       .filter((a) => typeof a?.rel === 'string' && a.rel.startsWith('files/') && !a.rel.includes('..'))
@@ -58,12 +72,13 @@ export async function POST(req, { params }) {
       .slice(0, 8);
     // 지시를 **먼저** 저장한다 — 답변을 기다리는 동안 새로고침하거나 페이지를 벗어나도 내가 쓴 글이
     // 그대로 남아 있어야 한다(신고 2026-08-02). 저장 실패는 턴을 막지 않는다(대화가 우선).
-    const turnId = await beginTurn(ws, slug, { userMsg: message.trim(), attachments })
+    const quoteRec = quoted ? { quotes: quoted.quotes, typed: quoted.typed } : {};
+    const turnId = await beginTurn(ws, slug, { userMsg: text, attachments, ...quoteRec })
       .catch((err) => { console.error(`[argo] 지시 선저장 실패(${ws}/${slug}):`, err?.message ?? err); return null; });
     if (turnId) nudgeSync(); // 다른 기기에도 곧바로 보이게
     let t;
     try {
-      if (!attachments.length && isStopCommand(message)) {
+      if (!attachments.length && !quoted && isStopCommand(message)) {
         const interrupted = await interruptTurn(ws, slug, { source: 'chat' });
         const lang = (await loadCompany(ws)).lang;
         t = { reply: lang === 'en'
@@ -74,7 +89,7 @@ export async function POST(req, { params }) {
         const relaxed = !(await getDelegationLimit(ws, slug));
         // ownerSeat — 이 라우트(데스크톱 1:1 대화, guardCompany가 회사 주인만 통과)에서 온 턴이라는 서버 표지. 에이전트가 설정을 바로 바꿀 수 있는 턴의 판정 재료다
         // (msgr-handoff settingsDirectTurn). 요청 본문에서 받지 않는다 — 화면이 보내는 값이 아니다.
-        t = await chat(ws, slug, message.trim(), sessionId || null, { attachments, ownerSeat: 'desktop', ...(relaxed ? { delegationRelaxed: true } : {}), ...(turnId ? { abortTag: turnId } : {}) }); // abortTag — 바로 보내기(chat/steer)가 정확히 이 턴을 고른다
+        t = await chat(ws, slug, text, sessionId || null, { attachments, ownerSeat: 'desktop', ...(relaxed ? { delegationRelaxed: true } : {}), ...(turnId ? { abortTag: turnId } : {}) }); // abortTag — 바로 보내기(chat/steer)가 정확히 이 턴을 고른다
       }
     } catch (e) {
       // 실패·중단 턴도 스레드에 남긴다 — 성공 뒤에만 저장하면 지시문이 새로고침에 증발하고 비용만
@@ -91,7 +106,7 @@ export async function POST(req, { params }) {
       // 캐리오버한다. 안 실으면 서버 보존분과 사본이 라운드마다 복제 누적된다(분리 검수 HIGH 시뮬레이션).
       // 기록 실패는 무증상으로 삼키지 않는다(scheduler·routines와 같은 규칙 — 검수 LOW).
       const traceId = typeof e?.traceId === 'string' ? e.traceId : null; // 실패·중단 턴도 작업 과정을 실패 줄에서 본다(chat()이 오류에 싣는다)
-      const saved = await appendTurn(ws, slug, { turnId, traceId, userMsg: message.trim(), failed, failedCode, failedOrigin, aborted, cancellationIncomplete, attachments })
+      const saved = await appendTurn(ws, slug, { turnId, traceId, userMsg: text, failed, failedCode, failedOrigin, aborted, cancellationIncomplete, attachments, ...quoteRec })
         .then(() => true)
         .catch((err) => { console.error(`[argo] 실패 턴 기록 실패(${ws}/${slug}):`, err?.message ?? err); return false; });
       if (saved) nudgeSync();
@@ -100,20 +115,20 @@ export async function POST(req, { params }) {
     }
     // handover 없는 턴(예: 예산 초과 안내)도 안전하게 — null 접근 크래시 방지
     const handover = t.handover ? { rel: relative(paths(ws).vault, t.handover.file), linked: t.handover.linked } : null;
-    await appendTurn(ws, slug, { turnId, userMsg: message.trim(), reply: t.reply, handover, sessionId: t.sessionId, attachments, steerFailed: t.steerFailed, traceId: t.traceId, artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback });
+    await appendTurn(ws, slug, { turnId, userMsg: text, ...quoteRec, reply: t.reply, handover, sessionId: t.sessionId, attachments, steerFailed: t.steerFailed, traceId: t.traceId, artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback });
     nudgeSync(); // 로컬 변경 즉시 다른 기기로 전파(준실시간 — 다음 대기 건너뜀)
     // 크루 길들이기(리서치 접목 F) — 이 라우트는 **사장 직접 대화의 단일 관문**이다(위임·루틴·쪽지
     // 미경유라 "직접 턴" 판정이 구조로 보장된다). 교정 감지는 fire-and-forget: 응답을 막지 않고,
     // 실패는 로그만(교정은 반복이 전제라 다음 기회에 잡힌다). 프리필터(corrections)가 교정 신호
     // 어휘 없는 턴을 LLM 호출 없이 걸러 비용을 막는다.
-    if (!isStopCommand(message)) import('../../../../../src/corrections.mjs')
+    if (quoted || !isStopCommand(message)) import('../../../../../src/corrections.mjs')
       .then(async ({ detectAndTrack }) => {
         const lang = (await loadCompany(ws).catch(() => ({}))).lang === 'en' ? 'en' : 'ko';
-        return detectAndTrack(ws, { userMsg: message.trim(), lang });
+        return detectAndTrack(ws, { userMsg: text, lang });
       })
       .catch((e) => console.error(`[argo] 교정 감지 실패(${ws}/${slug}):`, e?.message ?? e));
     const traces = t.traceId ? await traceSummaries(ws, slug, [t.traceId]).catch(() => ({})) : {}; // 방금 끝난 턴의 작업 과정 요약 — 화면이 답 아래 접힌 줄을 바로 그린다
-    return Response.json({ reply: t.reply, sessionId: t.sessionId, handover, artifacts: t.artifacts, ...(t.fellBack ? { fellBack: t.fellBack } : {}), ...(t.modelFallback ? { modelFallback: t.modelFallback } : {}), ...(t.steerFailed ? { steerFailed: t.steerFailed } : {}), ...(t.traceId ? { traceId: t.traceId, traces } : {}) }); // 폴백 안내를 그 턴에 즉시(검수 M1 — 폴링 병합이 같은 길이면 서버 사본을 안 받는다)
+    return Response.json({ reply: t.reply, sessionId: t.sessionId, handover, artifacts: t.artifacts, ...(t.fellBack ? { fellBack: t.fellBack } : {}), ...(t.modelFallback ? { modelFallback: t.modelFallback } : {}), ...(t.steerFailed ? { steerFailed: t.steerFailed } : {}), ...(t.traceId ? { traceId: t.traceId, traces } : {}), ...(quoted ? { userMsg: { text, typed: quoted.typed, quotes: quoted.quotes } } : {}) }); // 폴백 안내를 그 턴에 즉시(검수 M1 — 폴링 병합이 같은 길이면 서버 사본을 안 받는다)
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }

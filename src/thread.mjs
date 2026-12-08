@@ -133,12 +133,17 @@ export async function setThreadSummary(wsId, slug, scope, summary) {
   });
 }
 
+/** 인용(src/chat-quotes.mjs) — 사장 줄의 구조 필드. text는 러너에 넘긴 지시문 그대로(인용 머리 + 입력 글)라
+    맥락·동기화 dedup·메신저·옛 화면은 종전처럼 text만 읽는다. 새 화면은 quotes(인용 목록)와 typed(입력창에 쓴 글)로 인용 카드를 그린다.
+    인용이 없으면 아무 필드도 더하지 않는다(옛 줄 모양 그대로). */
+const quoteFields = (quotes, typed) => (Array.isArray(quotes) && quotes.length ? { quotes, typed: typeof typed === 'string' ? typed : '' } : {});
+
 /** 턴 시작 — 사장의 지시를 **답변을 기다리기 전에** 저장한다.
     예전엔 턴이 끝난 뒤에야 appendTurn으로 한꺼번에 저장했다. 그래서 답변을 만드는 동안에는 사장의 글이
     브라우저 메모리에만 있었고, 페이지를 벗어나거나 새로고침하면 **내가 쓴 글이 사라졌다가 답변이
     끝나야 다시 나타났다**(실사용 신고 2026-08-02). 오래 걸리는 턴일수록 오래 사라져 있는 셈이다.
     반환한 turnId로 나중에 같은 줄을 찾아 답변을 붙인다 — 새 줄을 밀어 넣지 않으므로 중복이 없다. */
-export async function beginTurn(wsId, slug, { userMsg, attachments, via, contextScope, src } = {}) {
+export async function beginTurn(wsId, slug, { userMsg, attachments, via, contextScope, src, quotes, typed } = {}) {
   const turnId = `t${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await lockThread(wsId, slug, async () => {
     const t = await loadThread(wsId, slug);
@@ -149,6 +154,7 @@ export async function beginTurn(wsId, slug, { userMsg, attachments, via, context
       ...(via ? { via } : {}),
       ...(contextScope ? { contextScope } : {}),
       ...(src ? { src } : {}), // 출처 표지(세션 메시지 — session-msg.mjs). 화면 카드와 맥락 줄이 이 값으로 화자·출처를 적는다
+      ...quoteFields(quotes, typed),
     });
     await writeJsonAtomic(file(wsId, slug), t);
   });
@@ -183,7 +189,7 @@ export async function appendTurn(wsId, slug, opts) {
 }
 // noContext = 화면에는 보이되 다음 턴 맥락(chat.mjs inThreadContext — 최근 대화·누적 요약)에는 싣지 않는 기록(루틴 실패 안내 — 에이전트가 한 말이 아니다).
 // traceId = 이 턴의 작업 과정 기록 id(turn-trace — 이 기기에만 저장). 줄에는 id만 싣는다(동기화돼도 다른 기기엔 기록 파일이 없어 답만 보인다).
-async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, sessionId, attachments, artifacts, via, actor, failed, aborted, cancellationIncomplete, fellBack, failedCode, failedOrigin, modelFallback, contextScope, steerFailed, noContext, traceId }) {
+async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, sessionId, attachments, artifacts, via, actor, failed, aborted, cancellationIncomplete, fellBack, failedCode, failedOrigin, modelFallback, contextScope, steerFailed, noContext, traceId, quotes, typed }) {
   return lockThread(wsId, slug, async () => {
     const t = await loadThread(wsId, slug); // 락 안에서 최신 상태를 다시 읽는다
     const ts = Date.now();
@@ -210,6 +216,7 @@ async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, 
       if (scope) m.contextScope = scope;
       if (noContext) m.noContext = true;
       if (attachments?.length) m.attachments = attachments;
+      if (quotes?.length && !m.quotes) Object.assign(m, quoteFields(quotes, typed)); // beginTurn이 이미 실었으면 그대로(같은 값)
       if (actor) m.actor = actor; // 팀 메신저: 사람 발화자 {uid,name} — who:'user'만으로는 누가 말했는지 구분 불가(MESSENGER-DESIGN.md)
       if (failed) m.failed = failed;
       if (failedCode) m.failedCode = failedCode; // 실패 코드 표(error-class.mjs) — UI가 chat.fail.<code>로 행동 안내를 그린다
@@ -227,7 +234,7 @@ async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, 
       // via = 사장이 직접 쓴 글이 아닌 배달 지시(crewmail·delegate·routine). who:'user'는 러너 프롬프트
       // 관점의 역할일 뿐인데 UI가 사장 말풍선으로 그려 "내가 쓴 게 아니거든"이 됐다(신고 2026-07-28).
       // aborted = 사장 지시 중단(사유 문자열과 별도 — 원문이 우연히 'aborted'여도 오판 없음, 재검수 MEDIUM).
-      { who: 'user', text: userMsg, ts, ...scoped, ...(attachments?.length ? { attachments } : {}), ...(via ? { via } : {}), ...(actor ? { actor } : {}), ...(failed ? { failed } : {}), ...(failedCode ? { failedCode } : {}), ...(failedOrigin ? { failedOrigin } : {}), ...(aborted ? { aborted: true } : {}), ...(cancellationIncomplete ? { cancellationIncomplete: true } : {}), ...(failed && traceId ? { traceId } : {}) },
+      { who: 'user', text: userMsg, ts, ...scoped, ...(attachments?.length ? { attachments } : {}), ...(via ? { via } : {}), ...(actor ? { actor } : {}), ...(failed ? { failed } : {}), ...(failedCode ? { failedCode } : {}), ...(failedOrigin ? { failedOrigin } : {}), ...(aborted ? { aborted: true } : {}), ...(cancellationIncomplete ? { cancellationIncomplete: true } : {}), ...(failed && traceId ? { traceId } : {}), ...quoteFields(quotes, typed) },
     );
     // 실패·중단 턴은 크루 답변이 없다 — 지시문만 사유(failed)와 함께 보존한다. 성공 뒤에만 저장하면
     // 실패 턴의 지시문이 새로고침에 증발하고 비용만 남는다(전수리뷰 2026-07-30 #1).
