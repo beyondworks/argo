@@ -934,9 +934,9 @@
   --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #f6f2e6 0%, transparent 62%), radial-gradient(900px 700px at 88% 92%, #cfcbc2 0%, transparent 60%), linear-gradient(135deg, #dedcd6, #c9c7c1); }
 @media (prefers-color-scheme: light) { :root[data-theme='aimee'] { --g-main-base: #ebeae6; --g-side-base: #ffffff; --g-insight-base: #ebeae6;
   --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #f6f2e6 0%, transparent 62%), radial-gradient(900px 700px at 88% 92%, #cfcbc2 0%, transparent 60%), linear-gradient(135deg, #dedcd6, #c9c7c1); } }
-:root[data-theme='aimee-dark'] { --g-main-base: #151517; --g-side-base: #1c1c1f; --g-insight-base: #17171a;
+:root[data-theme='aimee-dark'] { --g-main-base: #151517; --g-side-base: #0b0b0c; --g-insight-base: #17171a;
   --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #2a2a30 0%, transparent 62%), linear-gradient(135deg, #101012, #050506); }
-@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --g-main-base: #151517; --g-side-base: #1c1c1f; --g-insight-base: #17171a;
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --g-main-base: #151517; --g-side-base: #0b0b0c; --g-insight-base: #17171a;
   --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #2a2a30 0%, transparent 62%), linear-gradient(135deg, #101012, #050506); } }
 :root[data-theme^='aimee'] {
   --g-main: color-mix(in srgb, var(--g-main-base) calc(var(--g-main-a, 0.82) * 100%), transparent);
@@ -1303,3 +1303,114 @@
 :root[data-theme^='aimee'] .wrow-line > .wrow-title { flex: 0 1 auto; min-width: 0; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme^='aimee'] .wrow-line > .wrow-sub { flex: 1 1 0; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme^='aimee'] .wrow-main > .wprog { align-self: stretch; }
+
+/* ==== 리퀴드 글래스 재질(유건 2026-12-08 「카드 외곽선이나 입체감 등등 애플 네이티브 리퀴드 글래스 효과를 적용해줘… 지금껀 Aimee 테마를 '흉내낸 수준'」) ====
+   애플 Liquid Glass(macOS 26)의 다섯 겹을 CSS로: ① 반투명 면 + 블러·채도(뒤가 비침) ② 위쪽 반사광(면 위 40%에 옅은 빛)
+   ③ 반사 테두리(1px 고리, 왼쪽 위와 오른쪽 아래가 밝고 옆은 흐림 — 빛이 가장자리에서 굽는 모양) ④ 안쪽 하이라이트(위 1px 밝게, 아래 1px 어둡게 = 두께)
+   ⑤ 깊이 그림자(가까운 접지 그림자 + 먼 퍼짐). 누르면 0.97로 줄었다가 스프링으로 돌아온다(에이미 --g-spring).
+   카드(큰 면)는 ①~⑤, 알약(작은 단추)은 ①②④⑤(테두리 고리는 말풍선 도움말 ::after와 겹치지 않게 그림자로), 패널은 ②④ + 테두리선. */
+:root[data-theme^='aimee'] {
+  --lg-fill: rgba(255, 255, 255, 0.66);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 42%);
+  --lg-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0, rgba(0, 0, 0, 0.07) 22px, rgba(0, 0, 0, 0.08) 100%);
+  --lg-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(0, 0, 0, 0.03);
+  --lg-shadow: 0 1px 2px rgba(20, 24, 40, 0.05), 0 12px 30px -14px rgba(20, 24, 40, 0.24);
+  --lg-blur: blur(24px) saturate(1.8);
+  --lg-pill: rgba(255, 255, 255, 0.6);
+  --lg-pill-hover: rgba(255, 255, 255, 0.85);
+  --lg-pill-shadow: 0 1px 2px rgba(20, 24, 40, 0.08);
+  --lg-panel-hl: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --lg-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 20.1%, 1.043 22.4%, 1.044 24.9%, 1.023 30.2%, 1.006 37.5%, 0.998 46.6%, 1);
+}
+:root[data-theme='aimee-dark'] {
+  --lg-fill: rgba(255, 255, 255, 0.075);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0) 45%);
+  --lg-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0, rgba(255, 255, 255, 0.19) 22px, rgba(255, 255, 255, 0.18) 100%);
+  --lg-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.55);
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 36px -14px rgba(0, 0, 0, 0.7);
+  --lg-pill: rgba(255, 255, 255, 0.08);
+  --lg-pill-hover: rgba(255, 255, 255, 0.13);
+  --lg-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lg-panel-hl: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] {
+  --lg-fill: rgba(255, 255, 255, 0.075);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0) 45%);
+  --lg-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0, rgba(255, 255, 255, 0.19) 22px, rgba(255, 255, 255, 0.18) 100%);
+  --lg-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.55);
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 36px -14px rgba(0, 0, 0, 0.7);
+  --lg-pill: rgba(255, 255, 255, 0.08);
+  --lg-pill-hover: rgba(255, 255, 255, 0.13);
+  --lg-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lg-panel-hl: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+} }
+
+/* 카드 — 데크 위젯, 오른쪽 열 카드, 설정 카드, 입력창(대화·경쟁·회의), Ask Argo */
+:root[data-theme^='aimee'] :is(.wcard, .settings-page .card:not(.card .card), .chat-cols form.input-bar.chat-input:not(.deck-ask *)),
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .activity-card, .insight-empty, .card) {
+  position: relative;
+  background: var(--lg-sheen), var(--lg-fill) !important;
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: 0 !important;
+  box-shadow: var(--lg-inner), var(--lg-edge), var(--lg-shadow) !important;
+}
+/* 반사 테두리 고리 — 1px, 안쪽 내용 위에 겹쳐 그린다(누름은 통과) */
+:root[data-theme^='aimee'] :is(.wcard, .settings-page .card:not(.card .card), .chat-cols form.input-bar.chat-input:not(.deck-ask *))::before,
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .activity-card, .insight-empty)::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 2;
+  background: var(--lg-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-insight .activity-card:hover { background: var(--lg-sheen), var(--lg-pill-hover) !important; } }
+:root[data-theme^='aimee'] .deck-insight .activity-card:active { background: var(--lg-sheen), var(--lg-pill-hover) !important; }
+/* 입력 중에는 테두리 고리를 조금 더 밝게(초점) */
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: var(--lg-inner), 0 0 0 0.5px rgba(0, 0, 0, 0.14), var(--lg-shadow) !important; }
+
+/* 알약 — 머리 줄 단추·칩·카드 안 단추·예시·실패 줄 단추. 테두리 고리 대신 안쪽 하이라이트 + 바깥 0.5px 선 */
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .chip.wlink, .dside-pill:not(.primary):not(.danger), .ask-sub .chip, .msg-fail-btn, .chat-cols > .side-rail > :first-child) {
+  background: var(--lg-sheen), var(--lg-pill) !important;
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: 0 !important;
+  box-shadow: var(--lg-inner), var(--lg-edge), var(--lg-pill-shadow) !important;
+  transition: transform 300ms var(--lg-spring), background 120ms ease;
+}
+@media (hover: hover) { :root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .chip.wlink, .dside-pill:not(.primary):not(.danger), .ask-sub .chip, .msg-fail-btn, .chat-cols > .side-rail > :first-child):hover { background: var(--lg-sheen), var(--lg-pill-hover) !important; } }
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool, .chip.wlink, .dside-pill, .ask-sub .chip, .msg-fail-btn):active { transform: scale(0.97); }
+/* 주 알약(검정·흰) — 면은 그대로, 위 하이라이트와 깊이만 */
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool.on, .dside-pill.primary, .settings-page .btn-primary, .card-float .btn.btn-primary) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), var(--lg-edge), var(--lg-pill-shadow) !important; }
+
+/* 패널 — 사이드바·본문(머리 줄+본문)은 면 그대로 두고(유건 2026-12-08 「패널은 그대로 둬」) 위 가장자리 빛과 테두리선만 */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .side { box-shadow: var(--lg-panel-hl), inset 0 0 0 1px var(--g-hair), var(--lg-shadow) !important; }
+  :root[data-theme^='aimee'] .topbar { box-shadow: var(--lg-panel-hl), inset 1px 0 0 var(--g-hair), inset -1px 0 0 var(--g-hair), inset 0 1px 0 var(--g-hair) !important; }
+}
+
+/* 투명도 줄이기(손쉬운 사용) — 블러를 끄고 면을 불투명하게 */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme^='aimee'] :is(.wcard, .chat-cols form.input-bar.chat-input, .deck-insight .dside-card, .deck-insight .activity-card, .settings-page .card, .deck-head .deck-tool, .chip.wlink, .dside-pill, .ask-sub .chip, .msg-fail-btn) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--card) !important; }
+}
+@media (prefers-reduced-motion: reduce) { :root[data-theme^='aimee'] :is(.deck-head .deck-tool, .chip.wlink, .dside-pill, .ask-sub .chip, .msg-fail-btn) { transition: none; } }
+/* 깊이 그림자가 보드 칸 경계에서 네모나게 잘리던 것 — 칸은 넘침을 자르지 않고, 내용 자르기는 카드 자신이 한다(그림자는 자기 overflow에 안 잘림) */
+:root[data-theme^='aimee'] .board-w.fixed > .board-wbody { overflow: visible; }
+:root[data-theme^='aimee'] .board-w.fixed > .board-wbody > .wcard { overflow: hidden; }
+
+/* 에이미 홈과 나란히 잰 값(유건 2026-12-08 「이 둘을 비교해봐」, 에이미 캡처 픽셀: 위젯 면 #26262b · 테두리 #48484c 고른 1px · 오른쪽 열 카드는 면 없이 테두리만) */
+/* 오른쪽 열 카드 — 면을 깔지 않고 1px 선만(에이미 결정 대기·제안 카드). 그림자·블러 없음 */
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .insight-empty, .card) { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none !important; }
+:root[data-theme^='aimee'] .deck-insight .activity-card { box-shadow: none !important; }
+/* 알약 — 보조는 면 없이 1px 선(에이미 「취소」·「잠자기」), 주 단추는 화면에 하나만 채운다: 첫 결재 카드의 「승인」만 채우고 나머지는 선 */
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .dside-pill:not(.primary):not(.danger)) { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--lg-hair-pill) !important; }
+@media (hover: hover) { :root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .dside-pill:not(.primary):not(.danger)):hover { background: var(--g-hover) !important; } }
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .dside-pill:not(.primary):not(.danger)):active { background: var(--g-hover) !important; }
+:root[data-theme^='aimee'] .dside-list > .dcard ~ .dcard .dside-pill.primary { background: transparent !important; color: var(--fg) !important; box-shadow: inset 0 0 0 1px var(--lg-hair-pill) !important; }
+:root[data-theme^='aimee'] { --lg-hair-pill: rgba(0, 0, 0, 0.14); }
+:root[data-theme='aimee-dark'] { --lg-hair-pill: rgba(255, 255, 255, 0.16); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --lg-hair-pill: rgba(255, 255, 255, 0.16); } }
+/* 면 없는 오른쪽 열 카드는 위 반사광이 바탕에 묻혀 윗선이 사라졌다(라이트) — 고른 1px 선(에이미 결정 카드) */
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .insight-empty)::before { background: rgba(0, 0, 0, 0.1); }
+:root[data-theme='aimee-dark'] .deck-insight :is(.dside-card, .insight-empty)::before { background: rgba(255, 255, 255, 0.16); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .deck-insight :is(.dside-card, .insight-empty)::before { background: rgba(255, 255, 255, 0.16); } }
