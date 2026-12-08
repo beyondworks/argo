@@ -2877,3 +2877,52 @@ form.chat-input > .composer-tools { flex: 1 0 100%; order: 3; margin: 6px -6px -
 .msg-fail-btn:disabled { opacity: .5; cursor: default; }
 .ce-folder { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; max-width: 200px; background: transparent; font-size: 13px; }
 .ce-folder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ==== 아티팩트(2026-12-08) — 모든 테마 공통 골격. 에이미 룩 재질은 aimee-look.css ==== */
+.art-page { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.art-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.art-title { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.art-count { font-size: 13px; font-weight: 500; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.art-search { display: inline-flex; align-items: center; gap: 8px; height: 34px; width: min(300px, 100%); padding: 0 12px; border-radius: 999px; background: var(--card-2); color: var(--fg-3); }
+.art-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+.art-search button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-3); cursor: pointer; }
+.art-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--card-2); }
+.art-views button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-3); cursor: pointer; }
+.art-views button[aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); gap: 12px; }
+.art-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--border-soft); min-width: 0; }
+.art-card.skel { gap: 8px; }
+.art-thumb { display: block; width: 100%; aspect-ratio: 16 / 11; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--card-2); cursor: pointer; }
+.art-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.art-thumb-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; color: var(--fg-3); }
+.art-ext { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--fg-3); }
+.art-name { padding: 0 2px; font-size: 13.5px; font-weight: 500; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-meta { padding: 0 2px; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-acts { position: absolute; top: 16px; right: 16px; display: flex; gap: 4px; opacity: 0; transition: opacity 120ms ease; }
+.art-card:focus-within .art-acts { opacity: 1; }
+@media (hover: hover) { .art-card:hover .art-acts { opacity: 1; } }
+.art-card:active .art-acts { opacity: 1; }
+@media (hover: none) { .art-acts { opacity: 1; } }
+.art-act { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.art-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 80px 16px; color: var(--fg-3); text-align: center; word-break: keep-all; }
+.art-empty-title { margin: 4px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-2); }
+.art-empty-sub { margin: 0; font-size: 12.5px; }
+.art-list { display: flex; flex-direction: column; border-radius: 16px; background: var(--card); border: 1px solid var(--border-soft); overflow: hidden; }
+.art-row { display: grid; grid-template-columns: minmax(0, 3fr) 90px minmax(0, 1.4fr) 96px 72px 68px; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; font-size: 13px; color: var(--fg-2); border-top: 1px solid var(--border-soft); }
+.art-row.head { min-height: 36px; border-top: 0; font-size: 12px; color: var(--fg-3); }
+.art-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-row-name { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.art-row-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-row-name > svg { flex: none; color: var(--fg-3); }
+.art-row-acts { display: flex; justify-content: flex-end; gap: 4px; }
+.art-row .art-act { box-shadow: none; background: transparent; }
+@media (max-width: 720px) { .art-row { grid-template-columns: minmax(0, 1fr) 80px 68px; } .art-row > :nth-child(2), .art-row > :nth-child(3), .art-row > :nth-child(5) { display: none; } }
+.art-lightbox { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 32px; background: rgba(10, 10, 12, 0.55); }
+.art-lightbox-card { margin: 0; display: flex; flex-direction: column; gap: 10px; max-width: min(1100px, 100%); max-height: 100%; padding: 12px; border-radius: 18px; background: var(--card); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.5); }
+.art-lightbox-card img { display: block; max-width: 100%; max-height: calc(100vh / var(--z, 1) - 160px); object-fit: contain; border-radius: 10px; }
+.art-lightbox-card figcaption { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.art-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--card-2); color: var(--fg); font: inherit; font-size: 12.5px; text-decoration: none; cursor: pointer; white-space: nowrap; }
+/* 왼쪽 패널 — 아티팩트 메뉴 */
+.side-art-menu { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.side-art-field { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 8px; font-size: 13px; color: var(--fg-2); }
+.side-art-field select { min-width: 0; height: 30px; padding: 0 28px 0 12px; border: 0; border-radius: 999px; background-color: var(--card-2); color: var(--fg); font: inherit; font-size: 13px; -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>"); background-repeat: no-repeat; background-position: right 10px center; background-size: 13px; cursor: pointer; }

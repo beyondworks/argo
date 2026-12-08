@@ -1438,3 +1438,23 @@
    한 번만 줄인다: 칸은 대화 폭의 85%까지, 말풍선은 그 칸을 다 쓴다. 답 글·입력창은 이미 대화 폭(712) 그대로 */
 :root[data-theme^='aimee'] .chat-cols .thread .msg-wrap:has(> .msg-user) { max-width: 85% !important; }
 :root[data-theme^='aimee'] .chat-cols .thread .msg-user { max-width: 100% !important; }
+
+/* ==== 아티팩트(유건 2026-12-08 「Aimee 참고해서 '아티팩트' 새로 만들어줘」) — 에이미 아티팩트 결 + 리퀴드 글래스 카드 ==== */
+:root[data-theme^='aimee'] .side.on-artifacts :is(.side-team, .side-skel, .side-hire, .side-pending) { display: none !important; }
+:root[data-theme^='aimee'] .art-card, :root[data-theme^='aimee'] .art-list {
+  border: 0; background: var(--lg-sheen), var(--lg-fill);
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair), var(--lg-shadow);
+}
+:root[data-theme^='aimee'] .art-row { border-top-color: var(--lg-hair); }
+:root[data-theme^='aimee'] :is(.art-search, .art-views, .side-art-field select) { background-color: var(--g-note); }
+:root[data-theme^='aimee'] .art-views button[aria-pressed="true"] { background: var(--lg-pill-hover); box-shadow: inset 0 1px 0 var(--lg-hair-top), 0 0 0 0.5px var(--lg-hair); }
+:root[data-theme^='aimee'] .art-thumb { background: var(--g-note); }
+:root[data-theme^='aimee'] .art-lightbox-card { background: var(--glass-face); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-rim), 0 24px 60px -20px rgba(20, 24, 40, 0.35); }
+:root[data-theme^='aimee'] .art-pill { background: var(--lg-pill); box-shadow: inset 0 0 0 1px var(--lg-hair-pill); }
+@media (hover: hover) { :root[data-theme^='aimee'] .art-pill:hover { background: var(--lg-pill-hover); } }
+:root[data-theme^='aimee'] .art-pill:active { background: var(--lg-pill-hover); }
+/* 라이트 사이드바는 흰 면이라 흰 선택 상자가 묻혔다 — 옅은 잉크 면 */
+:root[data-theme^='aimee'] .side-art-field select { background-color: rgba(0, 0, 0, 0.05) !important; }
+:root[data-theme='aimee-dark'] .side-art-field select { background-color: rgba(255, 255, 255, 0.07) !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .side-art-field select { background-color: rgba(255, 255, 255, 0.07) !important; } }
