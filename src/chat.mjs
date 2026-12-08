@@ -2511,10 +2511,10 @@ ${lang === 'en'
         });
         Object.assign(usageMark, { cost: Number.isFinite(msg.total_cost_usd) ? msg.total_cost_usd : usageMark.cost, ms: Date.now(), tools: { ...toolCounts } });
         if (billed && runner !== 'openrouter' && Number.isFinite(msg.total_cost_usd)) costUsd = msg.total_cost_usd;
-        // 보낸 토큰 = 입력 + 캐시 읽기 + 캐시 쓰기(모델이 실제로 받은 맥락 전체), 받은 토큰 = 출력. 네이티브 엔진의 result usage는 실행 안에서 누적값이라
-        // 끼워 넣기로 result가 두 번 오면 마지막 값이 전체다 — SDK는 result마다 그 실행분이라 더한다(appendUsage가 result마다 그대로 적는 것과 같은 전제).
+        // 보낸 토큰 = 입력 + 캐시 읽기 + 캐시 쓰기(모델이 실제로 받은 맥락 전체), 받은 토큰 = 출력. 끼워 넣기로 result가 여러 번 오면 더한다 — 네이티브 엔진은
+        // result마다 그 몫만 싣고(native-query.mjs: 앞 result 뒤 usage를 비운다), SDK result도 그 실행분으로 본다(appendUsage가 result마다 그대로 적는 것과 같은 전제).
         const u = usageInOut(msg.usage);
-        if (u) turnUsage = nativeOn || !turnUsage ? u : { in: turnUsage.in + u.in, out: turnUsage.out + u.out };
+        if (u) turnUsage = turnUsage ? { in: turnUsage.in + u.in, out: turnUsage.out + u.out } : u;
       }
       const prevReply = reply; // 끼워 넣기로 이어진 실행은 result가 여러 번 온다 — 앞 답을 버리지 않고 아래에서 잇는다(보통 턴은 1회)
       if (msg.subtype === 'success') { reply = msg.result; resultIsError = !!msg.is_error; resultApiErrStatus = Number(msg.api_error_status) || 0; }

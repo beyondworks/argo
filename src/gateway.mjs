@@ -74,7 +74,7 @@ function makeJobHandler(wsId, { runChat = chat, session } = {}) {
         : await runChat(wsId, slug, prompt, null, { source: 'job', ...(job.from ? { notOwnerDirect: job.from } : {}), ...await briefingCtx(wsId, 'job', slug).then((c) => (c ? { mirrorCtx: c } : {})) }); // 결과가 공유 목적지로 나가면 그 범위 맥락만. from = 사장 직접 턴이 아닌 턴에서 건 작업(풀 오토 아님)
       await appendTurn(wsId, slug, {
         userMsg: `${jobHead(lang)}${title}`,
-        reply: t.reply, handover: t.handover, sessionId: t.sessionId, via: 'job', artifacts: t.artifacts, contextScope: t.contextScope,
+        reply: t.reply, handover: t.handover, sessionId: t.sessionId, via: 'job', artifacts: t.artifacts, contextScope: t.contextScope, runMeta: t.runMeta,
       }).catch(() => {});
       await appendEvent(wsId, { type: 'job', slug, title, status: 'done' }).catch(() => {});
       notify({ type: 'job', wsId, slug, title, ok: true, reply: t.reply, ...(t.msgr ? { msgr: t.msgr, msgrReply: t.msgrReply } : {}) });

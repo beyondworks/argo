@@ -164,11 +164,11 @@ const post = async (slug, message) => {
 };
 const lastCrew = async (slug) => (await loadThread(ws, slug)).messages.filter((m) => m.who === 'crew').at(-1);
 const sentModels = (from) => [...new Set(v.calls.slice(from).filter((c) => c.url.split('?')[0] === '/v1/messages').map((c) => c.body.model))];
-const checkMeta = (obj, { runner, model }, where) => {
+const checkMeta = (obj, { runner, model, calls = 1 }, where) => {
   assert.equal(obj.runner, runner, `${where} runner`);
   assert.equal(obj.model, model, `${where} model`);
   assert.ok(Number.isInteger(obj.ms) && obj.ms > 0, `${where} ms=${obj.ms}`);
-  assert.ok(obj.usage && obj.usage.in >= 120 && obj.usage.out >= 7 && obj.usage.in % 120 === 0, `${where} usage=${JSON.stringify(obj.usage)} (가짜 서버: 호출당 보냄 120 = 입력 100 + 캐시 읽기 20, 받음 7)`);
+  assert.deepEqual(obj.usage, { in: 120 * calls, out: 7 * calls }, `${where} usage (가짜 서버: 호출당 보냄 120 = 입력 100 + 캐시 읽기 20, 받음 7 — 벤더 호출 ${calls}번)`);
 };
 
 test('실제 SDK 턴(라우트 POST): 카드 러너·모델 그대로 — 답 줄과 응답에 deepseek / deepseek-v4-pro / 토큰 / 시간', async () => {
@@ -209,6 +209,7 @@ test('실제 SDK 턴 + 도구 1회: traces 요약에 kinds { read: 1 }, 옛 inde
   const r = await post('pro', 'READ-ME 노트를 읽어 줘');
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.ok(r.body.traceId, '작업 과정 기록이 저장됐다');
+  checkMeta(r.body, { runner: 'deepseek', model: 'deepseek-v4-pro', calls: 2 }, '도구 턴 응답'); // 도구 부름 + 도구 결과 뒤 답 = 벤더 호출 2번의 합
   const sum = r.body.traces[r.body.traceId];
   assert.equal(sum.n, 1, JSON.stringify(sum));
   assert.deepEqual(sum.kinds, { read: 1 });

@@ -355,7 +355,7 @@ export async function saveTrace(wsId, slug, data, { now = Date.now } = {}) {
   await withLock(`trace-index:${wsId}:${sanitizeFileSlug(slug)}`, async () => {
     const idx = await readJsonLenient(indexOf(wsId, slug), null);
     const items = idx && typeof idx.items === 'object' && idx.items ? idx.items : {};
-    const kinds = kindCounts(data.steps); // 줄이기 전 단계로 센다(200KB 상한이 가운데 단계를 빼도 종류 수는 그대로)
+    const kinds = kindCounts(data.steps); // 줄이기 전 단계로 센다(200KB 상한이 가운데 단계를 빼도 종류 수는 그대로). 1000단계를 넘어 수만 센 단계(dropped)는 종류를 몰라 빠진다 — 합 ≤ n
     items[data.id] = { n: body.n, ms: body.ms, ok: body.ok, at: body.endedAt ?? now(), source: body.source, ...(kinds ? { kinds } : {}) };
     const kept = await pruneTraces(dirOf(wsId, slug), items, { now });
     await writeJsonAtomic(indexOf(wsId, slug), { v: 1, items: kept });
