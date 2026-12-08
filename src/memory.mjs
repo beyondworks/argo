@@ -9,6 +9,7 @@ import { paths } from './workspace.mjs';
 import { GUIDE_NOTE } from './provision.mjs'; // 스캐폴드 안내 노트 — 자동 링크 후보에서 뺀다
 import { docMeta, localDay, noteDate, isOrgCopy } from './vaultdoc.mjs';
 import { loadDocsMeta, invalidatePath } from './memindex.mjs';
+import { maskSecretValues } from './secret-values.mjs'; // 일지에 저장된 비밀 값(설정 › 비밀 값)이 글자 그대로 남지 않게
 
 export { localDay, noteDate }; // 기존 호출·회귀 테스트 호환(판정 정본은 vaultdoc.mjs 한 곳)
 export { vaultDocs as vaultDocsForTest }; // 회귀 테스트용(조직 문서 미러 org/ 색인 범위 — G-2)
@@ -208,7 +209,7 @@ export async function saveHandover(wsId, agentSlug, userMsg, reply, label = agen
 
 ${body}
 `;
-  await appendFile(file, head + section);
+  await appendFile(file, maskSecretValues(head + section)); // 에이전트가 값을 답에 옮겨도 일지(기억 원수 층·동기화 대상)에는 가린 글만
   if (orgCopy) return null; // 볼트 색인(_index.md)에 넣지 않는다
   await updateIndex(wsId);
   return { file, linked: [] };

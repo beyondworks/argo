@@ -2,6 +2,7 @@
 // (runners.mjs 관심사 분리 2026-07-28 — 순환 방지 최하층: 형제 모듈을 임포트하지 않는다)
 
 import { execTurnFile } from './process-tree.mjs';
+import { maskSecretValues } from '../secret-values.mjs';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -95,6 +96,10 @@ const PROVIDER_AUTH_OWNERS = {
   KIMI_API_KEY: ['kimi'],
   DEEPSEEK_API_KEY: ['deepseek'],
 };
+/** 제공사 인증 변수 이름 목록 — 설정 › 비밀 값이 같은 이름을 받지 않게 한다(agent-secrets.mjs: 사용자 값이 러너 자격을 덮지 않게). */
+export const PROVIDER_AUTH_KEYS = Object.freeze(Object.keys(PROVIDER_AUTH_OWNERS));
+/** 명시 서버 시크릿 이름 — 같은 용도(agent-secrets.mjs 예약 이름). */
+export const EXPLICIT_SERVER_SECRET_KEYS = Object.freeze([...EXPLICIT_SERVER_SECRETS]);
 /** 서버 시크릿(+실행 러너 외 제공사 키)을 제거한 env 사본. runner 미지정 = 서버 시크릿만(기존 동작).
     runner 지정 = 그 러너 소유가 아닌 제공사 인증 변수도 제거 — 크로스 러너 키 상속 차단. (export: 회귀 테스트용) */
 export function scrubServerSecrets(env = process.env, runner = null) {
@@ -181,7 +186,8 @@ function maskJwt(s) {
 }
 // JWT를 먼저 가린다 — 옛 정규식은 한 번에 훑어 왼쪽에서 시작하는 JWT가 안쪽의 sk-ant-… 조각까지 통째로 삼켰다. 키 모양을 먼저 가리면 JWT 속 조각이 `sk-***`가 돼
 // `*`가 JWT를 끊어 머리(eyJ…)와 일부가 그대로 남는다(차분 퍼즈에서 40만 건 중 3건).
-export const maskKeyLike = (s) => maskJwt(String(s)).replace(KEY_LIKE_RE, 'sk-***');
+// 저장된 비밀 값(설정 › 비밀 값, secret-values.mjs)을 먼저 글자 그대로 가린다 — 모양 규칙은 사용자가 넣은 값의 꼴을 모른다. maskSecrets(secret-mask.mjs)도 이 함수를 지난다.
+export const maskKeyLike = (s) => maskJwt(String(maskSecretValues(String(s)))).replace(KEY_LIKE_RE, 'sk-***');
 
 /** 격리 홈 자격 파일 시드 — "어느 원본으로 시드했나"를 마커(.argo-seed-<name>)에 해시로 남겨,
     원본이 바뀌면(타 기기 재연결이 동기화로 도착, 호스트 재로그인 등) 파일을 재시드한다.

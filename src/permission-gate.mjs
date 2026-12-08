@@ -260,6 +260,7 @@ const HARD_HOME_PATHS = [
 const WS_DOT_FILES = new Set([
   // 회사 루트 직속(<ws>/.x)
   '.secrets.json', '.connector-secrets.json', // 자격(#213)
+  '.agent-secrets', // 설정 › 비밀 값(agent-secrets.mjs) — 회사 직속 .agent-secrets.json(암호문·메타)과 WS_ROOT 직속 .agent-secrets.key(열쇠)를 접두 하나로 덮는다. 값은 범위 안 에이전트 환경 변수로만 간다
   '.workroots.json', '.scaffold.json', '.sync-state.json', '.index.sqlite', '.import.status.json',
   '.failure-digest.json', // 실패 서명 다이제스트 상태(보고 시각) — 크루가 고치면 반복 실패 경보를 영구 침묵시킬 수 있다(#446 검수 D1)
   '.runner-health.json', // 주기 검진 상태(P1-2 후속) — 크루가 고치면 죽은 자격이 초록으로 위장되거나 과금 스로틀이 풀린다

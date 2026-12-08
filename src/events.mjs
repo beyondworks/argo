@@ -3,11 +3,12 @@
 // type: 'turn'(ok·source·gist·journalRel) | 'memory'(notes) | 'approval'(status) | 'crew'(op) | 'gateway'(op)
 // 파일 위치(옛 events.jsonl 또는 기기·월 조각)는 ledger.mjs가 정한다.
 import { appendFile } from 'node:fs/promises';
+import { maskSecretValuesDeep } from './secret-values.mjs';
 import { ledgerAppendPath, readLedgerLines } from './ledger.mjs';
 
 export async function appendEvent(wsId, event) {
   try {
-    const row = { ts: new Date().toISOString(), ...event };
+    const row = maskSecretValuesDeep({ ts: new Date().toISOString(), ...event }); // 저장된 비밀 값(설정 › 비밀 값)은 활동 기록에도 글자 그대로 남기지 않는다(분리 검수 L3)
     await appendFile(await ledgerAppendPath(wsId, 'events', row.ts), `${JSON.stringify(row)}\n`);
   } catch { /* 기록 실패가 본 흐름을 막으면 안 된다 */ }
 }

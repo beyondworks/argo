@@ -464,6 +464,7 @@ test('env 홈 부재 시 틸드 경로는 fail-closed(deny) — 확장 불가 = 
 // 기기 Auth 세션 access+refresh라 `cat` 한 줄이 계정 탈취였다).
 const DOT_ITEMS = [
   ['ws', '.secrets.json'], ['ws', '.connector-secrets.json'], ['ws', '.workroots.json'],
+  ['ws', '.agent-secrets.json'], ['root', '.agent-secrets.key'], // 설정 › 비밀 값 — 암호문·메타와 열쇠(2026-12-09)
   ['ws', '.scaffold.json'], ['ws', '.sync-state.json'], ['ws', '.index.sqlite'],
   ['ws', '.import.status.json'], ['ws', '.gw-queue-slack/job1.json'], ['ws', '.gw-offset-slack'],
   ['ws', '.msgr-cc/crew-receipt.json'],

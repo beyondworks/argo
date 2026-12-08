@@ -45,6 +45,8 @@ import { callConnectorTool, connectorBriefing } from './connectors.mjs'; // 커�
 import { detectRunnerDenial, detectDenialNarration, denialNote, detectForcedRmRejection, forcedRmNote } from './runner-denial.mjs';
 import { setTurnStatus, clearTurnStatus, stageForTool, detailForTool } from './turn-status.mjs';
 import { createTrace, recordSdkMessage, recordCodexEvent, maskSecrets, safeDetail } from './turn-trace.mjs';
+import { secretEnvFor, markSecretsUsed, addSecretRequest, checkSecretName, listSecrets, inSecretScope, turnGetsSecrets, hideSecretsFromMcp, HELD_FOR_CONNECTORS } from './agent-secrets.mjs'; // 설정 › 비밀 값 — 주입·요청(request_secret)
+import { maskSecretValues, maskSecretValuesDeep, hasSecretValues } from './secret-values.mjs';
 import { registerTurn, withTurnControl, turnAbortedError } from './turn-abort.mjs';
 import { invalidateDetectCache, runnerPickReason, runnerPickReasonLine, reabsorbCodexFromHost, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, authExcludedNoRunnerMsg, crashHint, excludeWith, externalExec, isProcessCrash, lockupAction, reprovisionRunner, isGrokCreditError, grokCreditNotice, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, DEEPSEEK_DEFAULT_MODEL, OPENROUTER_DEFAULT_MODEL, RUNNERS, sdkEnvFor, runnerCredEnv, loadRunnerCred, verifyRunnerCred, runnerStatus, resolveRunner, maskKeyLike, isBilledRunner, isCliRunner, isOpenRouterCreditReply, isOpenRouterLimitReply, isSdkErrorReply, isSwallowedSdkError, runnerAuthNotice, isHiddenRunner, visibleRunnerIds, visibleRunnerNamesLine, onlyHiddenConnectedStatus, unsupportedMethodStatus, unsupportedMethodNotice, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL, CLI_CHAT_TURN_TIMEOUT_MS } from './runners.mjs';
 import { userAddressNote, turnUserName, userSetAddress } from './user-name.mjs'; // 에이전트가 사용자를 이름으로 부르기(T5) — 이름 출처·남의 이름 차단은 그 파일 한 곳
@@ -214,8 +216,8 @@ export function systemPromptFor(cardMd, wsRoot, skills, meta = {}, lang = 'ko', 
         ? 'For anything later than a few minutes out, schedule it with the schedule_task tool instead of assuming the clock is still accurate.'
         : '몇 분 뒤보다 나중의 일은 시계가 그대로일 거라 가정하지 말고 schedule_task 도구로 예약하라.')
     : (lang === 'en'
-        ? 'For anything later than a few minutes out, don\'t assume the clock is still accurate — schedule it by ending your reply with a directive block:\n```argo\n{"action":"schedule","every":"30m","title":"...","prompt":"what to do each run"}\n```\nUse "time":"09:00" (with optional "days":[1,3]) instead of "every" for a fixed hour. Handing work to a colleague asynchronously uses the same mechanism: {"action":"mail","to":"agent-slug","message":"..."}. Filing an approval works the same way: {"action":"approval","request":"what you want to do","reason":"why"}. Argo runs the block after your turn and appends the real result — never claim you scheduled or sent something without emitting the block.'
-        : '몇 분 뒤보다 나중의 일은 시계가 그대로일 거라 가정하지 마라. 예약이 필요하면 답변 끝에 지시 블록을 붙여라:\n```argo\n{"action":"schedule","every":"30분","title":"...","prompt":"매 실행마다 할 일"}\n```\n정해진 시각이면 "every" 대신 "time":"09:00"(요일은 "days":[1,3]). 동료에게 비동기로 일을 넘길 때도 같은 방식이다: {"action":"mail","to":"동료슬러그","message":"..."}. 결재를 올릴 때도 같다: {"action":"approval","request":"하려는 행동","reason":"왜"}. Argo가 턴이 끝난 뒤 블록을 실행하고 실제 결과를 답변에 덧붙인다 — **블록 없이 "예약했다 / 전달했다"고 말하지 마라.**');
+        ? 'For anything later than a few minutes out, don\'t assume the clock is still accurate — schedule it by ending your reply with a directive block:\n```argo\n{"action":"schedule","every":"30m","title":"...","prompt":"what to do each run"}\n```\nUse "time":"09:00" (with optional "days":[1,3]) instead of "every" for a fixed hour. Handing work to a colleague asynchronously uses the same mechanism: {"action":"mail","to":"agent-slug","message":"..."}. Filing an approval works the same way: {"action":"approval","request":"what you want to do","reason":"why"}. When a command needs an API key or password, never ask for it in chat: request it by name with {"action":"secret","name":"STRIPE_API_KEY","why":"what for"} — the owner adds it in Settings › Secrets and commands read it as $NAME from the next turn. Argo runs the block after your turn and appends the real result — never claim you scheduled or sent something without emitting the block.'
+        : '몇 분 뒤보다 나중의 일은 시계가 그대로일 거라 가정하지 마라. 예약이 필요하면 답변 끝에 지시 블록을 붙여라:\n```argo\n{"action":"schedule","every":"30분","title":"...","prompt":"매 실행마다 할 일"}\n```\n정해진 시각이면 "every" 대신 "time":"09:00"(요일은 "days":[1,3]). 동료에게 비동기로 일을 넘길 때도 같은 방식이다: {"action":"mail","to":"동료슬러그","message":"..."}. 결재를 올릴 때도 같다: {"action":"approval","request":"하려는 행동","reason":"왜"}. 명령에 API 키·암호가 필요하면 대화로 묻지 말고 이름으로 요청하라: {"action":"secret","name":"STRIPE_API_KEY","why":"어디에 쓰는지"} — 주인이 설정 › 비밀 값에서 넣으면 다음 턴부터 명령에서 $이름으로 읽힌다. Argo가 턴이 끝난 뒤 블록을 실행하고 실제 결과를 답변에 덧붙인다 — **블록 없이 "예약했다 / 전달했다"고 말하지 마라.**');
   // 커넥터(연결된 외부 서비스) — 같은 지시 블록의 tool 액션. **연결이 0이면 안내하지 않는다**:
   // 없는 능력을 광고하면 크루가 안 되는 것을 된다고 답한다(설계서 §2-2 SDK 표면의 등재 규칙과 같은 원칙).
   // 이름·상태 표기는 SDK 표면과 **같은 함수**(connectorNames)로 낸다 — 따로 쓰면 "[재연결 필요]"
@@ -765,6 +767,34 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
     },
   );
 
+  // 비밀 값 요청(에이미 request_secret과 같은 흐름) — 값이 필요하면 이름만 요청하고, 주인이 설정 › 비밀 값에서 넣는다. 값은 대화로 받지 않는다.
+  // 이미 범위 안에 있으면 "환경 변수 $NAME으로 쓰라"고만 답한다. 손님·팀 메신저 턴은 비밀 값을 받지 않으므로(agent-secrets turnGetsSecrets) 요청도 올리지 않는다.
+  const requestSecret = tool(
+    'request_secret',
+    lang === 'en'
+      ? 'When a command needs an API key, token or password, never ask for it in the chat and never print it: call this with the environment variable name (e.g. STRIPE_API_KEY) and why. The owner enters the value in Settings › Secrets (never in chat), and your commands then read it as $NAME. Do not echo, log or write the value anywhere.'
+      : '명령에 API 키·토큰·암호가 필요하면 대화로 값을 묻거나 출력하지 말고, 환경 변수 이름(예: STRIPE_API_KEY)과 이유로 이 도구를 불러라. 주인이 설정 › 비밀 값에서 값을 넣고(대화로는 받지 않는다), 그 뒤 명령에서 $이름으로 읽는다. 값을 echo·기록·파일에 쓰지 마라.',
+    { name: z.string(), why: z.string().optional() },
+    async ({ name, why }) => {
+      if (!turnGetsSecrets({ guest, mirror: !!mirrorCtx, mirrorKind: mirrorCtx?.kind ?? null })) return text(lang === 'en'
+        ? 'Secrets are not available in this conversation (team messenger or someone other than the owner). Do not ask for the value here; tell the user the owner can run this from their own Argo chat.'
+        : '이 대화(팀 메신저 또는 주인이 아닌 사람의 요청)에서는 비밀 값을 쓸 수 없다. 여기서 값을 묻지 말고, 주인이 자기 Argo 대화에서 시키면 된다고 안내하라.');
+      let n;
+      try { n = checkSecretName(name, lang); } catch (e) { return text(String(e.message)); }
+      if (HELD_FOR_CONNECTORS.includes(n)) return text(lang === 'en'
+        ? `${n} is held for a connector and is never given to commands. Use that connector's tool instead.`
+        : `${n}은(는) 커넥터 전용 값이라 명령 환경으로 주지 않는다. 그 커넥터의 도구를 써라.`);
+      const it = (await listSecrets(wsId).catch(() => [])).find((x) => x.name === n);
+      if (it?.stored && inSecretScope(it, fromSlug)) return text(lang === 'en'
+        ? `${n} is already stored. Use it as the environment variable $${n} in commands (the value stays hidden). If it is empty in this turn, it was added after the turn started — it is set from the next turn.`
+        : `${n} 값은 이미 저장돼 있다. 명령에서 환경 변수 $${n}로 써라(값은 보이지 않는다). 이번 턴에 비어 있으면 턴이 시작된 뒤 넣은 값이라 다음 턴부터 들어간다.`);
+      await addSecretRequest(wsId, { name: n, agent: fromSlug, why: why ?? '' }, lang).catch(() => {});
+      return text(lang === 'en'
+        ? `Asked the owner for ${n}. The owner adds it in Settings › Secrets — never ask for the value in chat. Tell the user in one line, then go on without it or wait; from the next turn after it is added, commands read it as $${n}.`
+        : `주인에게 ${n} 값을 요청했다. 주인이 설정 › 비밀 값에서 넣는다 — 대화로 값을 묻지 마라. 사용자에게 한 줄로 알리고, 이 값 없이 진행하거나 기다려라. 값이 들어간 다음 턴부터 명령에서 $${n}로 읽힌다.`);
+    },
+  );
+
   // G-4 조직 문서 제안 — 팀 메신저 조직 턴에서만. 크루는 문서를 직접 쓰지 못하고 제안만 한다; 승인(범위의 관리자)이 나면 서버가 문서를 만들거나 갱신한다.
   const proposeOrgDoc = tool(
     'propose_org_doc',
@@ -1291,7 +1321,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
   ) : null;
 
   const tools = [
-    requestApproval, requestToolInstall, updateProfile, hireCrew, scheduleTask, listRoutines, cancelRoutine, startLongTask,
+    requestApproval, requestSecret, requestToolInstall, updateProfile, hireCrew, scheduleTask, listRoutines, cancelRoutine, startLongTask,
     ...(mirrorCtx?.kind === 'msgr' ? [proposeOrgDoc] : []), // 팀 메신저 채널 턴에만 — 조직 문서 제안(G-4). sink(네이티브 엔진)도 같은 배열을 받는다
     argoStatus, argoHelp, argoSettingsTool, // 아르고 자기 인식 — 모든 턴(손님·설정 판정은 처리기 안)
     goalHeartbeat, ...(goalCheckin ? [goalCheckin] : []), // 목표 하트비트 — 만들기·목록·멈춤(모든 턴, 판정은 처리기 안), 회차 보고(회차 턴에만)
@@ -1464,8 +1494,10 @@ export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}
     if (own && typeof opts.mentionSkip === 'string') control.mentionSkip = opts.mentionSkip; // 세션 메시지 받는 턴 — 답이 자동으로 가는 상대(session-msg runIncoming)에게는 @줄을 또 보내지 않는다
     const trace = control.trace;
     try {
-      const r = await runChat(wsId, agentSlug, userMsg, sessionId, { ...opts, __turnControl: control });
+      const r = maskTurnResult(await runChat(wsId, agentSlug, userMsg, sessionId, { ...opts, __turnControl: control }));
       if (!own) return r;
+      // 비밀 값 마지막 사용 시각 — 이 턴이 값을 받았고 도구를 실제로 썼을 때만(유휴 턴은 쓰기 0). 실패는 턴 결과를 바꾸지 않는다.
+      if (control.secretNames?.length && trace.toolCount > 0) await markSecretsUsed(wsId, control.secretNames).catch(() => {});
       await sendReplyMentions(wsId, agentSlug, r, control);
       await trace.finish({ ok: true });
       return trace.kept && r && typeof r === 'object' ? { ...r, traceId: trace.id } : r;
@@ -1477,6 +1509,12 @@ export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}
       throw e;
     }
   }, { source, tag: opts.abortTag ?? null });
+}
+
+/** 턴 결과의 글 칸에서 저장된 비밀 값을 가린다(secret-values.mjs) — 답은 화면·메신저·텔레그램으로 바로 나가므로 기록 파일(thread.mjs)만 가리면 늦다. */
+function maskTurnResult(r) {
+  if (!r || typeof r !== 'object' || !hasSecretValues()) return r;
+  return { ...r, ...(typeof r.reply === 'string' ? { reply: maskSecretValues(r.reply) } : {}), ...(r.handover != null ? { handover: maskSecretValuesDeep(r.handover) } : {}) };
 }
 
 /** 턴의 마지막 답 글에서 @이름 줄을 세션 메시지로 보낸다 — 논리 턴 하나에 한 번(바깥 프레임). runChat이 control.mention에 이 턴의 사슬 값을 실어 둔다(조건 밖이면 null).
@@ -1504,6 +1542,11 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   // 손님 턴 — 크루 주인이 아닌 사람이 시킨 메신저 턴(isGuestCtx, fail-closed). 주인의 몸(파일·셸·웹·커넥터·브라우저·도구 설치·예약)에
   // 손대지 않고 방 대화로 답하며, 필요한 일은 주인에게 결재로 올린다(규칙 7·9). 아래 강제 지점이 전부 이 한 값을 본다.
   const guest = isGuestCtx(mirrorCtx);
+  // 설정 › 비밀 값(agent-secrets.mjs) — 이 에이전트 범위 안의 값만 도구 환경 변수로 준다. 손님·팀 메신저 턴은 0개(turnGetsSecrets).
+  // SDK·네이티브(sdkEnv → 셸·MCP 자식 shellEnv)와 CLI(cred.env → 러너 자식)에 같은 값을 싣는다. 꺼낸 값은 가림 목록(secret-values.mjs)에 적혀
+  // 대화 기록·작업 과정·상태 파일 쓰기에서 글자 그대로 가려진다. 마지막 사용 시각은 도구를 실제로 쓴 턴에서만(chat() 바깥 프레임) 적는다.
+  const turnSecrets = await secretEnvFor(wsId, agentSlug, { guest, mirror: !!mirrorCtx, mirrorKind: mirrorCtx?.kind ?? null, source }).catch(() => ({ env: {}, names: [] }));
+  if (turnSecrets.names.length && __turnControl) __turnControl.secretNames = [...new Set([...(__turnControl.secretNames ?? []), ...turnSecrets.names])];
   // 위임 상한 표 — delegationRelaxed(크루 대화 상한: 1:1 라우트·회의실·세션 메시지가 늘 넘긴다, 스위치 없음 2026-12-08)가 위임·쪽지·단계·프롬프트 안내를 한 번에 정한다.
   // 메신저 맥락이면 값이 무엇이든 켜짐(limitsFor). 위임받은 동료 턴·쪽지 배달 턴·재시도 재귀는 이 값을 그대로 이어 받는다.
   // 합계 예산(사용자 메시지 하나에서 이어지는 크루 턴 총량): 풀린 대화방의 첫 턴(hop 0)이 만들고, 위임받은 동료 턴(같은 객체)·재시도(opts)·쪽지 배달 턴(id → 레지스트리)이 이어 받는다.
@@ -1853,7 +1896,7 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
       // materialize는 **범위 필터 뒤** — node→우리 노드, npm 없는 기기의 npx→조달(npx.mjs).
       // 순서가 반대면 크루 카드 `mcp:` 범위로 곧 버려질 서버 때문에도 네트워크 조달(최대 195s)이
       // 턴 선두에 붙는다(분리 검수 2026-08-21 MED-3). SDK 경로와 같은 순서.
-      const scoped = await materializeMcpServers(scopeServers(allMcp, mcpScope));
+      const scoped = hideSecretsFromMcp(await materializeMcpServers(scopeServers(allMcp, mcpScope)), turnSecrets.names); // 비밀 값은 셸용 — 외부 MCP 자식은 받지 않는다(분리 검수 M3)
       // MCP를 실제로 받는 CLI = codex(config.toml)·gemini(settings.json, 2026-08-21). antigravity는 설정이
       // 호스트 HOME 전용(~/.gemini/config/mcp_config.json, 격리 홈 없음)이라 회사별 주입이 사용자 본인
       // 설정을 덮어쓴다 — 주입하지 않고 프롬프트에도 목록을 알리지 않는다(없는 도구 안내 금지).
@@ -1926,6 +1969,8 @@ ${lang === 'en'
       const promptFor = (outer) => outer(argvRunner ? fitContextSection(ctxParts, ctxHead, lang, roomIn(outer)) : contextSection(ctxParts, ctxHead, lang));
       __turnControl.check();
       const cred = await runnerCredEnv(wsId, runner); // 회사 자격(API키/OAuth) 우선, 없으면 호스트 로그인
+      // 비밀 값은 러너 자격 뒤에 싣지 않는다 — 예약 이름(agent-secrets.mjs RESERVED)이 러너 자격 이름과 겹치지 않게 막아 둬서 순서와 무관하지만, cred(null = 호스트 로그인)의 뜻은 바꾸지 않는다.
+      const cliCred = turnSecrets.names.length ? { ...(cred ?? {}), env: { ...(cred?.env ?? {}), ...turnSecrets.env } } : cred;
       // CLI 턴 상한 — 대화 턴 30분(행 방지, ARGO_CLI_TURN_TIMEOUT_MS로 조정 가능), 잡(장시간 작업 큐) 턴 6시간.
       // 옛 5분은 긴 사고 과정(extended thinking·xhigh 추론)을 도는 모델을 결과 직전에 죽였고, 같은 지시를
       // 다시 보내도 같은 자리에서 또 죽어 비용만 중복됐다(제보 2026-09-07: "5분 지나면 시간초과, 다시 시도해도
@@ -1948,13 +1993,13 @@ ${lang === 'en'
       const runPrompt = promptFor(withEarly);
       try {
         __turnControl.check();
-        reply = await cliExec({ runner, model: effModel, cwd: p.root, prompt: runPrompt, cred, signal: ac.signal, effort: turnEffort, workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
+        reply = await cliExec({ runner, model: effModel, cwd: p.root, prompt: runPrompt, cred: cliCred, signal: ac.signal, effort: turnEffort, workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
       } catch (e) {
         const gated = !!(effModel && effectiveModels(runner).find((m) => m.id === effModel)?.gated); // 오버레이 반영(MEDIUM-3)
         if (abortReg.wasAborted() || !gated || !GATED_MODEL_ERR_RE.test(String(e.message || e))) throw e;
         console.warn(`[argo] ${runner} 게이트 모델 접근 불가(${effModel}) — 기본 모델로 강등 재시도(${wsId}/${agentSlug})`);
         usedModel = ''; // '' = 러너 기본 모델
-        reply = await cliExec({ runner, model: '', cwd: p.root, prompt: runPrompt, cred, signal: ac.signal, effort: meta.effort ?? '', workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
+        reply = await cliExec({ runner, model: '', cwd: p.root, prompt: runPrompt, cred: cliCred, signal: ac.signal, effort: meta.effort ?? '', workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
         if (reply) {
           reply = (lang === 'en'
             ? `(This account doesn't have access to ${effModel} — a paid-plan-only model — so I answered with the runner's default model.)`
@@ -1979,7 +2024,7 @@ ${lang === 'en'
         doneText = [doneText, seg.directives.length || seg.bad.length ? [seg.clean, segNotes.join('\n')].filter(Boolean).join('\n\n') : reply].filter(Boolean).join('\n\n');
         doneModel = [doneModel, seg.directives.length || seg.bad.length ? seg.clean : reply].filter(Boolean).join('\n\n');
         try {
-          reply = await cliExec({ runner, model: usedModel, cwd: p.root, prompt: promptFor((ctx) => cliSteerPrompt(withEarly(ctx), doneText, texts, lang)), cred, signal: ac.signal, effort: usedModel ? turnEffort : (meta.effort ?? ''), workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent }) ?? '';
+          reply = await cliExec({ runner, model: usedModel, cwd: p.root, prompt: promptFor((ctx) => cliSteerPrompt(withEarly(ctx), doneText, texts, lang)), cred: cliCred, signal: ac.signal, effort: usedModel ? turnEffort : (meta.effort ?? ''), workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent }) ?? '';
         } catch (e) {
           if (abortReg.wasAborted() || e?.aborted) throw e;
           steerFailed = { texts, reason: String(e?.message || e).slice(0, 400) };
@@ -2176,7 +2221,7 @@ ${lang === 'en'
   // 크루별 MCP 범위 — 지정된 크루는 그 서버만 스폰·허용(불필요한 프로세스·권한 축소).
   // materialize는 범위 필터 **뒤**(CLI 경로와 같은 순서 — 분리 검수 MED-3: 버려질 서버 때문에
   // 네트워크 조달이 턴 선두에 붙지 않게): node→우리 노드, npm 없는 기기의 npx→조달본(npx.mjs).
-  servers = await materializeMcpServers(scopeServers(servers, mcpScope));
+  servers = hideSecretsFromMcp(await materializeMcpServers(scopeServers(servers, mcpScope)), turnSecrets.names); // 비밀 값은 셸용 — 외부 MCP 자식은 받지 않는다(분리 검수 M3)
   // ⚠ 설치된 MCP 서버를 allowedTools에 bare `mcp__<서버>`로 넣지 않는다 — SDK는 괄호 없는 bare
   // 항목을 canUseTool 상담 **전에** 자동 승인한다(벤더 sdk.mjs 원문·CLAUDE_SDK_CAN_USE_TOOL_SHADOWED).
   // 외부 MCP는 게이트(argPathsForbidden)를 지나야 한다. 죽은 mcpAllow 변수는 되돌리기 쉬운 형태라
@@ -2362,7 +2407,7 @@ ${lang === 'en'
   // try 밖에서 터지면 아래 catch의 자가치유(AUTH_ERR_RE)·사용자 언어 번역이 전부 미발동하고
   // 원문('grok token expired…')이 그대로 표면화된다(격리 서버 실측 2026-08-31).
   // SDK 러너(claude/glm) env — 회사 자격(API키/OAuth) 우선, 없으면 기존 폴백(claude=CLI/env, glm=호스트 GLM_API_KEY).
-  const sdkEnv = await sdkEnvFor(wsId, runner);
+  const sdkEnv = turnSecrets.names.length ? { ...(await sdkEnvFor(wsId, runner)), ...turnSecrets.env } : await sdkEnvFor(wsId, runner); // 비밀 값 — 위 turnSecrets 주석
   // 격리 전 버전이 사용자 ~/.claude에 남긴 세션을 이어 쓰는 첫 턴 — 격리 폴더로 복사해 맥락을 잇는다(원본 보존, 실패하면 종전 새 세션 재시도)
   if (!nativeOn && runner === 'claude' && resumeId && sdkEnv?.CLAUDE_CONFIG_DIR) await adoptLegacyTranscript(sdkEnv.CLAUDE_CONFIG_DIR, resumeId);
   if (!nativeOn) {
