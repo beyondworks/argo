@@ -9,7 +9,7 @@ import { paths } from './workspace.mjs';
 import { beginOneShot } from './turn-abort.mjs'; // 앱 셸 자동 업데이트의 작업 중 확인(app/api/app-busy)이 단발 실행도 세게
 import { loadCapabilities } from './capabilities.mjs';
 import { effectiveModels, normalizeModelId, loadRemoteCatalog, openrouterFallbackModel } from './runners/catalog-remote.mjs'; // 오버레이 반영(분리 검수 MEDIUM-3)
-import { runnerStatus, unsupportedMethodStatus, unsupportedMethodNotice, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, RUNNERS, authExcludedNoRunnerMsg, excludeWith, externalExec, grokCreditNotice, isGrokCreditError, isProcessCrash, isOpenRouterCreditError, isOpenRouterLimitError, isSwallowedSdkError, resolveRunner, runnerCredEnv, sdkEnvFor, visibleRunnerNamesLine, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL } from './runners.mjs';
+import { runnerStatus, unsupportedMethodStatus, unsupportedMethodNotice, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, DEEPSEEK_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, RUNNERS, authExcludedNoRunnerMsg, excludeWith, externalExec, grokCreditNotice, isGrokCreditError, isProcessCrash, isOpenRouterCreditError, isOpenRouterLimitError, isSwallowedSdkError, resolveRunner, runnerCredEnv, sdkEnvFor, visibleRunnerNamesLine, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL } from './runners.mjs';
 
 /** 단발 프롬프트 1회 실행 — resolveRunner로 가용 러너를 고르고(SDK 또는 벤더 CLI), 실패하면 그 러너를
     누적 제외하고 남은 가용 러너를 차례로 시도한다(스테일 자격 오탐 자가 치유 — chat.mjs의 인증 재시도와
@@ -101,6 +101,7 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
     // alias 목적지가 카탈로그에 없으면(add 누락, 1차 검수 M-1) 첫 유효 무료 모델로.
     const onboardFallback = () => openrouterFallbackModel(OPENROUTER_ONBOARD_MODEL);
     const osModel = runner === 'glm' ? GLM_DEFAULT_MODEL : runner === 'kimi' ? KIMI_DEFAULT_MODEL
+      : runner === 'deepseek' ? (known(want) ? want : DEEPSEEK_DEFAULT_MODEL)
       : runner === 'openrouter' ? (known(want) ? want : onboardFallback())
       : runner === 'grok' ? (known(want) ? want : GROK_DEFAULT_MODEL)
       : runner === 'gemini' ? (known(want) ? want : GEMINI_DEFAULT_MODEL)

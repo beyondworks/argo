@@ -15,7 +15,7 @@ const { saveRunnerCred, runnerCredEnv, glmEnv, kimiEnv, compatSdkEnv } = await i
 const ws = 'compat-iso'; await createCompany(ws, '격리', '사장', null, 'ko');
 
 test('호환 러너 4종의 턴 env에 CLAUDE_CONFIG_DIR(회사별 격리)·ENABLE_TOOL_SEARCH=false가 실린다', async () => {
-  for (const [runner, value] of [['openrouter', 'sk-or-x'], ['glm', 'glm-x'], ['kimi', 'kimi-x'], ['grok', 'xai-x']]) {
+  for (const [runner, value] of [['openrouter', 'sk-or-x'], ['glm', 'glm-x'], ['kimi', 'kimi-x'], ['deepseek', 'sk-ds-x'], ['grok', 'xai-x']]) {
     await saveRunnerCred(ws, runner, 'apikey', value);
     const { env } = await runnerCredEnv(ws, runner);
     assert.equal(env.ENABLE_TOOL_SEARCH, 'false', `${runner}: 도구 검색이 켜져 있으면 비 Anthropic 엔드포인트가 400을 낸다`);

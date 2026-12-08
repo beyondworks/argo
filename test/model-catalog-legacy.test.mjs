@@ -34,7 +34,9 @@ test('코드 대체표의 모든 항목이 생성 카탈로그에도 retire·ali
   const v = validateOverlay(doc);
   for (const [rid, map] of Object.entries(RETIRED_MODEL_ALIASES)) {
     for (const [from, { to, effort }] of Object.entries(map)) {
-      assert.ok(['low', 'medium', 'high', 'xhigh'].includes(effort), `${rid}/${from} 옛 기본 강도는 대체 모델도 받는 값`);
+      // 강도는 서버 기본 강도가 모델마다 다른 러너(Codex)만 적는다 — 적었으면 대체 모델도 받는 값이어야 한다.
+      if (effort !== undefined) assert.ok(['low', 'medium', 'high', 'xhigh'].includes(effort), `${rid}/${from} 옛 기본 강도는 대체 모델도 받는 값`);
+      if (rid === 'codex') assert.ok(effort, `${rid}/${from} Codex 대체는 옛 서버 기본 강도를 적는다(옮긴 카드가 말없이 얕아지지 않게)`);
       assert.ok(v.runners[rid].retire.includes(from), `${rid}/${from} retire`);
       assert.equal(v.runners[rid].alias[from], to, `${rid}/${from} alias`);
       assert.equal(RUNNERS[rid].models.some((m) => m.id === from), false, `${rid}/${from}는 코드 목록에서 빠져야 한다`);
@@ -49,8 +51,9 @@ test('Codex alias 목적지는 핀 0.157.1 옛 앱에서도 도는 모델이다 
 
 test('Gemini 2.5 새 계정 404(2026-10-14) — 옛 앱 목록에 3.8 Flash를 넣고 2.5를 옮기되, 첫 항목은 그대로 둔다', () => {
   const v = validateOverlay(doc);
-  assert.deepEqual(v.runners.gemini.alias, { 'gemini-2.5-pro': 'gemini-3.8-flash', 'gemini-2.5-flash': 'gemini-3.8-flash' });
-  assert.deepEqual(v.runners.gemini.retire, [], '2.5를 빼면 옛 앱 첫 항목이 무료 등급 없는 게이트 모델이 된다');
+  assert.equal(v.runners.gemini.alias['gemini-2.5-pro'], 'gemini-3.8-flash');
+  assert.equal(v.runners.gemini.alias['gemini-2.5-flash'], 'gemini-3.8-flash');
+  assert.equal(v.runners.gemini.retire.some((id) => id.startsWith('gemini-2.5')), false, '2.5를 빼면 옛 앱 첫 항목이 무료 등급 없는 게이트 모델이 된다');
   // 옛 앱(0.1.107) 코드 목록 그대로 — 2.5 둘이 앞, 3.8 Flash 없음
   const old = ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-3.1-pro-preview', 'gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3.7-flash'].map((id) => ({ id, label: id, ...(id.startsWith('gemini-3') ? { gated: true } : {}) }));
   const listed = applyOverlay('gemini', old, v);

@@ -61,14 +61,25 @@ export const LEGACY = {
   // 남겨 두면 2.5를 골라도 alias가 3.8로 돌린다. 연결 확인·모델 없는 카드는 옛 앱 코드 상수(2.5 Pro)라 원격으로 못 고친다 — 앱 업데이트(0.1.108)로.
   gemini: {
     add: [{ id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' }],
-    retire: [], // 빈 배열로 둔다 — 아래 생성 로그가 LEGACY 항목마다 retire.length를 읽는다(없으면 발행 잡이 exit 1)
-    alias: { 'gemini-2.5-pro': 'gemini-3.8-flash', 'gemini-2.5-flash': 'gemini-3.8-flash' },
+    // 2026-12-08: 3.5·3.7 Flash는 벤더가 3.6·3.8 Flash로 자동 연결한다(aistudio.google.com/docs/deprecations) — 목록에서 빼고 옮긴다.
+    // 2.5는 그대로 retire하지 않는다(위 이유). 3.5·3.7은 어느 옛 앱에서도 첫 항목이 아니라 빼도 러너 전환 기본값이 바뀌지 않는다.
+    retire: ['gemini-3.5-flash', 'gemini-3.7-flash'],
+    alias: { 'gemini-2.5-pro': 'gemini-3.8-flash', 'gemini-2.5-flash': 'gemini-3.8-flash', 'gemini-3.5-flash': 'gemini-3.6-flash', 'gemini-3.7-flash': 'gemini-3.8-flash' },
+  },
+  // 2026-12-08: Kimi K2.6·K2.7 Code 사용 중단(11-01 이후 가입자 차단, 12월 말 종료 예정 — platform.kimi.ai/docs/models). K3는 모든 옛 앱 목록에 있다(2026-07-19부터).
+  kimi: {
+    retire: ['kimi-k2.6', 'kimi-k2.7-code'],
+    alias: { 'kimi-k2.6': 'kimi-k3', 'kimi-k2.7-code': 'kimi-k3' },
   },
 };
+/** 원격 카탈로그에 칸을 싣는 러너 — v0.1.129까지의 앱이 아는 러너만. 그 판들의 validateOverlay는 모르는 러너 칸이 하나라도 있으면 오버레이 전체를 버린다
+    (그러면 위 LEGACY 별칭이 옛 앱에서 모두 사라진다). 새 러너(deepseek, 2026-12-08)는 싣지 않는다 — 별칭이 필요해지면 그 판들이 충분히 사라진 뒤 여기에 더한다.
+    test/model-catalog-legacy.test.mjs가 옛 판의 검사 규칙으로 생성물을 대조한다. */
+export const OVERLAY_RUNNERS_V1 = Object.freeze(['claude', 'codex', 'gemini', 'antigravity', 'kimi', 'openrouter', 'grok', 'glm']);
 const doc = {
   schema: SCHEMA,
   generatedAt: new Date().toISOString(),
-  runners: Object.fromEntries(Object.keys(RUNNERS).map((id) => [id, { add: [...(LEGACY[id]?.add ?? [])], retire: [...(LEGACY[id]?.retire ?? [])], alias: { ...(LEGACY[id]?.alias ?? {}) } }])),
+  runners: Object.fromEntries(Object.keys(RUNNERS).filter((id) => OVERLAY_RUNNERS_V1.includes(id)).map((id) => [id, { add: [...(LEGACY[id]?.add ?? [])], retire: [...(LEGACY[id]?.retire ?? [])], alias: { ...(LEGACY[id]?.alias ?? {}) } }])),
   baseline: Object.fromEntries(Object.entries(RUNNERS).map(([id, r]) => [id, r.models.map((m) => m.id).filter(Boolean)])),
 };
 if (!validateOverlay(doc)) throw new Error('생성한 오버레이가 스키마 검증을 통과하지 못했다');
