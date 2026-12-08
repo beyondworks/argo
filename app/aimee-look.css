@@ -1585,3 +1585,23 @@
 :root[data-theme^='aimee'] .vg-settings { padding: 14px; }
 :root[data-theme^='aimee'] .vg-settings .card { background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 4px !important; }
 :root[data-theme^='aimee'] .vg-settings .card::before { content: none !important; }
+/* 기억 구 캔버스 + 묶음 목록 + 산출물 파일 페이지(유건 2026-12-08 「파티클로 3D 구현까지 해줘 에이미랑 똑같이」 「산출물 누르면 페이지 열리고 페이지에서 다운로드」) */
+:root[data-theme^='aimee'] .vg-graph .mem-canvas { position: absolute; inset: 0; display: block; }
+:root[data-theme^='aimee'] .vg-cluster { display: flex; flex-direction: column; gap: 4px; padding: 14px; }
+:root[data-theme^='aimee'] .vg-cluster-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vg-cluster-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 0; border-radius: 10px; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+:root[data-theme^='aimee'] .vg-cluster-item b { font-size: 13.5px; font-weight: 600; }
+:root[data-theme^='aimee'] .vg-cluster-item span { font-size: 12px; line-height: 18px; color: var(--fg-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-cluster-item:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .vg-cluster-item:active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .vg-file { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px; }
+:root[data-theme^='aimee'] .vg-file-path { margin: 0; font-size: 11.5px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vg-file-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+:root[data-theme^='aimee'] .vg-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; color: var(--fg); font-size: 12.5px; font-weight: 500; text-decoration: none; box-shadow: inset 0 0 0 1px var(--lg-hair-pill); }
+:root[data-theme^='aimee'] .vg-pill.primary { background: var(--primary); color: var(--primary-fg); box-shadow: none; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-pill:not(.primary):hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .vg-pill:not(.primary):active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .vg-file-title { margin: 6px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; word-break: break-all; }
+:root[data-theme^='aimee'] .vg-file-meta { margin: 0; font-size: 12.5px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vg-file-img { display: block; max-width: 100%; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--lg-hair); background: var(--g-hover); }
+:root[data-theme^='aimee'] .vg-file-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 200px; border-radius: 12px; background: var(--g-hover); color: var(--fg-3); font-size: 12px; font-weight: 600; }
