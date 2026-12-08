@@ -67,6 +67,17 @@ export const API_MSG = {
   routine_verify_path_relative: { status: 400, ko: '완료 조건 경로는 회사 기억 안 상대경로만', en: 'Completion-check paths must be relative paths inside the company memory' },
   routine_verify_path_traversal: { status: 400, ko: '완료 조건 경로에 상위 탈출(..) 금지', en: 'Completion-check paths cannot go up a folder (..)' },
   routine_verify_files_max: { status: 400, ko: '완료 조건 파일은 5개까지', en: 'At most 5 completion-check files' },
+  // 홈 모듈 할 일·대기 작업(app/api/companies/[ws]/todos, src/todos.mjs, 2026-12-08) — ko는 엔진 문장 그대로
+  todo_op_invalid: { status: 400, ko: '알 수 없는 동작입니다', en: 'Unknown action' },
+  todo_bad_request: { status: 400, ko: '요청 형식이 올바르지 않습니다', en: 'The request is not in the right format' },
+  todo_kind_invalid: { status: 400, ko: '종류는 할 일(todo) 또는 대기 작업(queue)이어야 합니다', en: 'The type must be a to-do (todo) or queued work (queue)' },
+  todo_text_invalid: { status: 400, ko: '내용은 1~500자여야 합니다', en: 'The text must be 1 to 500 characters' },
+  todo_due_invalid: { status: 400, ko: '기한은 실제 날짜(YYYY-MM-DD)여야 합니다', en: 'The due date must be a real date (YYYY-MM-DD)' },
+  todo_agent_not_found: { status: 400, ko: '존재하지 않는 에이전트입니다', en: 'This agent does not exist' },
+  todo_limit: { status: 400, ko: '할 일·대기 작업은 1000개까지 둘 수 있습니다 — 끝낸 항목을 지운 뒤 다시 추가해 주세요', en: 'You can keep up to 1000 to-dos and queued items — remove finished ones and try again' },
+  todo_not_found: { status: 404, ko: '항목을 찾을 수 없습니다', en: 'Item not found' },
+  todos_load_failed: { status: 500, ko: '할 일 목록을 읽지 못했습니다 — 잠시 후 다시 열어 주세요', en: 'Could not read the to-do list — please reopen it shortly' },
+  todos_save_failed: { status: 500, ko: '할 일을 저장하지 못했습니다 — 잠시 후 다시 시도해 주세요', en: 'Could not save the to-do — please try again shortly' },
   // 크루 영입 — 이름이 회의실 내부 이름(room-)과 겹침(app/api/companies/[ws]/agents POST). 라우트는 이름이 든 문장도 error로 함께 내린다
   crew_slug_reserved: { status: 400, ko: '에이전트 이름이 회의실 내부 이름(room-)과 겹칩니다 — 다른 이름으로 영입해 주세요', en: "That agent name collides with the meeting room's internal name (room-) — please hire with a different name" },
   // 라우트 입력 검증(회사 설정·기억·크루 카드) — ko는 라우트가 내리던 문장 그대로
