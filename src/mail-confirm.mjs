@@ -16,16 +16,17 @@ import { GoogleError } from './google-account.mjs';
 
 export const CONFIRM_OPS = Object.freeze(['send', 'draftSend', 'purge']);
 export const CONFIRM_TTL_MS = 120_000;
-const MAX_PER_WS = 20, MAX_TOTAL = 500;
+const MAX_PER_WS = 20, MAX_TOTAL = 500, MAX_PER_MIN = 30; // 대기 상한(회사·전체) + 회사당 분당 발급 상한(사람은 분당 몇 번이면 충분하다)
 const HMAC_KEY = randomBytes(32); // 서버 토큰 서명 — 프로세스마다 새로(파일에 두지 않는다)
 const pending = new Map(); // nonce → { ws, op, account, digest, exp, bind, title, text, lang }
 const used = new Map();    // nonce → exp(쓴 것 — 「이미 썼다」를 알려 주려고 만료까지만)
+const issued = new Map();  // ws → [발급 시각] — 분당 상한
 const cerr = (code, status) => new GoogleError(code, status);
 
 let nowFn = () => Date.now();
 /** 시험 전용 — 시계 바꾸기(인자 없으면 원래대로) */
 export function _setConfirmClock(fn = null) { nowFn = fn ?? (() => Date.now()); }
-export function _confirmReset() { pending.clear(); used.clear(); }
+export function _confirmReset() { pending.clear(); used.clear(); issued.clear(); }
 
 export const sha = (x) => createHash('sha256').update(x).digest('hex');
 const s = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
@@ -63,6 +64,7 @@ const hmac = (msg) => createHmac('sha256', HMAC_KEY).update(msg).digest('hex');
 function sweep(now) {
   for (const [n, e] of pending) if (e.exp <= now) pending.delete(n);
   for (const [n, exp] of used) if (exp <= now) used.delete(n);
+  for (const [w, ts] of issued) { const keep = ts.filter((t) => t > now - 60_000); if (keep.length) issued.set(w, keep); else issued.delete(w); }
 }
 
 /** 확인 발급 — { nonce, op, account, digest, exp, mode, token? }. 계정 확인·bind 읽기는 호출부(mail.mjs) 몫. 꽉 차면 confirm_busy(429) */
@@ -70,7 +72,9 @@ export function issueConfirm(ws, op, account, body, { title = '', text = '', bin
   if (!CONFIRM_OPS.includes(op)) throw cerr('input', 400);
   const now = nowFn();
   sweep(now);
-  if (pending.size >= MAX_TOTAL || [...pending.values()].filter((e) => e.ws === ws).length >= MAX_PER_WS) throw cerr('confirm_busy', 429);
+  const recent = (issued.get(ws) ?? []).filter((t) => t > now - 60_000);
+  if (pending.size >= MAX_TOTAL || [...pending.values()].filter((e) => e.ws === ws).length >= MAX_PER_WS || recent.length >= MAX_PER_MIN) throw cerr('confirm_busy', 429);
+  issued.set(ws, [...recent, now]);
   const nonce = randomBytes(18).toString('base64url');
   const digest = confirmDigest(op, account, body, bind);
   const exp = now + CONFIRM_TTL_MS;

@@ -355,7 +355,9 @@ test('④ 영구 삭제 — confirm 필요, 전권 없으면 지우지 않고 sc
 test('⑤ 보내기·초안 — From은 계정 주소로 고정, 헤더 주입 차단, 초안 만들기·고치기·보내기·지우기, CSRF', async () => {
   const ws = await company();
   const A = await connect(ws, 'send@corp.com');
-  const r = await confirmed(ws, 'send', { account: A, from: 'ceo@other.com', to: 'x@y.com\r\nBcc: evil@z.com', subject: '안녕\r\nX-Evil: 1', text: '본문', attachments: [{ name: 'a.txt', type: 'text/plain', data: Buffer.from('hi').toString('base64') }] });
+  // 받는 사람 칸에 헤더를 끼우면 주소 목록으로 읽히지 않아 확인부터 거절(400)
+  assert.equal((await call(ws, 'confirm', { op: 'send', account: A, to: 'x@y.com\r\nBcc: evil@z.com', text: 'x' })).status, 400);
+  const r = await confirmed(ws, 'send', { account: A, from: 'ceo@other.com', to: 'x@y.com', subject: '안녕\r\nX-Evil: 1', text: '본문', attachments: [{ name: 'a.txt', type: 'text/plain', data: Buffer.from('hi').toString('base64') }] });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const sent = [...fake.user('send@corp.com').mail.msgs.values()].find((m) => m.id === r.data.id);
   assert.match(sent._raw, /^From: send@corp\.com\r$/m, 'From이 계정 주소가 아니다');

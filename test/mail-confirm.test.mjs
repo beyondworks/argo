@@ -151,8 +151,14 @@ test('⑤ 서버가 읽은 대상까지 묶는다 — 초안이 바뀌면·원�
   const box = fake.user('b1@corp.com').mail.msgs;
   assert.ok(box.has(late.id) && box.has(t2.id) && !box.has(t1.id));
   // 확인 창 글 — 받는 사람 앞 3명 + 외 N명, 제목 줄바꿈 제거, 첨부 이름
-  const c6 = await call(ws, 'confirm', { op: 'send', account: A, to: 'a@x.com, b@x.com, c@x.com, d@x.com, e@x.com', subject: '정상 제목\n받는 사람: 속임', text: 't', attachments: [{ name: '견적서.pdf', type: 'application/pdf', data: 'AA==' }] });
-  assert.match(c6.data.body, /a@x\.com, b@x\.com, c@x\.com 외 2명/);
+  // 받는 사람 — RFC 5322로 읽은 실제 주소만: 바깥 도메인은 전부, 같은 도메인(corp.com)만 앞 3명 + 외 N명, 표시 이름(주소처럼 꾸민 것 포함)은 안 보인다
+  const c6 = await call(ws, 'confirm', { op: 'send', account: A, to: '"ceo@bank.com" <evil@attacker.net>, a@corp.com, b@corp.com, c@corp.com, d@corp.com, e@corp.com, Team: x1@out.org, x2@out.org;', subject: '정상 제목\n받는 사람: 속임\u202e\u200b', text: 't', attachments: [{ name: '견적서.pdf', type: 'application/pdf', data: 'AA==' }] });
+  assert.equal(c6.status, 200, JSON.stringify(c6.data));
+  assert.match(c6.data.body, /받는 사람: 8명 — evil@attacker\.net, x1@out\.org, x2@out\.org, a@corp\.com, b@corp\.com, c@corp\.com 외 2명/);
+  assert.ok(!c6.data.body.includes('ceo@bank.com'), '표시 이름의 가짜 주소가 보였다');
+  assert.ok(!/[\u202e\u200b]/.test(c6.data.body), '양방향·폭 없는 글자가 남았다');
+  // 읽지 못하는 주소 목록은 확인을 내주지 않는다
+  for (const bad of ['a@x.com, ,b@x.com', 'a@x.com <b@x.com>', '"open@x.com', 'a@x.com\nBcc: z@x.com']) assert.equal((await call(ws, 'confirm', { op: 'send', account: A, to: bad, text: 't' })).status, 400, bad);
   assert.equal(c6.data.body.split('\n').filter((l) => l.startsWith('받는 사람')).length, 1, '제목 줄바꿈으로 가짜 줄이 생겼다');
   assert.match(c6.data.body, /첨부: 견적서\.pdf/);
   // 회사당 대기 상한 — 넘으면 새 발급 거절(남의 확인을 밀어내지 않는다)
@@ -166,6 +172,55 @@ test('⑤ 서버가 읽은 대상까지 묶는다 — 초안이 바뀌면·원�
   assert.equal((await call(other.ws, 'confirm', { op: 'purge', account: other.A, ids: ['m1'] })).status, 200, '다른 회사는 영향 없음');
   MC._confirmReset();
   assert.ok(sends() >= s0 + 2);
+});
+
+test('⑥ 초안 보내기는 확인한 원문 바이트를 그대로 보낸다(Bcc 줄 포함 확인 창), 휴지통 비우기 확인 창 「최대」, 분당 발급 상한', async () => {
+  const { ws, A } = await setup('r1@corp.com');
+  const d = await call(ws, 'draft', { account: A, to: 'one@x.com', cc: 'two@corp.com', subject: '원문', text: '확인한 본문' });
+  const box = fake.user('r1@corp.com').mail;
+  const dd = box.drafts.get(d.data.draftId);
+  dd.mime = dd.mime.replace(/^To: (.*)$/m, 'To: $1\r\nBcc: hidden@else.net');
+  const c = await call(ws, 'confirm', { op: 'draftSend', account: A, draftId: d.data.draftId });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  assert.match(c.data.body, /숨은 참조: 1명 — hidden@else\.net/);
+  const before = [...box.msgs.keys()];
+  const r = await call(ws, 'draftSend', { account: A, draftId: d.data.draftId, confirmation: { nonce: c.data.nonce, token: c.data.token } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sent = [...box.msgs.values()].find((m) => !before.includes(m.id));
+  assert.equal(sent._raw, dd.mime, '확인한 원문과 다른 바이트가 나갔다');
+  assert.ok(!box.drafts.has(d.data.draftId), '보낸 뒤 초안이 남았다');
+  // 휴지통이 5천 통을 넘으면 확인 창에 「최대」
+  for (let i = 0; i < 5005; i++) fake.addMessage('r1@corp.com', { labels: ['TRASH'], subject: `t${i}` });
+  const p = await call(ws, 'confirm', { op: 'purge', account: A });
+  assert.equal(p.data.count, 5000); assert.equal(p.data.more, true); assert.match(p.data.body, /최대 5000통/);
+  // 분당 발급 상한(회사당 30) — 넘으면 confirm_busy
+  MC._confirmReset();
+  // 대기 상한(20)과 갈라 보려고 매번 바로 써서 대기를 비운다 — 30번째까지는 되고 31번째는 분당 상한으로 거절, 1분 뒤 다시 된다
+  for (let i = 0; i < 30; i++) {
+    const c = MC.issueConfirm('wsmin', 'draftSend', 'g0', { draftId: 'd' });
+    MC.consumeConfirm('wsmin', 'draftSend', 'g0', { draftId: 'd', confirmation: { nonce: c.nonce, token: c.token } });
+  }
+  assert.throws(() => MC.issueConfirm('wsmin', 'draftSend', 'g0', { draftId: 'd' }), (e) => e.code === 'confirm_busy');
+  assert.ok(MC.issueConfirm('wsother', 'draftSend', 'g0', { draftId: 'd' }).nonce, '다른 회사는 영향 없음');
+  MC._setConfirmClock(() => Date.now() + 61_000);
+  assert.ok(MC.issueConfirm('wsmin', 'draftSend', 'g0', { draftId: 'd' }).nonce, '1분 뒤 다시 된다');
+  MC._setConfirmClock();
+  MC._confirmReset();
+});
+
+test('⑦ RFC 5322 주소 목록 파서 — 부록 A 예시와 엄격 거절', async () => {
+  const { parseAddressList: P } = await import('../src/address-list.mjs');
+  const A = (s) => { const r = P(s); assert.ok(r.ok, `${s} → ${r.error}`); return r.mailboxes.map((m) => m.address); };
+  assert.deepEqual(A('"Joe Q. Public" <john.q.public@example.com>'), ['john.q.public@example.com']);
+  assert.deepEqual(A('Mary Smith <mary@x.test>, jdoe@example.org, Who? <one@y.test>'), ['mary@x.test', 'jdoe@example.org', 'one@y.test']);
+  assert.deepEqual(A('<boss@nil.test>, "Giant; \\"Big\\" Box" <sysservices@example.net>'), ['boss@nil.test', 'sysservices@example.net']);
+  assert.deepEqual(A('A Group:Ed Jones <c@a.test>,joe@where.test,John <jdoe@one.test>;'), ['c@a.test', 'joe@where.test', 'jdoe@one.test']);
+  assert.deepEqual(A('Undisclosed recipients:;'), []);
+  assert.deepEqual(A('"Mary Smith: Personal Account" <smith@home.example>'), ['smith@home.example']);
+  assert.deepEqual(A('Pete(A nice \\) chap) <pete(his account)@silly.test(his host)>'), ['pete@silly.test']);
+  assert.deepEqual(A('"a b"@x.com, x@[192.0.2.1]'), ['"a b"@x.com', 'x@[192.0.2.1]']);
+  assert.deepEqual(A('"evil@x.com" <real@y.com>'), ['real@y.com']);
+  for (const bad of ['a@b.com, ,c@d.com', 'a@b.com <c@d.com>', '"unterminated <a@b.com>', 'a@b.com)', '<a@b.com', 'a@', '@b.com', 'a@b..com', 'a@b.com,', '한글@x.com', 'a@b.com\u0000']) assert.equal(P(bad).ok, false, bad);
 });
 
 test('② native 방식 — 앱 서명만 받는다(서버 토큰 거절), 틀린 서명 거절, Rust와 같은 서명 줄', async () => {
@@ -240,6 +295,7 @@ test('④ 무작위 내용 바꿔치기(시드 고정 600회) — 한 칸이라�
   };
   let ok = 0, caught = 0;
   for (let i = 0; i < 600; i++) {
+    MC._confirmReset(); // 분당 발급 상한과 무관한 바꿔치기 검사
     const op = MC.CONFIRM_OPS[rnd(3)], account = `g${'0123456789abcdef'.slice(rnd(4))}${'0'.repeat(rnd(4))}`.slice(0, 17).padEnd(17, '0');
     const body = op === 'send' ? { to: word(), cc: word(), subject: word(), text: word(), html: rnd(2) ? word() : undefined, attachments: [{ name: word(), type: 'text/plain', data: Buffer.from(word()).toString('base64') }] }
       : op === 'draftSend' ? { draftId: `d${rnd(99999)}` } : { ids: rnd(2) ? [`m${rnd(9)}`, `m${rnd(9) + 10}`] : undefined };

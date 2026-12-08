@@ -11,6 +11,7 @@
 //  - 부하: 화면이 보이는 동안 30초마다 sync 1회(계정 수와 무관하게 요청 하나) → 계정마다 history.list 1회(+ 바뀐 메일 수만큼 머리 읽기, 30통 넘으면 reset).
 import { googleCaller, googleEndpoint, SCOPE, GoogleError, accountAddress, startGoogleConnect, disconnectGoogleAccount, listGoogleAccounts, googleClient } from './google-account.mjs';
 import { CONFIRM_OPS, issueConfirm, consumeConfirm, confirmView, peekConfirm, sha } from './mail-confirm.mjs';
+import { parseAddressList } from './address-list.mjs';
 
 const fail = (code, status, extra) => new GoogleError(code, status, extra);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -231,14 +232,24 @@ async function messageOf(ws, gm, m) {
   };
 }
 
-/** 확인 창 글 도우미 — 줄바꿈·제어문자를 지운 한 줄 */
-const oneLine = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-/** 앞 n개 + 「외 N명/개」 */
+/** 확인 창 글 도우미 — 제어·서식 글자(\p{Cc}·\p{Cf}: 양방향 표시·폭 없는 글자 포함)와 줄바꿈을 지운 한 줄 */
+const oneLine = (v) => String(v ?? '').replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const more = (list, n, en, unit) => (list.length <= n ? list.join(', ') : `${list.slice(0, n).join(', ')} ${en ? `and ${list.length - n} ${unit}` : `외 ${list.length - n}${unit}`}`);
-/** 받는 사람 칸 → 주소 목록(앞 3명 + 외 N명). 주소 모양이 없으면 글 그대로(한 줄·80자) */
-function people(v, en) {
-  const list = (String(v ?? '').match(/[^\s<>,;"'()]+@[^\s<>,;"'()]+/g) ?? []).map((x) => x.slice(0, 80));
-  return list.length ? more(list, 3, en, en ? 'more' : '명') : oneLine(v).slice(0, 80);
+const domainOf = (addr) => String(addr).slice(String(addr).lastIndexOf('@') + 1).toLowerCase();
+/**
+ * 받는 사람 칸(헤더 값) → 확인 창 한 줄. RFC 5322 주소 목록으로 읽어(src/address-list.mjs) **실제 주소(addr-spec)만** 보인다 — 표시 이름은 쓰지 않는다.
+ * 계정과 다른 도메인(바깥) 주소는 줄이지 않고 전부, 같은 도메인 주소만 앞 3개 + 「외 N명」. 읽지 못하거나 제어·서식 글자가 든 주소면 input(400) — 확인을 내주지 않는다.
+ * 반환 { text, count } (count 0이면 text '')
+ */
+function recipients(header, account, en) {
+  const r = parseAddressList(String(header ?? ''));
+  if (!r.ok) throw fail('input', 400);
+  const addrs = r.mailboxes.map((m) => m.address);
+  if (addrs.some((x) => /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(x) || x.length > 320)) throw fail('input', 400);
+  const own = domainOf(account);
+  const outside = addrs.filter((x) => domainOf(x) !== own), inside = addrs.filter((x) => domainOf(x) === own);
+  const parts = [...outside, ...(inside.length ? [more(inside, 3, en, en ? 'more' : '명')] : [])];
+  return { count: addrs.length, text: addrs.length ? `${en ? `${addrs.length} — ` : `${addrs.length}명 — `}${parts.join(', ')}` : '' };
 }
 /** 보내기 bind — 원문 첨부(carry)는 지금 받은 바이트 해시(화면 첨부는 digest에 이미 데이터 해시가 있다) */
 async function sendBind(gm, body, msg) {
@@ -246,15 +257,32 @@ async function sendBind(gm, body, msg) {
   const carried = msg.attachments.slice(fresh);
   return carried.length ? { carry: carried.map((a) => ({ name: String(a.name ?? ''), type: String(a.type ?? ''), sha: sha(Buffer.isBuffer(a.bytes) ? a.bytes : Buffer.alloc(0)) })) } : null;
 }
-/** 초안 보내기 bind — 초안 원문(raw) 해시 + 확인 창에 보일 받는 사람·제목·첨부 수 */
-async function draftBind(gm, draftId) {
-  const d = await gm('GET', `/drafts/${gid(draftId)}?format=raw`);
-  const raw = String(d?.message?.raw ?? '');
-  if (!raw) throw fail('not_found', 404);
+/** 초안 원문 머리(접힌 줄을 편 뒤) — 같은 이름이 여러 줄이면 ', '로 잇는다 */
+function rawHeaders(raw) {
   const text = Buffer.from(raw, 'base64url').toString('utf8');
   const head = text.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ');
-  const h = (k) => decodeWords(new RegExp(`^${k}:[ \t]*(.*)$`, 'im').exec(head)?.[1] ?? '');
-  return { raw: sha(raw), to: h('To'), cc: h('Cc'), subject: h('Subject'), attachments: (text.match(/^Content-Disposition:\s*attachment/gim) ?? []).length };
+  const get = (k) => head.split(/\r?\n/).filter((l) => l.toLowerCase().startsWith(`${k.toLowerCase()}:`)).map((l) => l.slice(k.length + 1).trim()).join(', ');
+  return { get, attachments: (text.match(/^Content-Disposition:[ \t]*attachment/gim) ?? []).length };
+}
+const more_ = (names, en) => more(names, 5, en, en ? 'more' : '개');
+/** 휴지통 id 목록(최대 10쪽 5천 통). withMore면 { ids, more } */
+async function trashIds(gm, { withMore = false } = {}) {
+  const ids = [];
+  let pageToken = null, more = false;
+  for (let round = 0; round < 10; round++) {
+    const res = await gm('GET', `/messages?${new URLSearchParams({ labelIds: 'TRASH', includeSpamTrash: 'true', maxResults: '500', ...(pageToken ? { pageToken } : {}) })}`);
+    ids.push(...(res?.messages ?? []).map((m) => String(m.id)).filter((id) => /^[A-Za-z0-9_-]{1,200}$/.test(id)));
+    if (!(pageToken = res?.nextPageToken ?? null)) break;
+    if (round === 9) more = true;
+  }
+  return withMore ? { ids, more } : ids;
+}
+/** 초안 원문 — { raw(base64url), threadId, hash } */
+async function draftRaw(gm, draftId) {
+  const d = await gm('GET', `/drafts/${gid(draftId)}?format=raw`);
+  const raw = String(d?.message?.raw ?? '');
+  if (!raw || !/^[A-Za-z0-9_-]+=*$/.test(raw)) throw fail('not_found', 404);
+  return { raw, threadId: d?.message?.threadId ?? null, hash: sha(raw) };
 }
 
 /** 변경분 받기(계정 하나) — since 없으면 지금 변경 번호만(primed), 기록 만료(404)·너무 많이 바뀜이면 reset */
@@ -380,8 +408,9 @@ export const MAIL_OPS = {
     return { total: Number((await gm('GET', '/labels/TRASH'))?.messagesTotal ?? 0) };
   },
   /**
-   * 영구 삭제 — 되돌릴 수 없다. 화면 확인 창을 거친 요청(confirm: 'purge')만, Gmail 휴지통에 지금 있는 메일만 지운다.
-   * 전권(mail.google.com) 범위가 없으면 아무것도 하지 않고 scope_needed. ids 없으면 휴지통 전체를 500통씩 최대 10쪽(5천 통), 남으면 more.
+   * 영구 삭제 — 되돌릴 수 없다. 화면 확인 창(confirm: 'purge') + 1회용 확인(confirmation)이 있어야 하고, Gmail 휴지통에 지금 있는 메일만 지운다.
+   * 전권(mail.google.com) 범위가 없으면 아무것도 하지 않고 scope_needed. ids가 있으면 그 메일(1000통까지), 없으면 **확인 때 묶은 휴지통 목록**을
+   * 지금 휴지통 목록(최대 10쪽 5천 통)과 겹친 것만 지운다(확인 뒤 들어온 메일·꺼낸 메일은 남는다). 확인은 지우기 직전에 쓴다.
    * keep = 화면에서 꺼냈지만 untrash가 아직 안 나간 메일(지우지 않는다).
    */
   async purge(ws, { account, ids, keep, confirm, confirmation } = {}) {
@@ -390,21 +419,21 @@ export const MAIL_OPS = {
     if (ids !== undefined && !(Array.isArray(ids) && ids.length)) throw fail('input', 400);
     const want = ids === undefined ? null : set(ids), skip = keep === undefined ? new Set() : set(keep);
     const gm = await gmailFor(ws, account, SCOPE.purge); // 범위 없으면 여기서 scope_needed — 확인을 쓰기 전에 멈춘다
-    // 사람이 확인한 바로 그 대상만 한 번(mail-confirm.mjs). 휴지통 전체는 확인 때 읽어 둔 id 목록(bind)만 지운다 — 그 뒤 휴지통에 들어온 메일은 지우지 않는다
-    const bound = consumeConfirm(ws, 'purge', account, { ids, keep, confirmation }, { storedBind: true });
+    const pend = peekConfirm(ws, { confirmation });
+    // 지금 휴지통 목록(지우기 대상 확인용) — 메일마다 묻지 않고 목록으로
+    const inTrash = new Set(await trashIds(gm));
+    const targets = want ? [...want] : (pend.op === 'purge' && Array.isArray(pend.bind?.trash) ? pend.bind.trash : []);
+    const doomed = targets.filter((id) => !skip.has(id) && inTrash.has(id));
+    // 사람이 확인한 바로 그 대상만 한 번 — 지우기 직전에 쓴다(위 준비가 실패하면 확인은 그대로)
+    consumeConfirm(ws, 'purge', account, { ids, keep, confirmation }, { storedBind: true });
     let deleted = 0;
-    const del = async (batch) => {
+    for (let i = 0; i < doomed.length; i += 500) {
+      const batch = doomed.slice(i, i + 500);
       try { await gm('POST', '/messages/batchDelete', { body: { ids: batch } }); } catch (e) { throw Object.assign(e, { deleted }); }
       deleted += batch.length;
       for (const id of batch) cacheDrop(ws, account, id);
-    };
-    const targets = want ? [...want] : (bound?.trash ?? []);
-    // 지금도 휴지통에 있는 것만(확인 뒤 꺼낸 메일은 지우지 않는다)
-    const now = await mapLimit(targets.filter((id) => !skip.has(id)), 5, (id) => gm('GET', `/messages/${gid(id)}?format=minimal`)
-      .then((m) => (m?.labelIds?.includes('TRASH') ? id : null), (e) => { if (e.code === 'not_found') return null; throw e; }));
-    const doomed = now.filter(Boolean);
-    for (let i = 0; i < doomed.length; i += 500) await del(doomed.slice(i, i + 500));
-    return { deleted, ids: doomed, more: !want && !!bound?.more };
+    }
+    return { deleted, ids: doomed, more: !want && !!pend.bind?.more };
   },
   /** 계정 추가·다시 연결 — 동의 주소. full=true면 영구 삭제 범위까지(휴지통 비우기에서 scope_needed를 받은 뒤) */
   async start(ws, { hint, full } = {}) {
@@ -429,9 +458,11 @@ export const MAIL_OPS = {
   /** 보내기(사람이 화면에서 누른 것만 — 라우트 가드 + 1회용 확인). 자동 재시도 없음. draftId가 있으면 보낸 뒤 그 초안을 지운다 */
   async send(ws, body = {}) {
     if (!String(body.to ?? '').trim()) throw fail('input', 400);
-    if (!(await accountAddress(ws, body.account))) throw fail('not_found', 404);
+    const address = await accountAddress(ws, body.account);
+    if (!address) throw fail('not_found', 404);
     if (body.threadId) gid(body.threadId);
     if (body.draftId) gid(body.draftId);
+    recipients(body.to, address, false); recipients(body.cc, address, false); // 확인과 같은 주소 검사(읽지 못하는 주소로는 보내지 않는다)
     peekConfirm(ws, body); // 확인이 없으면 첨부를 받기 전에 바로 거절
     const gm = await gmailFor(ws, body.account);
     const msg = await messageOf(ws, gm, body); // 검사·원문 첨부 받기를 확인 쓰기보다 먼저(검사 실패로 확인을 태우지 않게)
@@ -442,22 +473,27 @@ export const MAIL_OPS = {
     if (body.draftId) await gm('DELETE', `/drafts/${gid(body.draftId)}`).catch(() => {});
     return { id: sent?.id ?? null };
   },
-  /** 초안 그대로 보내기 — 확인 때 읽은 초안 원문 해시와 지금 원문이 같을 때만(확인 뒤 초안이 바뀌면 mismatch) */
+  /**
+   * 초안 그대로 보내기 — 초안 원문(raw)을 읽어 확인 때 묶은 해시와 같으면 **그 원문 바이트를 그대로** messages.send로 보내고(스레드 유지) 초안을 지운다.
+   * drafts.send를 쓰지 않는다 — 확인과 보내기 사이에 초안이 바뀌어도 나가는 것은 확인한 원문이다.
+   */
   async draftSend(ws, { account, draftId, confirmation } = {}) {
     gid(draftId);
     if (!(await accountAddress(ws, account))) throw fail('not_found', 404);
     peekConfirm(ws, { confirmation });
     const gm = await gmailFor(ws, account);
-    const bind = await draftBind(gm, draftId);
-    consumeConfirm(ws, 'draftSend', account, { draftId, confirmation }, { bind });
-    const sent = await gm('POST', '/drafts/send', { body: { id: gid(draftId) } });
+    const d = await draftRaw(gm, draftId);
+    consumeConfirm(ws, 'draftSend', account, { draftId, confirmation }, { bind: { raw: d.hash } });
+    const sent = await uploadMessage(ws, account, { method: 'POST', path: '/messages/send', meta: d.threadId && /^[A-Za-z0-9_-]{1,200}$/.test(d.threadId) ? { threadId: d.threadId } : {}, wrapBody: (x) => x },
+      Buffer.from(d.raw, 'base64url'));
+    await gm('DELETE', `/drafts/${gid(draftId)}`).catch(() => {}); // 보낸 뒤 초안 정리(실패해도 보낸 것은 그대로)
     return { id: sent?.id ?? null };
   },
   /**
    * 보내기·영구 삭제 확인 발급 — { op, account, ...그 op의 본문 }(send면 send와 같은 본문, draftSend면 draftId, purge면 ids?·keep?).
-   * 반환 { nonce, op, account, digest, exp, mode: 'native'|'server', token?, title, body, count? } — title·body는 확인 창 글(표시 언어).
-   * purge(ids 없음 = 휴지통 전체)는 지금 휴지통 id를 최대 5천 통 읽어 묶고 count로 그 수를 준다(그 목록만 지운다).
-   * native면 화면이 앱 invoke('mail_confirm', { req: { ws, nonce } })로 서명(sig)을 받고, server면 token을 그대로 쓴다. 다음 요청 본문에 confirmation: { nonce, sig|token }.
+   * 반환 { nonce, op, account, digest, exp, mode: 'native'|'server', token?, title, body, count?, more? } — title·body는 확인 창 글(표시 언어).
+   * 받는 사람은 RFC 5322로 읽은 실제 주소만(표시 이름 없음, 바깥 도메인은 줄이지 않음), 초안은 Bcc 줄까지. 읽지 못하는 주소면 input(400).
+   * purge(ids 없음 = 휴지통 전체)는 지금 휴지통 id를 최대 5천 통 읽어 묶고 count(·more)를 준다(그 목록만 지운다).
    */
   async confirm(ws, body = {}, { lang = 'ko' } = {}) {
     const { op, account } = body;
@@ -465,45 +501,48 @@ export const MAIL_OPS = {
     const address = await accountAddress(ws, account);
     if (!address) throw fail('not_found', 404);
     const en = lang === 'en';
-    let title, text, bind = null, count;
+    const line = (label, v) => (v ? `${label}: ${v}` : null);
+    let title, text, bind = null, count, more = false;
     if (op === 'send') {
       if (!String(body.to ?? '').trim()) throw fail('input', 400);
+      const to = recipients(body.to, address, en), cc = recipients(body.cc, address, en);
+      if (!to.count) throw fail('input', 400);
       const gm = await gmailFor(ws, account);
       const msg = await messageOf(ws, gm, body); // 보낼 때와 같은 검사·같은 원문 첨부
       bind = await sendBind(gm, body, msg);
-      const names = msg.attachments.map((a) => oneLine(a.name) || 'file');
+      const names = msg.attachments.map((a) => oneLine(a.name).slice(0, 60) || 'file');
       title = en ? 'Send this email?' : '이 메일을 보낼까요?';
-      text = [`${en ? 'From' : '보내는 계정'}: ${address}`, `${en ? 'To' : '받는 사람'}: ${people(msg.to, en)}`, msg.cc ? `${en ? 'Cc' : '참조'}: ${people(msg.cc, en)}` : null,
-        `${en ? 'Subject' : '제목'}: ${oneLine(msg.subject).slice(0, 200) || (en ? '(no subject)' : '(제목 없음)')}`,
-        names.length ? `${en ? 'Attachments' : '첨부'}: ${more(names.map((x) => x.slice(0, 60)), 5, en, en ? 'more' : '개')}` : null].filter(Boolean).join('\n');
+      text = [line(en ? 'From' : '보내는 계정', address), line(en ? 'To' : '받는 사람', to.text), line(en ? 'Cc' : '참조', cc.text),
+        line(en ? 'Subject' : '제목', oneLine(msg.subject).slice(0, 200) || (en ? '(no subject)' : '(제목 없음)')),
+        names.length ? line(en ? 'Attachments' : '첨부', more_(names, en)) : null].filter(Boolean).join('\n');
     } else if (op === 'draftSend') {
       gid(body.draftId);
       const gm = await gmailFor(ws, account);
-      bind = await draftBind(gm, body.draftId); // 초안이 없으면 not_found — 확인 창을 띄우지 않는다
+      const d = await draftRaw(gm, body.draftId); // 초안이 없으면 not_found — 확인 창을 띄우지 않는다
+      bind = { raw: d.hash };
+      const h = rawHeaders(d.raw);
+      const to = recipients(h.get('To'), address, en), cc = recipients(h.get('Cc'), address, en), bcc = recipients(h.get('Bcc'), address, en);
+      if (!to.count && !cc.count && !bcc.count) throw fail('input', 400);
       title = en ? 'Send this draft?' : '이 초안을 보낼까요?';
-      text = [`${en ? 'From' : '보내는 계정'}: ${address}`, `${en ? 'To' : '받는 사람'}: ${people(bind.to, en)}`, bind.cc ? `${en ? 'Cc' : '참조'}: ${people(bind.cc, en)}` : null,
-        `${en ? 'Subject' : '제목'}: ${oneLine(bind.subject).slice(0, 200) || (en ? '(no subject)' : '(제목 없음)')}`,
-        bind.attachments ? (en ? `${bind.attachments} attachment(s)` : `첨부 ${bind.attachments}개`) : null].filter(Boolean).join('\n');
+      text = [line(en ? 'From' : '보내는 계정', address), line(en ? 'To' : '받는 사람', to.text), line(en ? 'Cc' : '참조', cc.text), line(en ? 'Bcc' : '숨은 참조', bcc.text),
+        line(en ? 'Subject' : '제목', oneLine(decodeWords(h.get('Subject'))).slice(0, 200) || (en ? '(no subject)' : '(제목 없음)')),
+        h.attachments ? (en ? `${h.attachments} attachment(s)` : `첨부 ${h.attachments}개`) : null].filter(Boolean).join('\n');
     } else {
       if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.length && body.ids.length <= 1000)) throw fail('input', 400);
       if (body.ids !== undefined) body.ids.forEach(gid);
       const gm = await gmailFor(ws, account, SCOPE.purge); // 전권이 없으면 확인 창 전에 scope_needed
       if (body.ids === undefined) {
-        const trash = [];
-        let pageToken = null, more = false;
-        for (let round = 0; round < 10; round++) {
-          const res = await gm('GET', `/messages?${new URLSearchParams({ labelIds: 'TRASH', includeSpamTrash: 'true', maxResults: '500', ...(pageToken ? { pageToken } : {}) })}`);
-          trash.push(...(res?.messages ?? []).map((m) => String(m.id)).filter((id) => /^[A-Za-z0-9_-]{1,200}$/.test(id)));
-          if (!(pageToken = res?.nextPageToken ?? null)) break;
-          if (round === 9) more = true;
-        }
-        bind = { trash: [...new Set(trash)].sort(), more };
-        count = bind.trash.length;
+        const r = await trashIds(gm, { withMore: true });
+        bind = { trash: [...new Set(r.ids)].sort(), more: r.more };
+        count = bind.trash.length; more = r.more;
       } else count = new Set(body.ids).size;
       title = en ? 'Permanently delete?' : '영구 삭제할까요?';
-      text = `${address}\n${en ? `${count} email(s) in Trash${body.ids === undefined ? ' (everything in Trash now)' : ''}` : `휴지통의 메일 ${count}통${body.ids === undefined ? '(지금 휴지통 전체)' : ''}`}\n${en ? 'This cannot be undone.' : '되돌릴 수 없습니다.'}`;
+      const what = body.ids !== undefined ? (en ? `${count} email(s) in Trash` : `휴지통의 메일 ${count}통`)
+        : more ? (en ? `Up to ${count} emails in Trash (there are more — empty again afterwards)` : `휴지통의 메일 최대 ${count}통(더 있습니다 — 끝나면 다시 비워 주세요)`)
+          : (en ? `${count} email(s) in Trash (everything in Trash now)` : `휴지통의 메일 ${count}통(지금 휴지통 전체)`);
+      text = `${address}\n${what}\n${en ? 'This cannot be undone.' : '되돌릴 수 없습니다.'}`;
     }
-    return { ...issueConfirm(ws, op, account, body, { title, text, bind, lang: en ? 'en' : 'ko' }), title, body: text, ...(count !== undefined ? { count } : {}) };
+    return { ...issueConfirm(ws, op, account, body, { title, text, bind, lang: en ? 'en' : 'ko' }), title, body: text, ...(count !== undefined ? { count, more } : {}) };
   },
   /** 확인 창 글(앱 Rust 전용 — native 확인 창이 웹뷰 글 대신 이것을 띄운다) */
   async confirmView(ws, { nonce } = {}) {
