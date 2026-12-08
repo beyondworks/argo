@@ -112,6 +112,37 @@ export function openrouterFallbackModel(wanted, overlay = mem.overlay) {
   return effectiveModels('openrouter', overlay).find((m) => m.id !== '' && (free ? m.free : !m.free))?.id ?? base;
 }
 
+/** 턴이 실제로 보낼 모델(순수) — 크루 턴(chat.mjs)·원샷(oneshot.mjs)이 같은 판정을 쓰는 한 곳. 러너별 기본값(sdkModel 등)은 호출부가 eff가 빈 값일 때 채운다.
+    explicit = 카드 모델 또는 이 턴만의 지정(modelOverride) — 있으면 항상 이것(회사 기본보다 우선).
+    회사 기본 모델(company.defaultModel, 설정 → 기본 러너·모델, 2026-12-08 유건 "설정쪽에서 기본 러너와 모델 선택해놓는 기능 넣어줘")은
+    지정이 없고, 러너를 바꿔 돌지 않았고(fellBack 아님), **실제로 도는 러너가 회사 기본 러너와 같을 때만** 쓴다 — 기본 러너가 미연결이라 다른 러너로
+    돌면 그 러너에 남의 모델 id가 가지 않게. noCompany = 게이트 모델 강등 재시도처럼 회사 기본을 다시 고르면 안 되는 턴.
+    저장 뒤 단종·제거된 값도 카드 모델과 같은 길(alias → 유효 목록 → 아니면 러너 기본 + modelFallback 고지)을 지난다.
+    반환 { raw(정규화 전 원래 값), want(alias 적용), eff(보낼 모델, ''=러너 기본), modelFallback(고지 | null), source('agent'|'company'|'') } */
+export function resolveTurnModel(runner, { explicit = '', fellBack = false, defaultRunner = null, defaultModel = '', noCompany = false } = {}, overlay = mem.overlay) {
+  const ex = typeof explicit === 'string' ? explicit.trim() : '';
+  const co = !ex && !fellBack && !noCompany && typeof defaultRunner === 'string' && defaultRunner && runner === defaultRunner && typeof defaultModel === 'string' ? defaultModel.trim() : '';
+  const raw = ex || co;
+  const want = normalizeModelId(runner, raw, overlay);
+  const known = !!(want && effectiveModels(runner, overlay).some((m) => m.id === want));
+  const eff = fellBack ? '' : (known ? want : '');
+  const modelFallback = (!fellBack && want && !known) ? { wanted: want, runner, ...(co ? { source: 'company' } : {}) } : null;
+  return { raw, want, eff, modelFallback, source: ex ? 'agent' : co ? 'company' : '' };
+}
+
+/** 회사 기본 모델 저장 검증(순수) — PUT /api/companies/:ws가 쓴다. runner = 이번 요청의 defaultRunner(보냈으면) 또는 저장된 값.
+    '' = 러너 기본(항상 통과). 단종 id는 대체 id로 저장, 모르는 id·기본 러너 없음은 거절. 반환 { ok:true, model } | { ok:false, code } */
+export function validateCompanyDefaultModel(runner, model, overlay = mem.overlay) {
+  if (model === null || model === '') return { ok: true, model: '' };
+  if (typeof model !== 'string' || model.length > 200) return { ok: false, code: 'company_default_model_invalid' };
+  const s = model.trim();
+  if (!s) return { ok: true, model: '' };
+  if (typeof runner !== 'string' || !runner) return { ok: false, code: 'company_default_model_no_runner' };
+  const n = normalizeModelId(runner, s, overlay);
+  if (!n || !effectiveModels(runner, overlay).some((m) => m.id === n)) return { ok: false, code: 'company_default_model_invalid' };
+  return { ok: true, model: n };
+}
+
 /** 이 id가 그 러너에서 유효한가(순수) — ''(기본)은 항상 유효. alias 적용 후 판정. */
 export function isKnownModel(runnerId, id, overlay = mem.overlay) {
   const n = normalizeModelId(runnerId, id, overlay);

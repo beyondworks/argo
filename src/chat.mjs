@@ -18,7 +18,7 @@ import { codexModelEffort } from './model-effort.mjs';
 import { defaultClaudeEffort } from './runners/catalog.mjs';
 import { classifyRunnerError, subscriptionBlockedNotice } from './runners/error-class.mjs'; // 실패 코드 표(불변식 C)
 import { markRunnerAuthFail, HEALTH_BILLED_RUNNERS } from './runner-health.mjs'; // 다음 턴 차단(불변식 A)
-import { effectiveModels, normalizeModelId, loadRemoteCatalog, openrouterFallbackModel, contextWindowFor, retiredModelEffort } from './runners/catalog-remote.mjs';
+import { effectiveModels, loadRemoteCatalog, openrouterFallbackModel, contextWindowFor, retiredModelEffort, resolveTurnModel } from './runners/catalog-remote.mjs';
 import { addRoutine, loadRoutines, updateRoutine, removeRoutine } from './routines.mjs'; // schedule_task·list_routines·cancel_routine — 크루가 '나중에 하기'를 걸고, 되돌리는 수단
 import { saveHandover } from './memory.mjs';
 import { loadMcp, safeMcpServersForRuntime } from './market.mjs';
@@ -1659,16 +1659,18 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   // 원격 카탈로그 오버레이(불변식 D) — alias(폐기 id→현행)를 먼저 적용하고, 유효 목록은 코드+오버레이로 판정.
   // 갱신은 fire-and-forget(TTL 20분) — 턴을 원격 fetch에 묶지 않는다(첫 호출도 디스크 캐시로 즉시 채워진다).
   loadRemoteCatalog().catch(() => null);
-  const wantModel = normalizeModelId(runner, modelOverride || meta.model);
-  const knownHere = !!(wantModel && effectiveModels(runner).some((m) => m.id === wantModel));
-  const effModel = resolved.fellBack ? '' : (knownHere ? wantModel : '');
+  // 모델 판정은 한 곳(resolveTurnModel) — 카드 모델(또는 이 턴의 지정)이 우선, 없으면 회사 기본 모델(실제로 도는 러너가 회사 기본 러너일 때만).
+  // 게이트 모델 강등 재시도(__downgradedFrom)는 회사 기본을 다시 고르지 않는다(같은 게이트 모델로 되돌아가지 않게).
+  const turnModel = resolveTurnModel(runner, { explicit: modelOverride || meta.model, fellBack: !!resolved.fellBack, defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '', noCompany: !!__downgradedFrom });
+  const wantModel = turnModel.want;
+  const effModel = turnModel.eff;
   // 모델 강등 고지 — 지정 모델이 이 러너 목록에 없으면 종전엔 **조용히** 기본 모델로 돌았다("모델 바꾸면
   // 오류/무시"의 뿌리). 실행은 그대로 기본 모델로 살리고(턴을 죽이지 않는다), 사실을 fellBackInfo와 같은
   // 통로로 표면에 싣는다 — 스레드(thread.mjs)·UI(chat.modelFallback)가 그린다.
-  const modelFallbackInfo = (!resolved.fellBack && wantModel && !knownHere) ? { modelFallback: { wanted: wantModel, runner } } : {};
+  const modelFallbackInfo = turnModel.modelFallback ? { modelFallback: turnModel.modelFallback } : {}; // 회사 기본 모델에서 온 고지는 source:'company'(고칠 곳 = 설정)
   // 대체표로 옮겨진 카드(gpt-5.5 → 5.6 Sol)의 빈 강도는 옛 모델의 서버 기본으로 — 옮기기만 하면 대체 모델의 더 낮은 서버 기본(low)으로
   // 말없이 내려간다(분리 검수 MEDIUM, 2026-10-09). 실제로 옮긴 모델로 돌 때만(러너 대체·목록 밖 강등·게이트 강등 턴은 카드 값 그대로).
-  const turnEffort = effModel ? retiredModelEffort(runner, modelOverride || meta.model, meta.effort) : (meta.effort ?? '');
+  const turnEffort = effModel ? retiredModelEffort(runner, turnModel.raw, meta.effort) : (meta.effort ?? '');
   // 러너 대체 고지 — 조용한 폴백은 사용자가 "왜 딴 모델 말투/비용?"을 겪게 한다(신뢰 훼손). 크루가
   // 스스로 한 줄 알리게 지시한다(UI 변경 없이 chat·회의실·경쟁·위임·메신저 전 경로에 자연 반영).
   const rn = (id) => RUNNERS[id]?.name ?? id;

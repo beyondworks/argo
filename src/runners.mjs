@@ -478,10 +478,14 @@ export function runnerPickReasonLine(want, ran, r, now = Date.now()) {
     어떤 러너든 하나만 연결돼 있으면 모든 크루가 응답하게 하는 관문. forPick — runnerStatus 주석(같은 결정, 사용량·불필요한 감지 생략). */
 export async function resolveRunner(wsId, want, { exclude = null, forPick = false } = {}) {
   // ponytail: 회사 기본 러너(K1, 유건 지시 2026-08-08). company.json 읽기 실패는 무해(기존 순서 폴백).
-  let defaultRunner = null;
+  // 회사 기본 모델(defaultModel)도 같은 파일에서 함께 싣는다 — 턴의 모델 판정(catalog-remote resolveTurnModel)이 회사 파일을 다시 읽지 않게.
+  //   판정(runner·fellBack·available)은 바꾸지 않고 필드만 더한다(소비자: chat·oneshot은 모델 판정에, 나머지는 runner·available만 본다).
+  let defaultRunner = null; let defaultModel = '';
   try {
     const { loadCompany } = await import('./workspace.mjs');
-    defaultRunner = (await loadCompany(wsId))?.defaultRunner ?? null;
+    const co = await loadCompany(wsId);
+    defaultRunner = co?.defaultRunner ?? null;
+    defaultModel = typeof co?.defaultModel === 'string' ? co.defaultModel : '';
   } catch { /* 미설정 = null — 기존 RUNNER_AUTH 순서 */ }
-  return pickRunner(await runnerStatus(wsId, { forPick }), want, exclude, { defaultRunner });
+  return { ...pickRunner(await runnerStatus(wsId, { forPick }), want, exclude, { defaultRunner }), defaultRunner, defaultModel };
 }
