@@ -269,7 +269,7 @@ export async function crewmailTurn(cid, slug, msg, opts) {
   if (mirrorCtx?.kind === 'msgr') { const mem = await crewMemoryForMail(mirrorCtx.crewId, mirrorCtx.channelId).catch(() => undefined); if (mem !== undefined) mirrorCtx.orgMemory = mem; } // 서버 기억(규칙) — 쪽지 턴도(검수 #691 M1)
   const t = await chat(cid, slug, prompt, null, { from: opts.from, hop: opts.hop, chain: opts.chain, source: 'crewmail', ...(mirrorCtx ? { mirrorCtx, ...(msg.msgr ? { journal: msgrJournal(msg.msgr.orgId, msg.msgr.channelId, msg.msgr.memoryOff) } : msg.link?.memoryOff === true ? { journal: { off: true } } : {}) } : await briefingCtx(cid, 'crewmail', slug).then((c) => (c ? { mirrorCtx: c } : {}))), ...(relaxed ? { delegationRelaxed: true, delegationTree: tree } : {}) }); // 위임 제한을 푼 대화방에서 시작된 쪽지의 배달 턴은 같은 상한을 이어 받는다(메신저발 제외) // 메신저 밖 쪽지: 배달 브리핑이 공유 목적지로 나가면 그 범위 맥락만 // 메신저발 쪽지의 배달 턴 = 그 채널의 규칙·기억 정책(검수 M-3)
   // 스레드 기록 실패는 무증상으로 삼키지 않는다(분리 검수 MEDIUM — 비용은 나갔는데 화면에 없음)
-  await appendTurn(cid, slug, { userMsg: prompt, reply: t.reply, handover: t.handover, sessionId: null, via: 'crewmail', artifacts: t.artifacts, contextScope: t.contextScope })
+  await appendTurn(cid, slug, { userMsg: prompt, reply: t.reply, handover: t.handover, sessionId: null, via: 'crewmail', artifacts: t.artifacts, contextScope: t.contextScope, runMeta: t.runMeta })
     .catch((e) => console.error(`[argo] 에이전트 우편 스레드 기록 실패(${cid}/${slug}):`, e.message));
   // 배달 알림 — pushEvent의 crewmail 분기(텔레그램 문안)와 짝(재검 N1 보류 해소). 슬랙은
   // 타입 게이트로 좁혀져 이 이벤트에 반응하지 않는다(과거 event.routine TypeError 경로).

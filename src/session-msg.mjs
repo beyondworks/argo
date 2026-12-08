@@ -311,7 +311,7 @@ async function runIncoming(rec, prompt, lang) {
     return;
   }
   await appendTurn(rec.ws, rec.to, { turnId: rec.turnId, userMsg: prompt, reply: t.reply, handover: handoverRel(rec.ws, t.handover), sessionId: t.sessionId,
-    artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback, steerFailed: t.steerFailed })
+    artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback, steerFailed: t.steerFailed, runMeta: t.runMeta })
     .catch((e) => console.error(`[argo] 세션 메시지 답 기록 실패(${rec.ws}/${rec.to}):`, e?.message ?? e));
   await deliverReply(rec, t.reply ?? '', lang);
 }
@@ -334,7 +334,7 @@ async function deliverReply(rec, reply, lang) {
       const t = await runTurn(rec.ws, rec.room, prompt, sid, { source: 'session', from: rec.to, hop: rec.hop + 1, chain: [...rec.chain, rec.to], abortTag: turnId, sessionChain: chainOf(rec) });
       await noticeCapOnce(rec, rec.room, lang);
       await appendTurn(rec.ws, rec.room, { turnId, userMsg: prompt, reply: t.reply, handover: handoverRel(rec.ws, t.handover), sessionId: t.sessionId,
-        artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback, steerFailed: t.steerFailed });
+        artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback, steerFailed: t.steerFailed, runMeta: t.runMeta });
     } catch (e) {
       await appendTurn(rec.ws, rec.room, { turnId, userMsg: prompt, failed: String(e?.message || e), failedCode: e?.failCode ?? null, aborted: !!e?.aborted }).catch(() => {});
     }

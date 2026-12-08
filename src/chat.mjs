@@ -49,7 +49,7 @@ import { invalidateDetectCache, runnerPickReason, runnerPickReasonLine, reabsorb
 import { userAddressNote, turnUserName, userSetAddress } from './user-name.mjs'; // 에이전트가 사용자를 이름으로 부르기(T5) — 이름 출처·남의 이름 차단은 그 파일 한 곳
 import { USER_ABORT_ERROR, LEGACY_RECORD_TERMS_NOTE } from './legacy-terms.mjs'; // 중단 이벤트 문자열 — 읽는 쪽(runner-usable·failure-digest)은 옛 문자열도 본다
 import { delegateHead } from './inbound-marks.mjs'; // 위임 머리말 = 1:1 화면 출처 카드와 같은 함수
-import { loadThread, takeSharedNotes, restoreSharedNotes, scopedSession, inContextScope, isOwnerSoloScope, foldedSolo, soloKey, soloSeenFor, noteSoloSeen, turnScope, scopeKey, approvalScope, threadSummary, setThreadSummary, appendLine } from './thread.mjs';
+import { loadThread, takeSharedNotes, restoreSharedNotes, scopedSession, inContextScope, isOwnerSoloScope, foldedSolo, soloKey, soloSeenFor, noteSoloSeen, turnScope, scopeKey, approvalScope, threadSummary, setThreadSummary, appendLine, runMetaFields } from './thread.mjs';
 import { buildThreadContext, contextSection, contextLimits, fitContextSection, isArgvRunner, argvLen, ARGV_PROMPT_LIMIT, estTokens, CTX_BUDGET_TOKENS } from './thread-context.mjs';
 import { leaseRole } from './lease-role.mjs'; // 예비 실행 기기(argo run --standby)의 턴 — 주 컴퓨터 파일이 없다는 한 줄(commonDirectives)
 import { item } from './record-block.mjs'; import { msgrAuthorBody } from './inbound-marks.mjs'; // 메신저 줄은 글쓴이 본문만 항목에(5차 검수 MEDIUM-1) // 스레드 맥락 한 줄 = 항목 하나(구조로 화자를 가른다) // 스레드 맥락 토큰 예산 + 누적 요약(최근 6개 고정을 대체) · argv 러너 길이 맞춤
@@ -65,6 +65,15 @@ import { snapshotArtifacts, diffArtifacts, servableArtifact, capLatest, openTurn
 /** SDK init 메시지에서 접속 실패 MCP 서버만(순수) — crew(내장)는 제외, 상태 없는 항목은 판단 보류.
     (export: 회귀 테스트용 — 검수 M1: 인라인 분기는 변이가 침묵으로 통과했다) */
 const MCP_CLI_RUNNERS = new Set(['codex', 'gemini']); // 카탈로그 mcp:true와 같은 집합 — 테스트가 대조한다
+
+/** result usage(SDK·네이티브 엔진 같은 키) → { in, out }(순수). 보낸 = 입력 + 캐시 읽기 + 캐시 쓰기, 받은 = 출력. 둘 다 0이거나 모양이 아니면 null. */
+export function usageInOut(u) {
+  if (!u || typeof u !== 'object') return null;
+  const n = (k) => (Number.isFinite(Number(u[k])) && Number(u[k]) > 0 ? Math.round(Number(u[k])) : 0);
+  const inTok = n('input_tokens') + n('cache_read_input_tokens') + n('cache_creation_input_tokens');
+  const outTok = n('output_tokens');
+  return inTok || outTok ? { in: inTok, out: outTok } : null;
+}
 
 export function mcpFailures(initMsg) {
   return (initMsg?.mcp_servers ?? []).filter((sv) => sv?.status && sv.status !== 'connected' && sv.name !== 'crew');
@@ -858,7 +867,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
         r = await chat(wsId, target.slug, delegated, null, { from: fromSlug, hop: hop + 1, chain: [...chain, fromSlug], workFolder, journal, delegationRelaxed: lim.relaxed, delegationTree: budget, sessionChain: session?.child ?? null, mirrorCtx: childCtx });
         // 위임 트레이스 — 대상 크루의 대화에도 남긴다(세션은 건드리지 않음). 웹에서 양쪽 다 보인다.
         const { appendTurn } = await import('./thread.mjs');
-        await appendTurn(wsId, target.slug, { userMsg: delegated, reply: r.reply, handover: r.handover, sessionId: null, via: 'delegate', artifacts: r.artifacts, ...(turnScope(childCtx) ? { contextScope: turnScope(childCtx) } : {}) })
+        await appendTurn(wsId, target.slug, { userMsg: delegated, reply: r.reply, handover: r.handover, sessionId: null, via: 'delegate', artifacts: r.artifacts, runMeta: r.runMeta, ...(turnScope(childCtx) ? { contextScope: turnScope(childCtx) } : {}) })
           .catch(() => {});
         // 그룹 대화 미러 — 메신저 그룹에서 시작된 턴이면 상대 크루 봇이 같은 방에 결과를 발화한다(게이트웨이가 수신)
         // mirrorCtx를 이벤트에 직접 실어 보낸다 — 전역 맵 조회(동시 턴 오배달 위험)를 없앤다
@@ -1460,9 +1469,12 @@ export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}
     if (own) { control.trace = createTrace({ wsId, slug: agentSlug, source }); }
     if (opts.goalTurn && !control.goalTurn) control.goalTurn = opts.goalTurn; // 목표 하트비트 회차(goal-heartbeat.mjs runCheck) — goal_checkin이 결과를 적는 자리
     const trace = control.trace;
+    const startedAt = Date.now();
     try {
-      const r = await runChat(wsId, agentSlug, userMsg, sessionId, { ...opts, __turnControl: control });
+      let r = await runChat(wsId, agentSlug, userMsg, sessionId, { ...opts, __turnControl: control });
       if (!own) return r;
+      // 실제로 답한 러너·모델(runMeta — 안쪽 재시도·대체 프레임이 채운다)에 논리 턴 전체 시간을 붙인다(재시도 프레임 포함 — 사용자가 기다린 시간)
+      if (r && typeof r === 'object' && r.runMeta) r = { ...r, runMeta: runMetaFields({ ...r.runMeta, ms: Date.now() - startedAt }) }; // 저장·응답이 같은 다듬은 값(thread.mjs runMetaFields)
       await trace.finish({ ok: true });
       return trace.kept && r && typeof r === 'object' ? { ...r, traceId: trace.id } : r;
     } catch (e) {
@@ -2051,7 +2063,8 @@ ${lang === 'en'
       await appendEvent(wsId, { ...evBase, ok: true, ms: Date.now() - t0, ...(handover ? { journalRel: relative(p.vault, handover.file) } : {}), ...(usedModel !== effModel ? { downgradedFrom: effModel } : {}) });
       // 산출물 diff — CLI 턴도 SDK와 같은 칩을 받는다(이전: "관측 불가"로 미수집 = 러너별 편파.
       // 검수 CRITICAL-2: 변이 복원 오타겟으로 이 줄이 예산 분기에 가 있었다 — 행동 테스트로 잠금).
-      return { reply, sessionId: null, handover, artifacts: await artDiff(reply), ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), ...fellBackInfo, ...modelFallbackInfo };
+      // runMeta = 실제로 답한 러너와 CLI에 넘긴 모델(빈 값 = 러너 기본 모델 — 이름을 모르니 뺀다). CLI는 토큰 수를 돌려주지 않아 usage 없음.
+      return { reply, sessionId: null, handover, artifacts: await artDiff(reply), ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), runMeta: { runner, ...(usedModel ? { model: usedModel } : {}) }, ...fellBackInfo, ...modelFallbackInfo };
     } catch (e) {
       endRunnerTask?.(false);
       abortReg.detachSteer(cliInbox.accepted); cliInbox.closed = true; // SDK 갈래 catch와 같은 이유(검수 1) — 재시도가 다시 넘겨받는다
@@ -2280,6 +2293,8 @@ ${lang === 'en'
   const stepsNow = () => traceRec.compact(40);
   let stderrTail = ''; // CLI stderr 마지막 2KB — 실패 진단용(성공 시 미사용)
   let actualModel = null; // SDK가 실제로 사용한 모델 — 선택한 모델이 진짜 적용됐는지의 증거(요청값이 아닌 실사용값)
+  let sentModel = null; // 이 실행이 벤더에 보낸 모델(아래 sdkModel — 정규화·대체 뒤). 그 선언은 try 블록 안이라 반환 자리에서 보이지 않는다
+  let turnUsage = null; // 이 실행의 토큰 수 { in, out } — 답 줄의 runMeta.usage(result의 usage에서, appendUsage와 같은 출처)
   // 이 턴에 만든/고친 vault 문서 — 답변에 링크 칩으로 붙는다("문서 만들었는데 어디 갔지"의 근본 대응,
   // 고객 신고 2026-07-20). vault 밖 쓰기(코드 등)는 서빙 불가라 제외. 외부 CLI 러너 턴은 도구 호출을
   // 관측할 수 없어 미수집(정직한 한계).
@@ -2350,6 +2365,7 @@ ${lang === 'en'
     + messengerNote
     + fallbackDirective;
   const sdkModel = runner === 'glm' ? (effModel || GLM_DEFAULT_MODEL) : runner === 'kimi' ? (effModel || KIMI_DEFAULT_MODEL) : runner === 'deepseek' ? (effModel || DEEPSEEK_DEFAULT_MODEL) : runner === 'openrouter' ? (effModel || openrouterFallbackModel(wantModel)) : runner === 'grok' ? (effModel || GROK_DEFAULT_MODEL) : runner === 'gemini' ? (effModel || GEMINI_DEFAULT_MODEL) : runner === 'codex' ? (effModel || CODEX_DEFAULT_MODEL) : (effModel || null);
+  sentModel = sdkModel;
   __turnControl.check();
   const sdkGate = makePermissionGate(wsId, agentSlug, p.root, chain.length ? chain[chain.length - 1] : notOwnerDirect, lang, workRoots, { guest, msgr: gateMsgr }); // SDK 경로 — canUseTool과 PreToolUse 훅이 같은 판정
   const sdkStderr = (d) => { stderrTail = (stderrTail + d).slice(-2000); };
@@ -2495,6 +2511,10 @@ ${lang === 'en'
         });
         Object.assign(usageMark, { cost: Number.isFinite(msg.total_cost_usd) ? msg.total_cost_usd : usageMark.cost, ms: Date.now(), tools: { ...toolCounts } });
         if (billed && runner !== 'openrouter' && Number.isFinite(msg.total_cost_usd)) costUsd = msg.total_cost_usd;
+        // 보낸 토큰 = 입력 + 캐시 읽기 + 캐시 쓰기(모델이 실제로 받은 맥락 전체), 받은 토큰 = 출력. 끼워 넣기로 result가 여러 번 오면 더한다 — 네이티브 엔진은
+        // result마다 그 몫만 싣고(native-query.mjs: 앞 result 뒤 usage를 비운다), SDK result도 그 실행분으로 본다(appendUsage가 result마다 그대로 적는 것과 같은 전제).
+        const u = usageInOut(msg.usage);
+        if (u) turnUsage = turnUsage ? { in: turnUsage.in + u.in, out: turnUsage.out + u.out } : u;
       }
       const prevReply = reply; // 끼워 넣기로 이어진 실행은 result가 여러 번 온다 — 앞 답을 버리지 않고 아래에서 잇는다(보통 턴은 1회)
       if (msg.subtype === 'success') { reply = msg.result; resultIsError = !!msg.is_error; resultApiErrStatus = Number(msg.api_error_status) || 0; }
@@ -2712,5 +2732,8 @@ ${lang === 'en'
   // trace — 메신저 답글에 붙는 궤적(사고 과정·도구 단계·경과·실사용 모델). 다른 소비자(gateway·room·routine)는 무시해도 무해한 추가 필드.
   const trace = { steps: stepsNow(), thought: String(thought ?? '').slice(-1500), ms: Date.now() - t0, model: actualModel || null, costUsd };
   if (fullAuto && !sessionless) markFullAutoSession(wsId, sid); // 이 세션은 풀 오토 문구를 시스템 프롬프트에 품었다 — 뒤에 풀 오토가 아닌 턴이 이어 가면 faNote
-  return { reply, sessionId: sessionless ? null : sid, ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), handover, costUsd, trace, artifacts: capLatest(artAfter, [...artifacts].filter(servableArtifact)), ...fellBackInfo, ...modelFallbackInfo }; // 합집합도 최신 우선 12(알파벳 컷이 최신을 떨구던 것 — 검수 LOW-2)
+  // runMeta — 실제로 답한 러너(대체 뒤)와 보낸 모델(정규화·대체 뒤 sdkModel, 러너 기본이라 비었으면 응답이 밝힌 모델), 토큰 수. 대화 줄(thread.mjs)·1:1 응답이 싣는다.
+  const runModel = sentModel || actualModel || '';
+  const runMeta = { runner, ...(runModel ? { model: String(runModel) } : {}), ...(turnUsage ? { usage: turnUsage } : {}) };
+  return { reply, sessionId: sessionless ? null : sid, ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), handover, costUsd, trace, runMeta, artifacts: capLatest(artAfter, [...artifacts].filter(servableArtifact)), ...fellBackInfo, ...modelFallbackInfo }; // 합집합도 최신 우선 12(알파벳 컷이 최신을 떨구던 것 — 검수 LOW-2)
 }

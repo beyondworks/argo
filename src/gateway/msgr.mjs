@@ -2128,7 +2128,7 @@ export function makeMsgrHandler(wsId, { session = sessionClient, runChat = chat,
       reply = rendered.reply;
       replyMentions = rendered.msgrReply.mentions;
       replyMeta = rendered.msgrReply.meta;
-      await appendTurn(wsId, job.slug, { userMsg: text, reply, handover: handoverRel(wsId, turn.handover), sessionId: turn.sessionId, attachments, artifacts: turn.artifacts,
+      await appendTurn(wsId, job.slug, { userMsg: text, reply, handover: handoverRel(wsId, turn.handover), sessionId: turn.sessionId, attachments, artifacts: turn.artifacts, runMeta: turn.runMeta,
         contextScope: contextScopeKind(ch) === 'msgr-dm' ? { kind: 'msgr-dm', channelId: job.channelId, threadRoot: job.threadRoot, ...(solo ? { ownerSolo: true, msgId: job.msgId } : {}) } : { kind: 'msgr', channelId: job.channelId, threadRoot: job.threadRoot }, // ownerSolo — 데스크톱 맥락에 싣는 1:1 기록 표지(thread.mjs isOwnerSoloScope), msgId — 봉투의 같은 턴을 가리는 원본 메시지 id(soloMsgIds)
         via: 'msgr', actor: { uid: job.authorId, name: job.fromCrewId ? `${authorName} ← ${humanName}` : authorName, relay: !!(job.fromCrewId || job.relayVia) } }); // actor = 사람 발화자(who:'user' 고정으로는 구분 불가하던 갭). relay = 크루가 넘긴 줄(authorId는 사슬을 시작한 사람이라 이 줄의 글쓴이가 아니다 — 스레드 맥락이 사장 글로 올리지 않게, chat.mjs threadCtxLine)
       // 메신저에는 사고 과정·도구 단계를 싣지 않는다(유건 결정 2026-09-24 — "답변 준비 중"만). 궤적은 주인 쪽 활동 로그가 정본.

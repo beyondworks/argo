@@ -858,7 +858,7 @@ ${transcript}${folderLine}
     posts += 1;
     // ponytail: 회의실 턴을 크루 개인 스레드에 기록한다 — 마지막 남은 비대칭(루틴 #157 교훈).
     // 안 하면 회의에서 시킨 일이 개인 채팅에 안 보이고 이어가기가 안 된다(유건 제보 2026-08-08).
-    await env.record(a, { userMsg: prompt, reply: r.reply, handover: r.handover, artifacts: r.artifacts, traceId: r.traceId });
+    await env.record(a, { userMsg: prompt, reply: r.reply, handover: r.handover, artifacts: r.artifacts, traceId: r.traceId, runMeta: r.runMeta });
     replies.push({ slug: a.slug, name: a.name, reply: r.reply, ...(round >= 2 ? { round } : {}), ...(r.artifacts?.length ? { artifacts: r.artifacts } : {}) }); // 화면의 폴백 경로(room 스냅샷 부재)도 칩을 잃지 않게
     return { live: true, reply: r.reply, noAdd };
   };

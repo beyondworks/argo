@@ -182,6 +182,21 @@ export async function appendLine(wsId, slug, line) {
   });
 }
 
+/** chat()의 runMeta → 답 줄 필드(순수). runner(실제로 답한 러너 id)·model(보낸 모델 id, 모르면 없음)·usage({in,out} 토큰)·ms(턴 전체 시간).
+    값이 이상하면 그 필드만 뺀다 — 옛 줄·이 필드를 모르는 옛 앱은 없는 필드로 읽는다(병합 sync.mjs mergeThread는 ts·who·text로만 짝짓는다). */
+export function runMetaFields(rm) {
+  if (!rm || typeof rm !== 'object') return {};
+  const str = (v) => (typeof v === 'string' && v.trim() && v.length <= 200 ? v.trim() : null);
+  const int = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+  const out = {};
+  if (str(rm.runner)) out.runner = str(rm.runner);
+  if (str(rm.model)) out.model = str(rm.model);
+  const u = rm.usage;
+  if (u && typeof u === 'object' && int(u.in) !== null && int(u.out) !== null && (u.in > 0 || u.out > 0)) out.usage = { in: int(u.in), out: int(u.out) };
+  if (int(rm.ms) !== null) out.ms = int(rm.ms);
+  return out;
+}
+
 export async function appendTurn(wsId, slug, opts) {
   const out = await appendTurnLocked(wsId, slug, opts);
   notifyWrite(wsId, slug); // 기록이 끝난 뒤 — 기다리던 세션 메시지가 새 sessionId를 읽는다
@@ -189,7 +204,8 @@ export async function appendTurn(wsId, slug, opts) {
 }
 // noContext = 화면에는 보이되 다음 턴 맥락(chat.mjs inThreadContext — 최근 대화·누적 요약)에는 싣지 않는 기록(루틴 실패 안내 — 에이전트가 한 말이 아니다).
 // traceId = 이 턴의 작업 과정 기록 id(turn-trace — 이 기기에만 저장). 줄에는 id만 싣는다(동기화돼도 다른 기기엔 기록 파일이 없어 답만 보인다).
-async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, sessionId, attachments, artifacts, via, actor, failed, aborted, cancellationIncomplete, fellBack, failedCode, failedOrigin, modelFallback, contextScope, steerFailed, noContext, traceId, quotes, typed }) {
+async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, sessionId, attachments, artifacts, via, actor, failed, aborted, cancellationIncomplete, fellBack, failedCode, failedOrigin, modelFallback, contextScope, steerFailed, noContext, traceId, quotes, typed, runMeta }) {
+  const meta = runMetaFields(runMeta); // 답한 러너·모델·토큰·시간 — 답 줄에만(실패 줄엔 답한 러너가 없다)
   return lockThread(wsId, slug, async () => {
     const t = await loadThread(wsId, slug); // 락 안에서 최신 상태를 다시 읽는다
     const ts = Date.now();
@@ -224,7 +240,7 @@ async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, 
       if (aborted) m.aborted = true;
       if (cancellationIncomplete) m.cancellationIncomplete = true;
       if (failed && traceId) m.traceId = traceId; // 실패·중단 턴 — 어디서 멈췄는지 작업 과정을 실패 줄 아래에서 본다
-      if (!failed) t.messages.splice(end + 1, 0, { who: 'crew', text: reply, handover, ts, ...scoped, ...(artifacts?.length ? { artifacts } : {}), ...(fellBack ? { fellBack } : {}), ...(modelFallback ? { modelFallback } : {}), ...(traceId ? { traceId } : {}) }); // fellBack = 폴백 투명화(P2) — UI가 대체 실행 안내를 그린다
+      if (!failed) t.messages.splice(end + 1, 0, { who: 'crew', text: reply, handover, ts, ...scoped, ...(artifacts?.length ? { artifacts } : {}), ...(fellBack ? { fellBack } : {}), ...(modelFallback ? { modelFallback } : {}), ...(traceId ? { traceId } : {}), ...meta }); // fellBack = 폴백 투명화(P2) — UI가 대체 실행 안내를 그린다
       await keepSession(t, sessionId, scope);
       await writeJsonAtomic(file(wsId, slug), t);
       await noteChannelSession(wsId, slug, scope, sessionId, via);
@@ -242,7 +258,7 @@ async function appendTurnLocked(wsId, slug, { turnId, userMsg, reply, handover, 
     // approval-actions의 실패 사유를 담은 crew 메시지(부작용은 이미 적용돼 보고만 실패). 의도적 구분.
     if (!failed) t.messages.push(
       // artifacts = 이 턴에 크루가 만든/고친 vault 문서(rel) — 답변 칩으로 바로 연다
-      { who: 'crew', text: reply, handover, ts, ...scoped, ...(artifacts?.length ? { artifacts } : {}), ...(fellBack ? { fellBack } : {}), ...(modelFallback ? { modelFallback } : {}), ...(traceId ? { traceId } : {}) }, // 검수 L1 — turnId 없는 갈래(선저장 실패·턴 중 리셋)도 폴백 표식 보존
+      { who: 'crew', text: reply, handover, ts, ...scoped, ...(artifacts?.length ? { artifacts } : {}), ...(fellBack ? { fellBack } : {}), ...(modelFallback ? { modelFallback } : {}), ...(traceId ? { traceId } : {}), ...meta }, // 검수 L1 — turnId 없는 갈래(선저장 실패·턴 중 리셋)도 폴백 표식 보존
     );
     await keepSession(t, sessionId, scope);
     await writeJsonAtomic(file(wsId, slug), t);
