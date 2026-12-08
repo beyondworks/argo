@@ -19,7 +19,7 @@ import { loadPins, activePin } from './workroots.mjs';
 import { monthCost } from './billing.mjs'; // 반응 라운드 착수 전 예산 게이트(검수 MEDIUM-1)
 import { ROOM_USER_SPEAKER as USER } from './legacy-terms.mjs'; // 회의 화자 표지 '사용자' — 1:1 카드(via-summary)가 이 줄을 읽는다(옛 기록의 화자는 legacy-terms가 같이 읽는다)
 import { LIMITS as LINK_LIMITS } from '../packages/agent-link/contract/v1.mjs'; // 회의방 상한(약속 v1.1)
-import { DELEGATION_LIMITS, limitsFor, isRelaxedStored, resetDelegationLimit, newTree } from './delegation-limits.mjs'; // 위임 제한 표 — 이어받기 인원·반응 라운드 상한(켜짐 3명·2라운드, 풀림 6명·4라운드)
+import { DELEGATION_LIMITS, limitsFor, isRelaxedStored, resetDelegationLimit, newTree } from './delegation-limits.mjs'; // 위임 상한 표 — 이어받기 인원·반응 라운드 상한(데스크톱 회의실 6명·4라운드, 메신저 회의방 3명·2라운드)
 
 const file = (wsId) => join(paths(wsId).chats, 'room-main.json');
 // sync가 chats/room-main.json을 쓸 때 쓰는 락 키(thread:ws:room-main)와 동일하게 맞춘다 —
@@ -68,7 +68,8 @@ async function saveRoom(wsId, room) {
   await writeJsonAtomic(file(wsId), room);
 }
 
-/** 회의실 위임 제한 스위치 — true = 켜짐(기본: 이어받기 3명·반응 2라운드·크루 간 위임 2회), false = 사용자가 이 회의에서 푼 상태.
+/** (2026-12-08부터 회의 턴·라우트가 쓰지 않는다 — 스위치를 없앴다. 옛 방 파일·동기화 병합의 읽기 호환으로만 남긴다.)
+    회의실 위임 제한 스위치 — true = 켜짐(기본: 이어받기 3명·반응 2라운드·크루 간 위임 2회), false = 사용자가 이 회의에서 푼 상태.
     회의실 파일(room-main.json) 안의 한 필드(delegationLimit)로 둔다 — 회의마다 따로: 마치기·새 회의는 켜짐으로 시작하고(resetDelegationLimit),
     보관 회의를 열면 그 회의가 가졌던 값이 돌아온다(보관본이 방 파일 통째라 필드를 들고 간다). 동기화는 크루 스레드와 같은 병합(thread.mjs setDelegationLimit 주석).
     진행 중 턴이 있어도 쓸 수 있다 — 진행 중인 턴은 시작 시점의 값으로 끝까지 가고, 다음 턴부터 새 값이다. */
@@ -528,7 +529,7 @@ export async function runRoomTurn(wsId, text, attachments = [], { rounds = 2, co
 
 /** 데스크톱 회의실의 바깥(저장소·참여자) — 워크스페이스의 chats/room-main.json과 그 회사의 에이전트 명단. 회의 실행기(runRoomCore)는
     이 객체로만 방을 읽고 쓴다. 메신저 v2 회의방은 같은 모양의 다른 객체를 넘긴다(src/meeting-room.mjs — 저장소는 메모리, 참여자는 방의 내 에이전트·외부 봇).
-    필드: wsId(위임 미러 필터), participants(), folder(), company(), begin(안건 msg) → {sid, relaxed}, push(msg, sid) → bool, load() → room,
+    필드: wsId(위임 미러 필터), participants(), folder(), company(), begin(안건 msg) → {sid}, push(msg, sid) → bool, load() → room,
     speak(a, prompt, opts) → chat 결과, record(a, turn), overBudget() → bool, directives(cc·loop 처리 여부), mirrorDelegations(위임 미러 수집 여부),
     meeting(있으면 회의방 상한 — 아래 runRoomCore 주석). */
 export function fileRoomEnv(wsId) {
@@ -539,11 +540,10 @@ export function fileRoomEnv(wsId) {
     company: () => loadCompany(wsId).catch(() => ({})),
     begin: (msg) => lockRoom(wsId, async () => {
       const room = await loadRoom(wsId);
-      const relaxed = isRelaxedStored(room);
       const sid = room.sid ?? 0;
       room.messages.push(msg);
       await saveRoom(wsId, room);
-      return { sid, relaxed };
+      return { sid };
     }),
     push: (msg, sid) => pushRoomMsg(wsId, msg, sid),
     load: () => loadRoom(wsId),
@@ -585,10 +585,10 @@ export async function runRoomCore(env, text, attachments = [], state = {}, mark 
   const { pin: folder, stale: staleFolder } = await env.folder();
   // 사장 발언 추가 + 현재 세션 sid 확보(이후 발언은 이 sid가 유지될 때만 기록)
   const agendaTs = Date.now(); // 이 턴의 안건 메시지 식별 — 반응 라운드 트랜스크립트가 창 밖으로 밀려도 선두에 고정한다(검수 HIGH-2)
-  // 이 회의의 위임 제한 스위치(풀림) — 턴 시작에 **한 번** 읽어 발언자 전원·모든 라운드가 같은 값을 쓴다(도중에 토글해도 이 턴은 일관). 회의방은 늘 켜짐
+  // 위임 상한 — 데스크톱 회의실은 늘 크루 대화 상한(6명·4라운드·안전 정지 30턴, 2026-12-08 스위치 없앰 — 옛 방 파일의 delegationLimit은 읽지 않는다). 메신저 회의방은 종전 켜짐
   const begun = await env.begin({ who: 'user', text, ts: agendaTs, ...(attachments.length ? { attachments } : {}), ...(folder ? { workFolder: folder } : {}) });
   const sid = begun.sid;
-  const relaxed = meeting ? false : begun.relaxed;
+  const relaxed = !meeting;
   state.saved = true; // 여기서부터의 실패는 "안건은 저장됨" — 화면이 입력을 되돌리지 않게(runRoomTurn 주석)
 
   const lim = limitsFor(relaxed, { room: true });

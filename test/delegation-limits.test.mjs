@@ -1,6 +1,6 @@
-// 위임 제한 스위치 — 크루 간 위임 제한(2회·2단계·회의실 3명/2라운드)을 대화방마다 풀고 다시 거는 계약.
-// 켜짐 = 지금 제한 그대로, 꺼짐 = 안전 상한(위임 10·쪽지 10·단계 4·이어받기 6명·반응 4라운드)까지.
-// 메신저(팀 메신저) 크루 턴은 이 스위치의 범위가 아니라 어떤 경로로도 풀리지 않는다.
+// 위임 상한 표 — 켜짐(on) = 메신저·예산 모르는 턴의 종전 제한(2회·2단계·회의실 3명/2라운드), 꺼짐(off) = 크루 대화의 안전 상한(위임 10·쪽지 10·단계 4·이어받기 6명·반응 4라운드·합계 30).
+// 2026-12-08: 사용자가 켜고 끄던 「위임 제한」 스위치를 없앴다 — 1:1·회의실 턴은 늘 off, 옛 저장값(delegationLimit)은 읽지 않는다. 옛 스위치 라우트는 저장 없이 풀림으로만 답한다.
+// 메신저(팀 메신저) 크루 턴은 어떤 경로로도 off가 되지 않는다.
 // 모델은 부르지 않는다 — 위임 대상 턴은 월 예산 초과 안내(비용 0)로, 회의실은 chat 스텁(helpers/room-chat-stub.mjs)으로 격리.
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -65,14 +65,14 @@ test('delegate — 켜짐이면 3번째 위임을 거절한다(지금 동작 그
   assert.equal(say(await delegate({ to: 'beta', task: '셋째' })), '위임 한도 초과 — 이번 턴은 남은 작업을 직접 마무리하라.');
 });
 
-test('delegate — 꺼짐이면 10번째까지 허용하고 11번째를 거절하며 "사용자에게 계속할지 묻기"를 안내한다', async () => {
+test('delegate — 꺼짐이면 10번째까지 허용하고 11번째를 거절하며 안전 정지·「계속」을 안내한다(위임 제한·스위치 말 없음)', async () => {
   await seed('dl-off', { budget: true });
   const { delegate } = toolsOf('dl-off', OFF);
   for (let i = 0; i < 10; i += 1) assert.match(say(await delegate({ to: 'beta', task: `일 ${i}` })), /작업 결과/, `${i + 1}번째 위임이 허용돼야 한다`);
   const refused = say(await delegate({ to: 'beta', task: '열한째' }));
-  assert.match(refused, /위임 상한\(10회\)/);
-  assert.match(refused, /계속할까요/, '직접 마무리하라가 아니라 사용자에게 계속 여부를 묻게 한다');
-  assert.doesNotMatch(refused, /직접 마무리하라/);
+  assert.match(refused, /안전 정지/);
+  assert.match(refused, /「계속」/, '직접 마무리하라가 아니라 사용자가 「계속」으로 이어 가게 한다');
+  assert.doesNotMatch(refused, /직접 마무리하라|위임 제한|위임 상한/);
 });
 
 test('delegate 거절 안내는 회사 언어(en)도 따른다', async () => {
@@ -81,7 +81,8 @@ test('delegate 거절 안내는 회사 언어(en)도 따른다', async () => {
   makeCrewServer('dl-off-en', 'alpha', 'Alpha', colleagues, 0, [], null, 'en', [], '', sink, null, false, OFF);
   const { handler } = sink.find((d) => d.name === 'delegate');
   for (let i = 0; i < 10; i += 1) await handler({ to: 'beta', task: `t${i}` });
-  assert.match(say(await handler({ to: 'beta', task: 'eleventh' })), /limit \(10 per turn\)[\s\S]*continue/i);
+  const en = say(await handler({ to: 'beta', task: 'eleventh' }));
+  assert.match(en, /safety stop[\s\S]*"continue"/i); assert.doesNotMatch(en, /delegation limit/i);
 });
 
 test('send_to_crew — 켜짐 3번째 거절, 꺼짐 10번째까지 허용·11번째 거절, 꺼짐 쪽지만 relaxed 표지를 달고 나간다', async () => {
@@ -91,7 +92,7 @@ test('send_to_crew — 켜짐 3번째 거절, 꺼짐 10번째까지 허용·11�
   assert.match(say(await on.send_to_crew({ to: 'beta', message: '켜짐 셋째' })), /쪽지 한도 초과/);
   const off = toolsOf('dl-mail', OFF);
   for (let i = 0; i < 10; i += 1) assert.match(say(await off.send_to_crew({ to: 'gamma', message: `꺼짐 ${i}` })), /쪽지를 보냈다/, `${i + 1}번째 쪽지`);
-  assert.match(say(await off.send_to_crew({ to: 'gamma', message: '꺼짐 열한째' })), /쪽지 상한\(10회\)[\s\S]*계속할까요/);
+  assert.match(say(await off.send_to_crew({ to: 'gamma', message: '꺼짐 열한째' })), /안전 정지[\s\S]*「계속」/);
   const pending = (await listMail('dl-mail')).pending;
   const body = async (to) => Promise.all(pending.filter((m) => m.to === to).map(async (m) => JSON.parse(await readFile(join(paths('dl-mail').root, 'mail', to, `${m.id}-${m.kind}.json`), 'utf8'))));
   assert.ok((await body('beta')).every((m) => m.relaxed === undefined && m.hop === 1), '켜짐 쪽지는 종전 모양 그대로(relaxed 필드 없음)');
@@ -129,16 +130,17 @@ test('순환 — 켜짐은 종전 그대로(직전 발신자 회신 허용), 꺼
 });
 
 // ── 프롬프트 문구
-test('크루 프롬프트 안내 — 켜짐은 종전 문구 그대로, 꺼짐은 상한 숫자와 "닿으면 사용자에게 묻기"로 바뀐다(ko/en)', () => {
+test('크루 프롬프트 안내 — 켜짐은 종전 문구 그대로, 꺼짐은 "사용자가 풀었다"·숫자 없이 안전 정지와 「계속」만(ko/en)', () => {
   const rp = chatMod._rosterPromptForTest;
   const koOn = rp(colleagues, 'ko', false, ON), enOn = rp(colleagues, 'en', false, ON);
   assert.match(koOn, /위임은 턴당 최대 2회, 연쇄\(위임받은 일을 다시 위임\)는 전체 2단계까지만 허용된다\./);
   assert.match(enOn, /At most 2 delegations per turn, and chains \(re-delegating delegated work\) are allowed only 2 levels deep in total\./);
   assert.equal(rp(colleagues, 'ko'), koOn, '제한 인자 생략 = 켜짐');
   const koOff = rp(colleagues, 'ko', false, OFF), enOff = rp(colleagues, 'en', false, OFF);
-  assert.match(koOff, /위임은 턴당 최대 10회/); assert.match(koOff, /4단계/); assert.match(koOff, /계속할까요/);
-  assert.match(enOff, /At most 10 delegations per turn/); assert.match(enOff, /4 levels/); assert.match(enOff, /continue/i);
+  assert.match(koOff, /안전 정지/); assert.match(koOff, /「계속」/);
+  assert.match(enOff, /safety stop/); assert.match(enOff, /"continue"/);
   assert.doesNotMatch(koOff + enOff, /최대 2회|2단계|At most 2|2 levels/, '꺼짐인데 옛 숫자가 남으면 크루가 스스로 2회에서 멈춘다');
+  assert.doesNotMatch(koOff + enOff, /위임 제한|풀어 두었다|lifted the delegation limit/, '스위치가 없어졌다 — "사용자가 제한을 풀었다"는 말은 거짓');
   // 메신저 채널 안내는 스위치와 무관(숫자 안내 자체가 없다)
   assert.equal(rp(colleagues, 'ko', true, OFF), rp(colleagues, 'ko', true, ON));
 });
@@ -184,30 +186,22 @@ test('회의실 파서 — 이어받기는 켜짐 3명(+초과분 안내용 drop
   assert.equal(parseRoomDirectives('@알파 > @베타 > @감마 > @델타', agents).relay.length, 3, '인자 생략 = 켜짐');
 });
 
-test('회의실 턴 — 켜짐 방은 chat에 풀림을 넘기지 않고 3명 이어받기·2라운드, 꺼짐 방은 6명 이어받기·풀림 전파', async () => {
+test('회의실 턴 — 스위치 없음: 옛 값이 켜짐(true)으로 저장된 방도 6명 이어받기·풀림 전파', async () => {
   await seed('dl-room');
   const relay7 = '@알파 > @베타 > @감마 > @델타 > @엡실 > @제타 > @에타 진행';
-  await runRoomTurn('dl-room', relay7);
-  assert.equal(stub.state.calls.length, 3, '켜짐 — 3명까지');
-  assert.ok(stub.state.calls.every((c) => !c.opts.delegationRelaxed), '켜짐 방은 풀림 표지 없음');
-  assert.match((await loadRoom('dl-room')).messages.find((m) => m.kind === 'relay').text, /이어받기는 3명까지 — 제외: 델타, 엡실, 제타, 에타/);
-  stub.state.calls.length = 0;
-  await setRoomDelegationLimit('dl-room', false);
-  assert.equal((await loadRoom('dl-room')).delegationLimit, false);
+  await writeFile(join(paths('dl-room').chats, 'room-main.json'), JSON.stringify({ messages: [], sid: 1, delegationLimit: true })); // 옛 화면이 저장해 둔 켜짐 값 — 턴은 읽지 않는다
+  assert.equal((await loadRoom('dl-room')).delegationLimit, true);
   await runRoomTurn('dl-room', relay7);
   assert.equal(stub.state.calls.length, 6, '꺼짐 — 6명까지');
   assert.ok(stub.state.calls.every((c) => c.opts.delegationRelaxed === true), '발언 크루의 chat에 풀림이 전달된다(위임 도구·프롬프트가 따른다)');
   const note = (await loadRoom('dl-room')).messages.filter((m) => m.kind === 'relay').at(-1).text;
   assert.match(note, /이어받기는 6명까지 — 제외: 에타/);
-  assert.match(note, /이어서/, '꺼짐은 상한에 닿으면 이어서 지시하라고 안내한다');
+  assert.match(note, /이어서/, '상한에 닿으면 이어서 지시하라고 안내한다');
+  assert.doesNotMatch(note, /위임 제한/);
 });
 
-test('회의실 반응 라운드 — 꺼짐이면 보탤 말이 있는 한 최대 4라운드, 전원 "추가 의견 없음"이면 일찍 끝나고, 켜짐은 2라운드', async () => {
-  await seed('dl-rounds');
-  await runRoomTurn('dl-rounds', '@알파 @베타 @감마 검토');
-  assert.equal(stub.state.calls.length, 6, '켜짐 — 발언 3 + 반응 3');
+test('회의실 반응 라운드 — 보탤 말이 있는 한 최대 4라운드(스위치 없음), 전원 "추가 의견 없음"이면 일찍 끝나고, "1라운드만"은 존중', async () => {
   await seed('dl-rounds2');
-  await setRoomDelegationLimit('dl-rounds2', false);
   await runRoomTurn('dl-rounds2', '@알파 @베타 @감마 검토');
   assert.equal(stub.state.calls.length, 12, '꺼짐 — 3명 × 4라운드');
   const msgs = (await loadRoom('dl-rounds2')).messages;
@@ -215,12 +209,10 @@ test('회의실 반응 라운드 — 꺼짐이면 보탤 말이 있는 한 최�
   assert.match(stub.state.calls[9].prompt, /## 지시 — 반응 라운드/, '3라운드 이후도 반응 프롬프트');
   assert.match(msgs.filter((m) => m.kind === 'round').at(-1).text, /상한|계속/, '상한에 닿으면 방에 안내');
   await seed('dl-rounds3');
-  await setRoomDelegationLimit('dl-rounds3', false);
   stub.state.reply = (slug) => (stub.state.calls.length > 3 ? '추가 의견 없음' : `${slug} 의견`);
   await runRoomTurn('dl-rounds3', '@알파 @베타 @감마 검토');
   assert.equal(stub.state.calls.length, 6, '2라운드가 전원 추가 의견 없음이면 거기서 끝 — 쓸데없는 호출 0');
   await seed('dl-rounds4');
-  await setRoomDelegationLimit('dl-rounds4', false);
   await runRoomTurn('dl-rounds4', '@알파 @베타 @감마 검토', [], { rounds: 1 });
   assert.equal(stub.state.calls.length, 3, '"1라운드만" 토글은 꺼짐 방에서도 그대로 존중');
 });
@@ -308,7 +300,7 @@ test('CLI 지시 블록 쪽지 — 단계 상한이 표를 따른다(켜짐 hop 
 });
 
 // ── 라우트(화면이 부르는 경계)
-test('라우트 — 스위치 저장 POST(1:1·회의실)와 검증(400·404), 저장값이 GET 응답으로 돌아온다', async () => {
+test('라우트 — 옛 스위치 POST(1:1·회의실)는 검증(400·404)만 하고 저장 없이 풀림으로 답하며, GET은 옛 저장값과 무관하게 늘 풀림', async () => {
   await seed('dl-route');
   const chatDeleg = await import('../app/api/companies/[ws]/chat/delegation/route.js');
   const roomDeleg = await import('../app/api/companies/[ws]/room/delegation/route.js');
@@ -317,21 +309,23 @@ test('라우트 — 스위치 저장 POST(1:1·회의실)와 검증(400·404), �
   const P = { params: Promise.resolve({ ws: 'dl-route' }) };
   const post = (mod, body) => mod.POST(new Request('http://127.0.0.1/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), P);
   const call = async (res) => ({ status: res.status, body: await res.json() });
-  assert.deepEqual(await call(await post(chatDeleg, { slug: 'alpha', limit: false })), { status: 200, body: { limit: false } });
-  assert.equal((await call(await chatRoute.GET(new Request('http://127.0.0.1/c?slug=alpha'), P))).body.delegationLimit, false, '1:1 GET 응답이 값을 싣는다');
-  assert.equal((await call(await chatRoute.GET(new Request('http://127.0.0.1/c?slug=beta'), P))).body.delegationLimit, undefined, '다른 크루는 기본값(필드 없음 = 켜짐)');
+  await thread.setDelegationLimit('dl-route', 'beta', false); await thread.setDelegationLimit('dl-route', 'beta', true); // 옛 화면이 저장해 둔 켜짐 값(명시적 true)
+  assert.deepEqual(await call(await post(chatDeleg, { slug: 'alpha', limit: true })), { status: 200, body: { limit: false } }, '다시 켜기를 눌러도 풀림(no-op)');
+  assert.equal((await thread.loadThread('dl-route', 'alpha')).delegationLimit, undefined, '아무것도 저장하지 않는다');
+  for (const slug of ['alpha', 'beta']) assert.equal((await call(await chatRoute.GET(new Request(`http://127.0.0.1/c?slug=${slug}`), P))).body.delegationLimit, false, `${slug}: GET은 늘 풀림(옛 켜짐 값을 그리지 않게)`);
   assert.equal((await call(await post(chatDeleg, { slug: 'nobody', limit: false }))).status, 404, '없는 크루 — 빈 스레드 파일이 생기지 않는다');
   assert.equal((await call(await post(chatDeleg, { slug: 'alpha', limit: 'false' }))).status, 400, '불리언만');
   assert.equal((await call(await post(chatDeleg, { limit: true }))).status, 400);
+  await writeFile(join(paths('dl-route').chats, 'room-main.json'), JSON.stringify({ messages: [], sid: 1, delegationLimit: true })); // 옛 켜짐 값
   assert.deepEqual(await call(await post(roomDeleg, { limit: false })), { status: 200, body: { limit: false } });
-  assert.equal((await call(await roomRoute.GET(new Request('http://127.0.0.1/r'), P))).body.delegationLimit, false, '회의실 GET 응답이 값을 싣는다');
+  assert.equal((await loadRoom('dl-route')).delegationLimit, true, '방 파일을 건드리지 않는다');
+  assert.equal((await call(await roomRoute.GET(new Request('http://127.0.0.1/r'), P))).body.delegationLimit, false, '회의실 GET은 늘 풀림');
   assert.equal((await call(await post(roomDeleg, { limit: 1 }))).status, 400);
-  assert.deepEqual(await call(await post(roomDeleg, { limit: true })), { status: 200, body: { limit: true } }, '다시 켜기');
   const { readdir } = await import('node:fs/promises');
   assert.ok(!(await readdir(paths('dl-route').chats)).includes('nobody.json'));
 });
 
-test('라우트 — 1:1 턴은 저장된 값을 읽어 chat()에 푼 상태만 넘긴다(화면이 보내는 값은 믿지 않는다)', async () => {
+test('라우트 — 1:1 턴은 저장값과 무관하게 늘 크루 대화 상한(풀림)을 넘기고 옛 스위치를 읽지 않는다', async () => {
   const vm = await import('node:vm');
   const { parse } = await import('espree');
   const src = await readFile(new URL('../app/api/companies/[ws]/chat/route.js', import.meta.url), 'utf8');
@@ -341,15 +335,16 @@ test('라우트 — 1:1 턴은 저장된 값을 읽어 chat()에 푼 상태만 �
   const run = async (stored, body = {}) => {
     const seen = [];
     const ctx = vm.createContext({ Response, console, isStopCommand: () => false, guardCompany: async () => null, beginTurn: async () => 'tid', nudgeSync: () => {}, loadCompany: async () => ({ lang: 'ko' }),
-      getDelegationLimit: async () => stored, appendTurn: async () => ({}), paths: () => ({ vault: '/v' }), relative: () => '', import: undefined,
+      getDelegationLimit: async () => { throw new Error(`스위치를 읽으면 안 된다(${stored})`); }, appendTurn: async () => ({}), paths: () => ({ vault: '/v' }), relative: () => '', import: undefined,
       chat: async (...a) => { seen.push(a[4]); return { reply: 'ok', sessionId: null }; } });
     vm.runInContext(fn, ctx);
     const res = await ctx.POST({ json: async () => ({ slug: 'alpha', message: '구현→검수', delegationRelaxed: true, ...body }) }, { params: Promise.resolve({ ws: 'w' }) });
     assert.equal(res.status, 200);
     return seen[0];
   };
-  assert.equal((await run(true)).delegationRelaxed, undefined, '켜짐 저장값 — 요청 본문이 풀림을 주장해도 넘기지 않는다');
-  assert.equal((await run(false)).delegationRelaxed, true, '푼 저장값 — chat()에 풀림을 넘긴다');
+  assert.equal((await run(true)).delegationRelaxed, true, '옛 켜짐 저장값이 있어도 풀림');
+  assert.equal((await run(false, { delegationRelaxed: false })).delegationRelaxed, true, '요청 본문 값도 믿지 않는다 — 늘 풀림');
+  assert.doesNotMatch(fn, /getDelegationLimit/);
 });
 
 // ── 결함 1: cc 수신자도 쪽지 횟수에 센다
@@ -360,12 +355,12 @@ test('쪽지 — 풀림은 cc 수신자도 쪽지 횟수에 센다(1+cc), 켜짐
   const cc4 = (message) => ({ to: 'beta', cc: ['gamma', 'delta', 'eps', 'zeta'], message });
   assert.match(say(await off.send_to_crew(cc4('첫째'))), /쪽지를 보냈다/);
   assert.match(say(await off.send_to_crew(cc4('둘째'))), /쪽지를 보냈다/, '5 + 5 = 10까지는 허용');
-  assert.match(say(await off.send_to_crew({ to: 'beta', message: '셋째' })), /쪽지 상한\(10회\)/, '수신 10명이 차서 한 통도 더 못 보낸다');
+  assert.match(say(await off.send_to_crew({ to: 'beta', message: '셋째' })), /쪽지가 안전 정지/, '수신 10명이 차서 한 통도 더 못 보낸다');
   assert.equal((await listMail('dl-cc')).pending.length, 10, '배달 턴 10건(쪽지 2통 × 수신 5명) — 쪽지 10통이면 50건이던 구멍');
   await seed('dl-cc2');
   const off2 = toolsOf('dl-cc2', OFF);
   for (let i = 0; i < 7; i += 1) await off2.send_to_crew({ to: 'beta', message: `단독 ${i}` });
-  assert.match(say(await off2.send_to_crew(cc4('넘침'))), /쪽지 상한/, '7건 뒤 5명짜리는 10을 넘으므로 거절');
+  assert.match(say(await off2.send_to_crew(cc4('넘침'))), /쪽지 안전 정지/, '7건 뒤 5명짜리는 10을 넘으므로 거절');
   assert.equal((await listMail('dl-cc2')).pending.length, 7, '거절된 쪽지는 한 통도 적재되지 않는다');
   await seed('dl-cc3');
   const on = toolsOf('dl-cc3', ON);
@@ -385,7 +380,7 @@ test('합계 상한 — 표는 30, 트리 객체는 id·남은 수·시작점을
   assert.equal(getTree('nope'), null); assert.equal(getTree(undefined), null);
 });
 
-test('합계 상한 — 풀림의 위임·쪽지(cc 포함)가 같은 예산을 차감하고, 바닥나면 "계속할까요?"를 안내한다', async () => {
+test('합계 상한 — 풀림의 위임·쪽지(cc 포함)가 같은 예산을 차감하고, 바닥나면 안전 정지·「계속」을 안내한다', async () => {
   await seed('dl-tree', { budget: true });
   const tree = newTree({ kind: 'chat', slug: 'alpha' }); tree.left = 5;
   const a = toolsOf('dl-tree', OFF, { tree });
@@ -394,7 +389,7 @@ test('합계 상한 — 풀림의 위임·쪽지(cc 포함)가 같은 예산을 
   assert.match(say(await b.delegate({ to: 'gamma', task: '2' })), /작업 결과/); assert.equal(tree.left, 3);
   assert.match(say(await a.send_to_crew({ to: 'beta', cc: ['gamma', 'delta'], message: '수신 3명' })), /쪽지를 보냈다/); assert.equal(tree.left, 0, '받는 사람 + cc 수만큼');
   for (const refused of [say(await b.delegate({ to: 'beta', task: '3' })), say(await a.send_to_crew({ to: 'beta', message: '더' }))]) {
-    assert.match(refused, /합계 상한\(30회\)/); assert.match(refused, /계속할까요/);
+    assert.match(refused, /안전 정지/); assert.match(refused, /「계속」/); assert.doesNotMatch(refused, /위임 제한/);
   }
   assert.equal(tree.left, 0);
   // 켜짐은 합계 예산과 무관(종전 동작)
@@ -425,7 +420,7 @@ test('쪽지 파일 — tree 예산은 받는 사람 수만큼 차감되고, 모
   for (const [to, id] of [['delta', unknown], ['eps', expired], ['zeta', none]]) { const m = await read(to, id); assert.equal(m.relaxed, undefined, `${to}: 제한 쪽지`); assert.equal(m.tree, undefined); }
 });
 
-test('쪽지 배달 직전 — 시작 대화의 스위치를 다시 읽어 다시 걸었으면 제한 상태로 배달한다(이미 쌓인 풀린 쪽지 포함)', async () => {
+test('쪽지 배달 직전 — 스위치는 더 읽지 않는다: 예산을 아는 풀린 쪽지는 옛 켜짐 값이 저장돼 있어도 풀림으로, 예산을 모르면 제한으로 배달', async () => {
   await seed('dl-relock', { budget: true });
   const { crewmailTurn } = await import('../src/scheduler.mjs');
   const lastUser = async () => (await thread.loadThread('dl-relock', 'beta')).messages.filter((m) => m.who === 'user').at(-1).text;
@@ -436,36 +431,22 @@ test('쪽지 배달 직전 — 시작 대화의 스위치를 다시 읽어 다�
     return lastUser();
   };
   const tree = newTree({ kind: 'chat', slug: 'alpha' });
-  await thread.setDelegationLimit('dl-relock', 'alpha', false);
-  assert.match(await deliver(tree.id), /회신이 필요하면/, '풀림 유지 — hop 3에서도 회신 안내');
-  await thread.setDelegationLimit('dl-relock', 'alpha', true);
-  assert.doesNotMatch(await deliver(tree.id), /회신이 필요하면/, '다시 걸었으면 풀린 쪽지도 제한 상태(hop 3은 도구 없음)로 배달');
-  await thread.setDelegationLimit('dl-relock', 'alpha', false);
-  assert.doesNotMatch(await deliver('unknown-id'), /회신이 필요하면/, '예산을 모르는 쪽지(재시작·다른 프로세스)는 제한 상태로');
-  // 회의실에서 시작된 쪽지는 방 파일의 값을 본다
+  await thread.setDelegationLimit('dl-relock', 'alpha', false); await thread.setDelegationLimit('dl-relock', 'alpha', true); // 옛 화면이 다시 건 값(명시적 true) — 배달은 읽지 않는다
+  assert.match(await deliver(tree.id), /회신이 필요하면/, '예산을 아는 풀린 쪽지 — hop 3에서도 회신 안내');
   const rtree = newTree({ kind: 'room' });
-  await setRoomDelegationLimit('dl-relock', false);
-  assert.match(await deliver(rtree.id), /회신이 필요하면/);
-  await setRoomDelegationLimit('dl-relock', true);
-  assert.doesNotMatch(await deliver(rtree.id), /회신이 필요하면/);
-  // 재검수 LOW-1: 제한으로 떨어진 hop 1·2 쪽지는 켜짐 규칙(hop 2 미만이면 도구·회신 안내가 남는다)으로 돌면 합계 예산 밖에서 턴을 더 만든다
-  // → 켜짐 단계 상한까지 hop을 올려 배달한다(도구도 회신 안내도 없다). 풀림 유지·애초에 켜짐인 쪽지는 그대로.
-  await thread.setDelegationLimit('dl-relock', 'alpha', false);
-  const t1 = newTree({ kind: 'chat', slug: 'alpha' });
-  assert.match(await deliver(t1.id, 1), /회신이 필요하면/, '풀림 유지 — hop 1 그대로');
-  await thread.setDelegationLimit('dl-relock', 'alpha', true);
-  assert.doesNotMatch(await deliver(t1.id, 1), /회신이 필요하면/, '다시 걸었다 — hop 1 쪽지가 hop 2로 올라 더 퍼지지 않는다');
-  await thread.setDelegationLimit('dl-relock', 'alpha', false);
+  await setRoomDelegationLimit('dl-relock', false); await setRoomDelegationLimit('dl-relock', true); // 옛 켜짐 값
+  assert.match(await deliver(rtree.id), /회신이 필요하면/, '회의실에서 시작된 쪽지도 방 값과 무관');
+  assert.doesNotMatch(await deliver('unknown-id'), /회신이 필요하면/, '예산을 모르는 쪽지(재시작·다른 프로세스)는 제한 상태로');
+  // 재검수 LOW-1: 제한으로 떨어진 hop 1·2 쪽지는 켜짐 단계 상한까지 hop을 올려 배달한다(도구도 회신 안내도 없다)
   assert.doesNotMatch(await deliver('unknown-id', 2), /회신이 필요하면/, '예산 id를 모르는 hop 2 쪽지도 제한 + 더 퍼지지 않음');
+  assert.doesNotMatch(await deliver('unknown-id', 1), /회신이 필요하면/, '예산 id를 모르는 hop 1 쪽지도 hop 2로 올라 더 퍼지지 않음');
+  const t1 = newTree({ kind: 'chat', slug: 'alpha' });
+  assert.match(await deliver(t1.id, 1), /회신이 필요하면/, '예산을 아는 hop 1 쪽지 그대로');
   assert.match(await deliver(null, 1, false), /회신이 필요하면/, '애초에 켜짐인 hop 1 쪽지는 종전 그대로(회신 가능)');
 });
 
-test('회의실 — 한 회의 턴의 모든 발언자·모든 라운드가 같은 합계 예산 객체를 받는다(켜짐은 없음)', async () => {
-  await seed('dl-roomtree');
-  await runRoomTurn('dl-roomtree', '@알파 @베타 검토');
-  assert.ok(stub.state.calls.every((c) => !c.opts.delegationTree), '켜짐 — 예산 객체 없음');
+test('회의실 — 한 회의 턴의 모든 발언자·모든 라운드가 같은 합계 예산 객체를 받는다(스위치 없음 — 늘)', async () => {
   await seed('dl-roomtree2');
-  await setRoomDelegationLimit('dl-roomtree2', false);
   await runRoomTurn('dl-roomtree2', '@알파 @베타 검토');
   const trees = new Set(stub.state.calls.map((c) => c.opts.delegationTree));
   assert.equal(stub.state.calls.length, 8); assert.equal(trees.size, 1, '2명 × 4라운드가 한 객체를 공유');

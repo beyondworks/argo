@@ -17,7 +17,7 @@ export default {
 - 에이전트가 쓰는 AI 비용은 Argo 요금제와 별개로, 내가 연결한 러너 계정에서 나갑니다.
 - API 키로 연결하면 발급처(Anthropic·OpenAI 등)가 사용량만큼 청구합니다.
 - 구독으로 연결하면(예: Claude Pro·Max) 그 구독의 사용 한도에서 차감되고, Argo가 따로 청구하지 않습니다.
-- 사용량을 줄이려면: 긴 대화는 "새 대화로 아끼기", 회의실은 "1라운드만", 경쟁 시안은 모델 수를 줄이고, 위임 제한은 켜 둡니다.
+- 사용량을 줄이려면: 긴 대화는 "새 대화로 아끼기", 회의실은 "1라운드만", 경쟁 시안은 모델 수를 줄입니다.
 
 **사용량 보기**
 - 데크의 "토큰" 카드: 입력(읽은 맥락)·출력(생성)·캐시 적중률·누적. 금액은 표시하지 않습니다. 첫 턴 전에는 "다음 턴부터 사용량이 기록됩니다"가 보입니다.
@@ -41,7 +41,7 @@ export default {
 - What agents spend on AI is separate from your Argo plan and comes from the runner accounts you connected.
 - With an API key, the provider (Anthropic, OpenAI, etc.) bills you for usage.
 - With a subscription (for example Claude Pro or Max), usage counts against that subscription's limits, and Argo does not charge anything extra.
-- To use less: start a fresh chat when a chat gets long ("Save with a fresh chat"), use "One round only" in the Meeting Room, pick fewer models in Contest, and keep the delegation limit on.
+- To use less: start a fresh chat when a chat gets long ("Save with a fresh chat"), use "One round only" in the Meeting Room, and pick fewer models in Contest.
 
 **Seeing usage**
 - The "Token" card on the Deck: In (context read), Out (generated), cache hit rate and cumulative totals. No money amounts are shown. Before the first turn it says "Usage will be tracked starting next turn".

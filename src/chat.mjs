@@ -33,7 +33,8 @@ import { monthCost } from './billing.mjs'; // 금액 집계는 billing 게이트
 import { loadCompany } from './workspace.mjs';
 import { listAgents } from './hub.mjs';
 import { sessionHopCap } from './session-msg.mjs'; // 세션 메시지 사슬 단계 상한(위임 제한 스위치를 따른다) — 도구를 그 단계에서 싣지 않는다
-import { DELEGATION_LIMITS, limitsFor, isMessengerCtx, newTree, spendTree } from './delegation-limits.mjs'; // 위임 제한 표 — 켜짐(종전)·꺼짐(사용자가 푼 대화방)의 단일 원천
+import { DELEGATION_LIMITS, limitsFor, isMessengerCtx, newTree, spendTree } from './delegation-limits.mjs'; // 위임 상한 표 — 크루 대화(off: 안전 정지까지)·메신저(on: 종전)의 단일 원천
+import { mentionAllowed, mentionPrompt, dispatchMentions } from './session-mention.mjs'; // 답 글의 @이름 줄 = 세션 메시지(러너 무관, 유건 2026-12-08)
 import { addApproval } from './approvals.mjs';
 import { appendEvent, readEvents } from './events.mjs'; // readEvents — mcp 실패 연속 중복 억제의 디스크 사실(마지막 기록) 조회
 import { loadCapabilities } from './capabilities.mjs'; // CAPABILITIES 직참조는 결재 분기 제거로 소멸(#191 검수)
@@ -183,7 +184,7 @@ ${lines.join('\n')}
 - When you decide to delegate, say so in your reply first — "I'm handing this part to {colleague}" — and note that approval requests may arrive under that colleague's name, so the user can follow the flow.
 - Don't paste delegation results verbatim — review them, integrate them into your own answer, and credit which colleague did the work.
 - Don't overuse it — if you can do it yourself, do it yourself. ${lim.relaxed
-    ? `At most ${lim.delegate} delegations per turn (and at most ${lim.mail} notes), and chains (re-delegating delegated work) are allowed up to ${lim.hop} levels deep in total. The user lifted the delegation limit for this conversation so a multi-step flow (build → review → fix → re-review) can finish from one instruction — use delegation only for steps that need it. If a limit stops you before the work is done, do not stall or finish it silently: report what is done and what remains, and ask the user "Shall I continue?" — their next message continues in a new turn.`
+    ? `A multi-step flow (build → review → fix → re-review) can run from one instruction — delegate only the steps that need it. Agent turns continuing from one instruction have a safety stop. If it stops you before the work is done, do not stall or finish it silently: report what is done and what remains, and tell the user they can say "continue" — their next message continues in a new turn.`
     : 'At most 2 delegations per turn, and chains (re-delegating delegated work) are allowed only 2 levels deep in total.'}`;
   }
   const lines = colleagues.map((a) => `- ${a.name} (slug: ${a.slug})${a.role ? ` — ${a.role}` : ''}${a.team ? ` / ${a.team}팀` : ''}`);
@@ -194,7 +195,7 @@ ${lines.join('\n')}
 - 위임하기로 했으면 "이 부분은 {동료 이름}에게 인계해 진행한다"고 답변에서 먼저 밝혀라 — 결재 요청이 그 동료 이름으로 올 수 있다는 것까지 사용자가 알아야 흐름이 끊기지 않는다.
 - 위임 결과는 그대로 붙이지 말고 검토해 네 답에 통합하고, 어느 동료의 작업인지 밝혀라.
 - 남발 금지 — 네가 직접 할 수 있으면 직접 한다. ${lim.relaxed
-    ? `위임은 턴당 최대 ${lim.delegate}회(쪽지는 최대 ${lim.mail}회), 연쇄(위임받은 일을 다시 위임)는 전체 ${lim.hop}단계까지 허용된다. 이 대화에서는 사용자가 위임 제한을 풀어 두었다 — 구현→검수→보완→재검수처럼 여러 단계가 한 번의 지시로 끝까지 돌 수 있게 한 것이니, 필요한 단계에만 위임하라. 상한에 막혀 일이 덜 끝났으면 멈춰 서거나 조용히 얼버무리지 말고, 끝낸 것과 남은 것을 알리고 사용자에게 "계속할까요?"라고 물어라 — 사용자의 다음 메시지가 새 턴으로 이어진다.`
+    ? `구현→검수→보완→재검수처럼 여러 단계가 한 번의 지시로 끝까지 돌 수 있으니, 필요한 단계에만 위임하라. 한 지시에서 이어지는 에이전트 턴에는 안전 정지가 있다. 거기 막혀 일이 덜 끝났으면 멈춰 서거나 조용히 얼버무리지 말고, 끝낸 것과 남은 것을 알리고 사용자에게 「계속」이라고 보내면 이어 간다고 안내하라 — 사용자의 다음 메시지가 새 턴으로 이어진다.`
     : '위임은 턴당 최대 2회, 연쇄(위임받은 일을 다시 위임)는 전체 2단계까지만 허용된다.'}`;
 }
 
@@ -700,8 +701,8 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
   const cnt = counters ?? { delegate: 0, mail: 0 };
   // 합계 상한에 닿았을 때의 안내 — 한 턴 상한(아래 delegate·쪽지)과 같은 모양("계속할까요?")이되 원인이 다르다(이어진 크루 턴 총량)
   const treeCapText = () => (lang === 'en'
-    ? `The total for agent turns continuing from this one message (${lim.tree}) has been reached. Don't delegate or send more notes: report what is done and what remains, and ask the user "Shall I continue?" — their reply starts fresh.`
-    : `이번 지시에서 이어진 에이전트 턴이 합계 상한(${lim.tree}회)에 닿았다. 더 위임하거나 쪽지를 보내지 말고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 "계속할까요?"라고 물어라 — 사용자가 이어서 보내면 새로 시작한다.`);
+    ? `Agent turns continuing from this one instruction reached the safety stop. Don't delegate or send more messages: report what is done and what remains, and tell the user they can say "continue" — their reply starts fresh.`
+    : `이번 지시에서 이어진 에이전트 턴이 안전 정지에 닿았다. 더 위임하거나 메시지를 보내지 말고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 「계속」이라고 보내면 이어 간다고 안내하라 — 사용자가 이어서 보내면 새로 시작한다.`);
   const text = async (t) => ({ content: [{ type: 'text', text: t }] });
   // 크루 도구는 SDK·네이티브 모두 권한 게이트를 건너뛴다(사전 승인·gated:false) — 손님 판정은 **처리기 안이 유일한 자리**다.
   // 그래서 러너와 무관하게 걸린다. 주인의 비용·설정을 직접 바꾸는 도구(예약·장기 작업·도구 설치)만 막고, 결재·넘김은 그대로 둔다.
@@ -826,8 +827,8 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
         if (!lim.relaxed) return text('위임 한도 초과 — 이번 턴은 남은 작업을 직접 마무리하라.');
         // 풀린 대화방의 상한 — 조용히 직접 마무리하게 두지 않고 사장에게 알려 이어갈지 묻게 한다(사장의 다음 메시지 = 새 턴, 새 카운터)
         return text(lang === 'en'
-          ? `Delegation limit (${lim.delegate} per turn) reached. Don't start more delegations this turn: report what is done and what remains, and ask the user "Shall I continue?" — their reply continues in a new turn.`
-          : `위임 상한(${lim.delegate}회)에 닿았다. 이번 턴은 더 위임하지 말고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 "계속할까요?"라고 물어라 — 사용자가 이어서 보내면 새 턴으로 계속된다.`);
+          ? `This turn reached its safety stop for delegations. Don't start more delegations this turn: report what is done and what remains, and tell the user they can say "continue" — their reply continues in a new turn.`
+          : `이번 턴의 위임이 안전 정지에 닿았다. 더 위임하지 말고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 「계속」이라고 보내면 이어 간다고 안내하라 — 사용자가 이어서 보내면 새 턴으로 계속된다.`);
       }
       if (mirrorCtx?.kind === 'msgr' || mirrorCtx?.kind === 'msgr-rules') {
         try {
@@ -855,7 +856,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
         // 메신저 v2 링크 범위면 전해 받은 일 표지(relayed)를 싣는다 — 위임받은 동료와 그 동료의 결재 후속 턴이 팀 방 일지를 쓰지 않고 방 단위로 회수된다(link-memory.mjs)
         const childCtx = rulesCtx ?? (turnScope(mirrorCtx) ? { kind: 'scope', scope: { ...turnScope(mirrorCtx), ...(linkScopeOf(mirrorCtx) ? { relayed: true } : {}) } } : null);
         let r;
-        r = await chat(wsId, target.slug, delegated, null, { from: fromSlug, hop: hop + 1, chain: [...chain, fromSlug], workFolder, journal, delegationRelaxed: lim.relaxed, delegationTree: budget, sessionChain: session?.child ?? null, mirrorCtx: childCtx });
+        r = await chat(wsId, target.slug, delegated, null, { from: fromSlug, hop: hop + 1, chain: [...chain, fromSlug], workFolder, journal, delegationRelaxed: lim.relaxed, delegationTree: budget, sessionChain: session?.child ?? null, mentionSkip: fromSlug, mirrorCtx: childCtx }); // 결과는 이 호출이 위임한 크루에게 돌려준다 — 답 글의 @위임한크루 줄이 세션 메시지를 하나 더 만들지 않게
         // 위임 트레이스 — 대상 크루의 대화에도 남긴다(세션은 건드리지 않음). 웹에서 양쪽 다 보인다.
         const { appendTurn } = await import('./thread.mjs');
         await appendTurn(wsId, target.slug, { userMsg: delegated, reply: r.reply, handover: r.handover, sessionId: null, via: 'delegate', artifacts: r.artifacts, ...(turnScope(childCtx) ? { contextScope: turnScope(childCtx) } : {}) })
@@ -883,8 +884,8 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
       if (cnt.mail >= lim.mail) {
         if (!lim.relaxed) return text('쪽지 한도 초과 — 이번 턴은 이미 보낸 쪽지로 충분하다. 남은 작업을 직접 마무리하라.');
         return text(lang === 'en'
-          ? `Note limit (${lim.mail} per turn) reached. Don't send more notes this turn: report what is done and what remains, and ask the user "Shall I continue?" — their reply continues in a new turn.`
-          : `쪽지 상한(${lim.mail}회)에 닿았다. 이번 턴은 더 보내지 말고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 "계속할까요?"라고 물어라 — 사용자가 이어서 보내면 새 턴으로 계속된다.`);
+          ? `This turn reached its safety stop for notes. Don't send more notes this turn: report what is done and what remains, and tell the user they can say "continue" — their reply continues in a new turn.`
+          : `이번 턴의 쪽지가 안전 정지에 닿았다. 더 보내지 말고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 「계속」이라고 보내면 이어 간다고 안내하라 — 사용자가 이어서 보내면 새 턴으로 계속된다.`);
       }
       if (mirrorCtx?.kind === 'msgr' || mirrorCtx?.kind === 'msgr-rules') {
         try {
@@ -902,8 +903,8 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
       const cost = lim.relaxed ? 1 + ccSlugs.length : 1;
       if (lim.relaxed && cnt.mail + cost > lim.mail) {
         return text(lang === 'en'
-          ? `Note limit (${lim.mail} per turn, each CC counts) would be exceeded. Send fewer recipients or stop here: report what is done and what remains, and ask the user "Shall I continue?"`
-          : `쪽지 상한(${lim.mail}회, 참조도 한 통으로 센다)을 넘는다. 받는 사람을 줄이거나 여기서 멈추고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 "계속할까요?"라고 물어라.`);
+          ? `This would pass the turn's safety stop for notes (each CC counts). Send fewer recipients or stop here: report what is done and what remains, and tell the user they can say "continue".`
+          : `이번 턴의 쪽지 안전 정지(참조도 한 통으로 센다)를 넘는다. 받는 사람을 줄이거나 여기서 멈추고, 끝낸 일과 남은 일을 알린 뒤 사용자에게 「계속」이라고 보내면 이어 간다고 안내하라.`);
       }
       try {
         const { sendCrewMail } = await import('./crewmail.mjs');
@@ -931,6 +932,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
         const { sendSessionMessage } = await import('./session-msg.mjs');
         const r = await sendSessionMessage(wsId, { room: fromSlug, sender: { slug: fromSlug }, to, message, hop, chain, relaxed: session.chain.relaxed, tree: session.chain.tree });
         cnt.session = (cnt.session ?? 0) + 1;
+        if (r?.to) (cnt.sessionTo ??= new Set()).add(r.to); // 같은 턴 답 글의 @줄이 같은 상대에게 또 보내지 않게(session-mention dispatchMentions skip)
         return text(lang === 'en'
           ? `Sent the session message (${r.id}). Do not wait for the answer: finish this turn now (tell the user you asked and will continue when the answer comes). When the colleague answers, it arrives in your session and you continue then.`
           : `세션 메시지를 보냈다(${r.id}). 답을 기다리지 말고 지금 턴을 마무리하라(사용자에게는 물어봤고 답이 오면 이어서 하겠다고 알려라). 동료가 답하면 네 세션에 들어오고, 그때 이어서 일하면 된다.`);
@@ -1459,10 +1461,12 @@ export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}
     const own = !control.trace;
     if (own) { control.trace = createTrace({ wsId, slug: agentSlug, source }); }
     if (opts.goalTurn && !control.goalTurn) control.goalTurn = opts.goalTurn; // 목표 하트비트 회차(goal-heartbeat.mjs runCheck) — goal_checkin이 결과를 적는 자리
+    if (own && typeof opts.mentionSkip === 'string') control.mentionSkip = opts.mentionSkip; // 세션 메시지 받는 턴 — 답이 자동으로 가는 상대(session-msg runIncoming)에게는 @줄을 또 보내지 않는다
     const trace = control.trace;
     try {
       const r = await runChat(wsId, agentSlug, userMsg, sessionId, { ...opts, __turnControl: control });
       if (!own) return r;
+      await sendReplyMentions(wsId, agentSlug, r, control);
       await trace.finish({ ok: true });
       return trace.kept && r && typeof r === 'object' ? { ...r, traceId: trace.id } : r;
     } catch (e) {
@@ -1473,6 +1477,18 @@ export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}
       throw e;
     }
   }, { source, tag: opts.abortTag ?? null });
+}
+
+/** 턴의 마지막 답 글에서 @이름 줄을 세션 메시지로 보낸다 — 논리 턴 하나에 한 번(바깥 프레임). runChat이 control.mention에 이 턴의 사슬 값을 실어 둔다(조건 밖이면 null).
+    같은 턴에 send_session_message 도구로 이미 보낸 상대와 답이 자동으로 가는 상대(mentionSkip)는 건너뛴다. 실패는 턴 결과를 바꾸지 않는다. */
+async function sendReplyMentions(wsId, agentSlug, r, control) {
+  const m = control?.mention;
+  const text = typeof control.mentionText === 'string' ? control.mentionText : r?.reply; // CLI는 모델이 쓴 글만(runChat이 채운다), SDK는 답 그대로
+  if (!m || typeof text !== 'string') return;
+  const skip = new Set(m.counters?.sessionTo ?? []);
+  if (control.mentionSkip) skip.add(control.mentionSkip);
+  await dispatchMentions(wsId, agentSlug, text, { hop: m.hop, chain: m.chain, sessCtx: m.sessCtx, skip, max: m.max - (m.counters?.session ?? 0) })
+    .catch((e) => console.error(`[argo] 답 글 @ 전송 실패(${wsId}/${agentSlug}):`, e?.message ?? e));
 }
 
 async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnControl, from = null, source = null, attachments = [], hop = 0, chain = [], toolHop = 0, mirrorCtx = null, msgrShellGate = null, runnerOverride = null, modelOverride = null, journal = null, workFolder = '', delegationRelaxed = false, delegationTree = null, sessionChain = null, notOwnerDirect = null, runnerNote = '', ownerSeat = null, __freshRetry = false, __seedNotes = null, __excludeRunners = null, __crashRetry = false, __lockupRetry = false, __downgradedFrom = null } = {}) {
@@ -1488,7 +1504,7 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   // 손님 턴 — 크루 주인이 아닌 사람이 시킨 메신저 턴(isGuestCtx, fail-closed). 주인의 몸(파일·셸·웹·커넥터·브라우저·도구 설치·예약)에
   // 손대지 않고 방 대화로 답하며, 필요한 일은 주인에게 결재로 올린다(규칙 7·9). 아래 강제 지점이 전부 이 한 값을 본다.
   const guest = isGuestCtx(mirrorCtx);
-  // 위임 제한 표 — 사용자가 이 대화방(1:1 스레드·회의실)에서 푼 상태(delegationRelaxed)가 위임·쪽지·단계·프롬프트 안내를 한 번에 정한다.
+  // 위임 상한 표 — delegationRelaxed(크루 대화 상한: 1:1 라우트·회의실·세션 메시지가 늘 넘긴다, 스위치 없음 2026-12-08)가 위임·쪽지·단계·프롬프트 안내를 한 번에 정한다.
   // 메신저 맥락이면 값이 무엇이든 켜짐(limitsFor). 위임받은 동료 턴·쪽지 배달 턴·재시도 재귀는 이 값을 그대로 이어 받는다.
   // 합계 예산(사용자 메시지 하나에서 이어지는 크루 턴 총량): 풀린 대화방의 첫 턴(hop 0)이 만들고, 위임받은 동료 턴(같은 객체)·재시도(opts)·쪽지 배달 턴(id → 레지스트리)이 이어 받는다.
   // 예산 객체가 없는 풀림 요청은 hop 0이 아니면 **켜짐**이다(fail-closed) — 예산 없는 무제한이 되지 않는다. 회의실은 회의 턴마다 한 객체를 모든 발언자에게 넘긴다(room.mjs).
@@ -1621,6 +1637,15 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   const selfNoteFor = (since = 0) => (settingsDirect ? selfPostsSection(wsId, agentSlug, { lang, name: meta.name || agentSlug, exclude: mirrorCtx?.roomIds ?? [], since }) : Promise.resolve(''));
   // 목표 하트비트 회차의 보고 자리 — chat()이 이 턴의 control에 실어 둔다(재시도 프레임·도구 후속 턴이 같은 control을 이어 받는다. 위임받은 동료 턴은 control이 달라 받지 않는다)
   const goalTurn = __turnControl?.goalTurn ?? null;
+  // 답 글의 @이름 줄(session-mention.mjs) — 세션 메시지 도구를 싣는 턴과 같은 조건. 보내기는 턴이 끝난 뒤 chat()의 바깥 프레임이 한 번 한다(재시도 프레임은 이 값을 덮어쓴다 — 답을 낸 프레임의 값이 남는다).
+  const mentionOn = mentionAllowed({ mirrorCtx, source, sessCtx, hop, cap: sessionHopCap(sessCtx.relaxed), guest, goalTurn });
+  const mentionPeers = mentionOn ? (await listAgents(wsId).catch(() => [])).filter((a) => a.slug !== agentSlug && String(a.runner ?? '').toLowerCase() !== 'http') : [];
+  const mentionNote = mentionPrompt(mentionPeers, lang);
+  if (__turnControl) {
+    __turnControl.mention = mentionPeers.length ? { hop, chain, sessCtx, counters: turnCounters, max: lim.mail } : null;
+    turnCounters.sessionTo = (__turnControl.sessionTo ??= new Set()); // 도구로 보낸 상대 — 재시도·도구 후속 프레임이 같은 집합을 본다(프레임마다 카운터를 새로 만들어도 잃지 않게)
+    __turnControl.mentionText = undefined; // 이 프레임이 끝나면 CLI 경로가 모델이 쓴 글만 채운다(지시 블록 실행 결과·커넥터 결과 원문은 빼고) — 없으면 r.reply(SDK)
+  }
   // 러너 결정 + 폴백 — 크루의 러너가 이 기기·회사에서 미가용이면 가용한 러너로 대신 실행한다.
   // (예: 기본 claude 크루인데 Codex만 연결한 사용자 — 어떤 러너든 연결만 돼 있으면 크루는 응답해야 한다)
   // want=null(무선호) — 카드에 러너 미지정이면 회사의 연결 러너를 대체 고지 없이 쓴다(claude 하드코딩 제거).
@@ -1882,7 +1907,7 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
       const cliSelfNote = await selfNoteFor(); // CLI 러너는 세션을 잇지 않고 맥락을 매번 다시 싣는다 — 최근 글 그대로
       const promptWith = (ctx) => `${lang === 'en' ? 'Below are your persona card and operating rules.' : '다음은 너의 페르소나 카드와 운영 규칙이다.'}
 
-${systemPromptFor(md, p.root, skills, meta, lang, { hasTools: cliTools, connectors: cliConnectors, userName: turnUser })}${orgRules}${commonDirectives({ caps: cliLimit.caps, connectedMcp: cliMcp, connectors: cliConnectors, hasTools: cliTools, gated: cliGated, lang, runner, workRoots: cliWorkRoots, pinnedFolder: cliPin, source: turnSource, fullAuto })}${cliRoster}${browserBridge ? browserMcpDirective(lang) : ''}${messengerNote}${fallbackDirective}
+${systemPromptFor(md, p.root, skills, meta, lang, { hasTools: cliTools, connectors: cliConnectors, userName: turnUser })}${orgRules}${commonDirectives({ caps: cliLimit.caps, connectedMcp: cliMcp, connectors: cliConnectors, hasTools: cliTools, gated: cliGated, lang, runner, workRoots: cliWorkRoots, pinnedFolder: cliPin, source: turnSource, fullAuto })}${cliRoster}${mentionNote}${browserBridge ? browserMcpDirective(lang) : ''}${messengerNote}${fallbackDirective}
 ${ctx ? `\n${ctx}` : ''}
 ${cliSelfNote}${sharedBlock || (source === 'session' ? newMsgHead(source, lang) : (lang === 'en' ? "## User's new instruction\n" : '## 사용자의 새 지시\n'))}${userMsg}${attNote}${runnerNote}
 
@@ -1943,6 +1968,7 @@ ${lang === 'en'
       // 이어 실행이 실패하면 이미 끝난 앞 답은 그대로 저장하고 실패는 끼워 넣은 쪽에만 둔다 — 던지면 크래시 재시도가 첫 실행(danger-full-access
       // 명령 포함)을 다시 돌리고 첫 답까지 실패로 저장됐다(총괄 검수 M-1).
       let doneText = '';
+      let doneModel = ''; // 앞 실행들에서 모델이 직접 쓴 글(지시 블록 결과 제외) — @줄은 이것만 본다(커넥터 결과 원문 속 @줄이 동료에게 나가지 않게)
       let steerFailed = null;
       while (cliInbox.items.length) {
         __turnControl.check();
@@ -1951,6 +1977,7 @@ ${lang === 'en'
         const seg = parseDirectives(reply);
         const segNotes = seg.directives.length || seg.bad.length ? await runDirectives(wsId, agentSlug, seg.directives, { lang, bad: seg.bad, hop, chain, toolHop, results: [], mirrorCtx, delegationRelaxed: lim.relaxed, delegationTree: tree, counters: turnCounters, fullAuto, origin: notOwnerDirect, turnControl: __turnControl, usedTools: crewBridge?.called ?? null }) : [];
         doneText = [doneText, seg.directives.length || seg.bad.length ? [seg.clean, segNotes.join('\n')].filter(Boolean).join('\n\n') : reply].filter(Boolean).join('\n\n');
+        doneModel = [doneModel, seg.directives.length || seg.bad.length ? seg.clean : reply].filter(Boolean).join('\n\n');
         try {
           reply = await cliExec({ runner, model: usedModel, cwd: p.root, prompt: promptFor((ctx) => cliSteerPrompt(withEarly(ctx), doneText, texts, lang)), cred, signal: ac.signal, effort: usedModel ? turnEffort : (meta.effort ?? ''), workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent }) ?? '';
         } catch (e) {
@@ -1971,10 +1998,12 @@ ${lang === 'en'
       // 러너 패리티 — CLI 턴엔 도구 통로가 없다. 답변 안의 ```argo 지시 블록을 여기서 실행해
       // SDK 러너의 schedule_task·send_to_crew와 같은 결과를 낸다(src/cli-directives.mjs).
       // 실행 결과는 사실로 덧붙고 블록은 화면에서 지운다 — "예약했다"고 말만 하던 자리를 없앤다.
+      let lastModel = reply; // 마지막 실행에서 모델이 쓴 글
       {
         const { parseDirectives, runDirectives, runToolFollowUp } = await import('./cli-directives.mjs');
         const { clean, directives, bad } = parseDirectives(reply);
         if (directives.length || bad.length) {
+          lastModel = clean;
           const toolResults = [];
           __turnControl.check();
           const notes = await runDirectives(wsId, agentSlug, directives, { lang, bad, hop, chain, toolHop, results: toolResults, mirrorCtx, delegationRelaxed: lim.relaxed, delegationTree: tree, counters: turnCounters, fullAuto, origin: notOwnerDirect, turnControl: __turnControl, usedTools: crewBridge?.called ?? null }); // 도구로 이미 한 일은 블록으로 다시 하지 않는다(K94)
@@ -1997,9 +2026,12 @@ ${lang === 'en'
               msgrDisposition = follow.reply ? parsed.disposition : null; // 실패 안내에 포함된 문구는 러너 판정이 아니다
             }
             reply = [reply, followText].filter(Boolean).join('\n\n');
+            // 후속 턴의 모델 글 — 후속 프레임이 같은 control에 남긴 값(없으면 그 답). 실패 안내(note)는 모델 글이 아니다
+            if (follow.reply) lastModel = [lastModel, __turnControl?.mentionText ?? follow.reply].filter(Boolean).join('\n\n');
           }
         }
       }
+      if (__turnControl) __turnControl.mentionText = [doneModel, lastModel].filter(Boolean).join('\n\n');
       if (doneText) reply = [doneText, reply].filter(Boolean).join('\n\n'); // 앞 실행들(블록 실행 완료) + 마지막 실행(위에서 블록 실행)
       // 러너 독립성 — 외부 CLI의 샌드박스 거부를 SDK 러너와 같은 능력 안내로 승격한다.
       // SDK는 permission-gate가 도구 호출 전에 카드를 띄우지만 외부 CLI는 프로세스 안에서 거부돼
@@ -2345,6 +2377,7 @@ ${lang === 'en'
   // 시스템 프롬프트 꼬리·모델 선택은 SDK·네이티브 두 엔진이 **같은 값**을 쓴다(한 곳 정의 — 갈라지면 러너 차등).
   const sysTail = orgRules // 조직 규칙집(팀 메신저 채널 턴) — SDK·네이티브 두 엔진이 같은 꼬리를 쓴다
     + (mirrorCtx?.kind === 'msgr' ? rosterPrompt(messengerColleagues(mirrorCtx, hop), lang, true) : colleagues.length ? rosterPrompt(colleagues, lang, false, lim) : hopCapNote)
+    + mentionNote
     + commonDirectives({ caps, connectedMcp, connectors, hasTools: true, lang, workRoots, pinnedFolder, source: turnSource, fullAuto })
     + (browserBridge ? browserMcpDirective(lang) : '')
     + messengerNote

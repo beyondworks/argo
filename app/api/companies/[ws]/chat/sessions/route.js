@@ -25,7 +25,7 @@ export async function POST(req, { params }) {
   if (!slug || !id) return Response.json({ error: 'slug·id가 필요합니다' }, { status: 400 });
   try {
     const thread = await resumeSession(ws, slug, id);
-    return Response.json({ thread });
+    return Response.json({ thread: { ...thread, delegationLimit: false } }); // 위임 제한 스위치 없음(2026-12-08) — 이어 간 대화의 옛 값으로 옛 화면이 「위임 제한」을 그리지 않게
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 400 });
   }

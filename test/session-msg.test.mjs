@@ -105,7 +105,8 @@ test('상한 — 사슬 단계가 상한에 닿으면 보내지 않고 보낸 �
   assert.equal(calls.length, 0, '턴이 생기지 않는다');
   const a = await msgs(WS, 'a');
   assert.equal(a.length, 1); assert.equal(a[0].src.dir, 'notice'); assert.equal(a[0].src.code, 'cap');
-  assert.match(a[0].text, /상한/);
+  assert.match(a[0].text, /안전 정지[\s\S]*「계속」/, '안전 정지와 「계속」으로 이어 가는 법');
+  assert.doesNotMatch(a[0].text, /위임 제한/, '없어진 스위치를 말하지 않는다');
   assert.equal((await msgs(WS, 'b')).length, 0);
 });
 
@@ -233,20 +234,26 @@ test('화면 본문 — 받은 줄·깨움 알림은 모델용 머리말을 떼�
 });
 
 
-test('위임 제한 스위치 — 사장이 보낸 사슬은 보낸 방의 스위치를 읽어 B 턴과 A 깨움 턴에 그대로 싣는다', async () => {
-  await mod.sendSessionMessage(WS, { room: 'a', sender: 'captain', to: 'b', message: '켜짐 방에서' });
+test('스위치 없음 — 사장이 보낸 사슬은 옛 방 값(켜짐)과 무관하게 늘 크루 대화 상한이고, B 턴의 위임도 같은 합계 예산을 쓴다', async () => {
+  await thread.setDelegationLimit(WS, 'a', false); await thread.setDelegationLimit(WS, 'a', true); // 옛 화면이 저장한 켜짐(명시적 true) — 읽지 않는다
+  await mod.sendSessionMessage(WS, { room: 'a', sender: 'captain', to: 'b', message: '옛 켜짐 방에서' });
   await mod._drainForTest();
-  assert.equal(calls[0].opts.sessionChain.relaxed, false, '켜짐(기본) 방에서 시작한 사슬');
-  calls.length = 0;
-  await thread.setDelegationLimit(WS, 'a', false); // A 방 위임 제한 풀기
-  await mod.sendSessionMessage(WS, { room: 'a', sender: 'captain', to: 'b', message: '풀린 방에서' });
-  await mod._drainForTest();
-  assert.equal(calls[0].opts.sessionChain.relaxed, true, '풀린 방에서 시작한 사슬');
+  assert.equal(calls[0].opts.sessionChain.relaxed, true, '사장이 시작한 사슬은 늘 4단계·합계 예산');
+  assert.equal(calls[0].opts.delegationRelaxed, true, 'B 턴의 위임·쪽지도 크루 대화 상한');
+  assert.equal(calls[0].opts.delegationTree?.id, calls[0].opts.sessionChain.tree, 'B 턴의 위임은 사슬과 같은 합계 예산을 쓴다(따로 30턴을 갖지 않는다)');
+  assert.equal(calls[0].opts.mentionSkip, 'a', '답이 자동으로 가는 방(A)에는 B의 @A 줄을 또 보내지 않는다');
   calls.length = 0;
   // 크루가 보낸 사슬 — 넘겨받은 값을 B 턴과 깨움 턴 모두에 잇는다(B·A 방 스위치와 무관)
   await mod.sendSessionMessage(WS, { room: 'c', sender: { slug: 'c' }, to: 'b', message: '이어서', hop: 1, chain: ['a'], relaxed: true });
   await mod._drainForTest();
   assert.deepEqual(calls.map((c) => [c.slug, c.opts.sessionChain.relaxed]), [['b', true], ['c', true]]);
+  assert.equal(calls[1].opts.delegationTree, calls[0].opts.delegationTree, '깨움 턴도 같은 예산 객체');
+  assert.equal(calls[1].opts.mentionSkip, 'b', '깨움 턴(C)의 「@B 고마워요」는 B에게 또 가지 않는다 — 다시 물을 일은 도구로(검수 MEDIUM-4)');
+  calls.length = 0;
+  // 크루가 넘긴 relaxed가 거짓(예산 모르는 배달 턴에서 시작)이면 B 턴도 종전 상한 — 위임 표지를 싣지 않는다(fail-closed)
+  await mod.sendSessionMessage(WS, { room: 'c', sender: { slug: 'c' }, to: 'd', message: '제한 사슬', hop: 0, chain: [], relaxed: false });
+  await mod._drainForTest();
+  assert.equal(calls[0].opts.delegationRelaxed, undefined);
 });
 
 test('사슬 상한 — 켜짐은 2단계, 풀림은 4단계에서 멈추고 안내에 그 숫자를 적는다', async () => {

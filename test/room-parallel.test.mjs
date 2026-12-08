@@ -54,6 +54,7 @@ test('릴레이(@A > @B)는 그대로 순차 — 동시 진행 1, 앞사람 답�
 
 test('반응 라운드(기본) — 1라운드 뒤 라운드 안내 줄, 전원이 1라운드 발언을 읽고 다시 답한다(round:2 표시)', async () => {
   await seed('rp-r2');
+  stub.state.reply = (slug) => (stub.state.calls.length > 3 ? '추가 의견 없음' : `${slug} 답변`); // 2라운드에서 전원 더할 말이 없으면 끝 — 3·4라운드(보탤 말이 있는 한)는 delegation-limits.test.mjs
   await runRoomTurn('rp-r2', '@비스트 @울프 @슈리 검토');
   const msgs = (await loadRoom('rp-r2')).messages;
   assert.deepEqual(msgs.map((m) => m.kind ?? m.who).slice(0, 2), ['user', 'speakers']);
@@ -140,7 +141,7 @@ test('HIGH-2: 반응 라운드 프롬프트는 인원에서 창을 넓히고 안
   await writeFile(join(p2.root, 'company.json'), JSON.stringify({ name: ws, lang: 'ko' }));
   await writeFile(join(p2.chats, 'room-main.json'), JSON.stringify({ messages: [], sid: 1 }));
   for (let i = 0; i < 22; i++) await writeFile(join(p2.root, 'agents', `c${String(i).padStart(2, '0')}.md`), `---\nname: 크루${i}\nrole: 검증\nrunner: claude\n---\n검증용.\n`);
-  stub.state.calls.length = 0; stub.state.delayMs = 0; stub.state.reply = (slug) => `${slug} 답변`;
+  stub.state.calls.length = 0; stub.state.delayMs = 0; stub.state.reply = (slug) => (stub.state.calls.length > 22 ? '추가 의견 없음' : `${slug} 답변`); // 2라운드에서 끝(3라운드부터는 보탤 말이 있을 때만)
   await runRoomTurn(ws, '@전체 이번 분기 목표를 정하자');
   const second = stub.state.calls.filter((c) => /## 지시 — 반응 라운드/.test(c.prompt));
   assert.equal(second.length, 22, '반응 라운드 22명');
