@@ -27,8 +27,13 @@ import { listView } from '../../../lib/list-view.mjs'; // 조회 실패 ≠ 비�
 
 const CONTACT = process.env.NEXT_PUBLIC_ARGO_CONTACT || '';
 // 설정 탭 — 각 카드는 정확히 한 탭에만 속한다(test/tabs-layout). 렌더 순서: 작은 카드 → 전폭(.wide) 카드.
-const SETTINGS_TABS = ['general', 'ai', 'connections', 'devices', 'danger'];
+// 연결 탭의 아르고 메신저(알림 받을 메신저의 '아르고 메신저' 칸·메신저 연결 카드)를 뺀다(유건 2026-12-09 「연결쪽에 '아르고 메신저' 빼버리고」). 코드는 두고 이 값만 바꾸면 돌아온다.
+const SETTINGS_MSGR = false;
+const SETTINGS_TABS = ['general', 'ai', 'connections', 'connectors', 'secrets', 'devices', 'danger']; // 커넥터·비밀 값 = 에이미 설정과 같은 두 탭(유건 2026-12-09)
 import { checkoutUrl } from './checkout-link.mjs';
+import { connectorRows, browserRows } from './connector-rows.mjs'; // 에이미 커넥터 목록 × 서버 줄(유건 2026-12-09)
+import { CONNECTOR_LOGO } from '../connector-logos.mjs';
+import SecretsCard from './secrets-card'; // 비밀 값 — lean-key 입력 창(유건 2026-12-09)
 import { openAuthUrl } from './connector-open.mjs'; // 커넥터 인가 창 — 앱에서는 시스템 브라우저(2026-10-28 제보)
 import { gistLabel } from '../../../lib/gist-display.mjs'; // 메신저 머리말을 뗀 요약(UX-A08)
 import { nameplateOwner } from '../../../lib/nameplate-owner.mjs'; // 명패 사용자 줄 — 기본값 'captain'을 그대로 보이지 않는다(M10)
@@ -63,7 +68,7 @@ function Settings({ params }) {
   const [msgrArchive, setMsgrArchive] = useState(null); // 같은 응답 — 출시 알림 카드의 '옮겨진 메신저 기록' 한 줄(waitlistArchiveLine)
   useEffect(() => { setMsgrPaused(null); setMsgrArchive(null); }, [ws]);
   useEffect(() => {
-    if (tab !== 'connections' || msgrPaused !== null) return; // 한 번 알면 탭을 오가도 다시 묻지 않는다
+    if (!SETTINGS_MSGR || tab !== 'connections' || msgrPaused !== null) return; // 메신저를 안 그리면 이관 상태도 묻지 않는다 // 한 번 알면 탭을 오가도 다시 묻지 않는다
     let live = true;
     api(`/api/companies/${ws}/msgr-archive`).then((d) => { if (live) { setMsgrPaused(d?.paused === true); setMsgrArchive(d ?? null); } }).catch(() => { if (live) setMsgrPaused(false); }); // 실패 = 모름 → main과 같은 카드
     return () => { live = false; };
@@ -143,6 +148,8 @@ function Settings({ params }) {
         { id: 'general', label: t('settings.tab.general') },
         { id: 'ai', label: t('settings.tab.ai') },
         { id: 'connections', label: t('settings.tab.connections') },
+        { id: 'connectors', label: t('settings.tab.connectors') },
+        { id: 'secrets', label: t('settings.tab.secrets') },
         { id: 'devices', label: t('settings.tab.devices') },
         { id: 'danger', label: t('settings.tab.danger'), tone: 'danger' },
       ]} />
@@ -215,8 +222,8 @@ function Settings({ params }) {
 
       {tab === 'connections' && (
       <div className="cardcols" data-tab-pane="connections">
-      <div className="cardrow"><NotifyChannelsCard ws={ws} showMsgr={pv.showMsgrNotify} /></div>
-      <div className="cardrow">{pv.msgrCard === 'pending' ? null : pv.msgrCard === 'v2' ? <MsgrV2Card ws={ws} archive={msgrArchive} /> : pv.msgrCard === 'waitlist' ? <MsgrWaitlistCard archive={msgrArchive} /> : <MsgrCard ws={ws} agents={data?.agents ?? []} />}</div>
+      <div className="cardrow"><NotifyChannelsCard ws={ws} showMsgr={SETTINGS_MSGR && pv.showMsgrNotify} /></div>
+      {SETTINGS_MSGR && <div className="cardrow">{pv.msgrCard === 'pending' ? null : pv.msgrCard === 'v2' ? <MsgrV2Card ws={ws} archive={msgrArchive} /> : pv.msgrCard === 'waitlist' ? <MsgrWaitlistCard archive={msgrArchive} /> : <MsgrCard ws={ws} agents={data?.agents ?? []} />}</div>}
       <div className="cardrow">
       <ConnectionCard ws={ws} kind="telegram" title={t('activity.telegram')}
         help={t('settings.conn.tgHelp')}
@@ -227,7 +234,19 @@ function Settings({ params }) {
         help={t('settings.conn.slackHelp')}
         agents={data?.agents ?? []} />
       </div>
+      </div>
+      )}
+
+      {tab === 'connectors' && (
+      <div className="cardcols" data-tab-pane="connectors">
       <div className="cardrow"><ConnectorsCard ws={ws} /></div>
+      <div className="cardrow"><BrowsersCard ws={ws} /></div>
+      </div>
+      )}
+
+      {tab === 'secrets' && (
+      <div className="cardcols" data-tab-pane="secrets">
+      <div className="cardrow"><SecretsCard ws={ws} agents={data?.agents ?? []} /></div>
       </div>
       )}
 
@@ -1191,17 +1210,37 @@ function withMailto(text) {
     : part));
 }
 
+// 커넥터 — 에이미 설정 › 커넥터와 같은 줄(유건 2026-12-09). 연결 안 된 줄 = 로고·이름·한 줄 설명·[연결],
+// 연결된 줄과 여러 서비스를 묶은 줄(구글) = 접힌 머리(로고·이름·상태 배지·›)를 누르면 아래에 자세히가 열린다.
+// 서버가 연결 방법을 모르는 줄은 [연결] 대신 「준비 중」(누르면 오류가 나는 거짓 버튼 금지). 목록·병합은 connector-rows.mjs.
+function ConnectorLogo({ id, name, png }) {
+  if (png) return <img className="conn-logo app-tile" src={png} alt="" width={24} height={24} aria-hidden="true" />; // 앱 아이콘 그대로(에이지트)
+  const svg = CONNECTOR_LOGO[id];
+  if (id === 'jev' && svg) return <span className="conn-logo app-tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+  if (svg) return <span className="conn-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <span className={`conn-logo${name ? ' letter' : ' blank'}`} aria-hidden="true">{name ? name.trim().charAt(0).toUpperCase() : null}</span>;
+}
+
+function ConnStateBadge({ status }) {
+  const { t } = useLang();
+  if (status === 'connected') return <span className="set-badge ok">{t('settings.connectors.status.connected')}</span>;
+  if (status === 'reauth') return <span className="set-badge bad">{t('settings.connectors.expired')}</span>;
+  if (status === 'error') return <span className="set-badge bad">{t('settings.connectors.status.error')}</span>;
+  if (status === 'connecting') return <span className="set-badge">{t('settings.connectors.status.connecting')}</span>;
+  return null;
+}
+
 function ConnectorsCard({ ws }) {
   const { t, lang } = useLang();
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [waiting, setWaiting] = useState('');
+  const [open, setOpen] = useState({});
 
-  // ?lang = UI 언어 — 카탈로그 문구(name·note)를 화면 언어로 받는다. 안 보내면 서버가 회사 언어로
-  // 골라 en 화면에 ko 문구가 섞인다. 언어 전환(cmd+/) 시 lang 의존성이 재조회까지 이어 준다.
+  // ?lang = UI 언어 — 서버 줄의 문구(note·오류)를 화면 언어로 받는다(2026-08-29 실측: en 화면에 ko 문구가 섞임).
   const load = useCallback(() => api(`/api/companies/${ws}/connectors?lang=${lang}`)
-    // 로드 실패를 "연결할 게 없음"과 구분한다 — 일시 장애가 카탈로그 소실처럼 읽히면 안 된다.
+    // 로드 실패를 "연결할 게 없음"과 구분한다 — 에이미 목록은 그대로 그리고, 연결 버튼만 「준비 중」으로 둔다.
     .then((d) => setRows(d.connectors ?? []))
     .catch(() => { setRows([]); setErr(t('settings.connectors.err.load')); }), [ws, t, lang]);
   useEffect(() => { load(); }, [load]);
@@ -1234,47 +1273,124 @@ function ConnectorsCard({ ws }) {
     } finally { setBusy(''); }
   }
 
+  const view = rows === null ? null : connectorRows(rows, lang);
+  // 한 서비스(서버 줄)의 [연결]·[다시 연결]·[연결 끊기]
+  const partButton = (p, primary) => (p.notReady ? <span className="set-badge">{t('settings.connectors.soon')}</span>
+    : p.status === 'connected'
+      ? <button type="button" className="btn sm pill ghost" disabled={busy === p.id} onClick={() => act(p.id, 'disconnect')}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="unplug" size={12} /> {t('settings.connectors.disconnect')}</>}</button>
+      : <button type="button" className={`btn sm pill${primary ? ' btn-primary' : ''}`} disabled={busy === p.id} onClick={() => act(p.id, 'connect')}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="plug" size={12} /> {t(p.status === 'reauth' ? 'settings.connectors.reconnect' : 'settings.connectors.connect')}</>}</button>);
+
   return (
-    <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <strong style={{ fontSize: 14 }}>{t('settings.connectors.title')}</strong>
-      </div>
-      <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: 0, lineHeight: 1.7 }}>{t('settings.connectors.help')}</p>
-      {rows === null && <Skeleton h={44} />}
-      {rows?.length === 0 && <p style={{ fontSize: 12, color: 'var(--fg-3)', margin: 0 }}>{t('settings.connectors.empty')}</p>}
-      {rows?.map((r) => (
-        <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--border-soft)' }}>
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>{r.name}</span>
-              <span className="chip" style={{ fontSize: 10 }}>{t(`settings.connectors.status.${r.status}`)}</span>
+    <div className="card set-card conn-card">
+      {view === null && <div className="set-row"><Skeleton h={40} /></div>}
+      {view?.map((x) => {
+        const fold = x.status !== 'disconnected' || (x.ready && x.parts.length > 1); // 연결 수단이 없는 묶음 줄은 펼칠 것이 없다 — 「준비 중」 한 줄
+        if (!fold) return (
+          <div key={x.id} className="set-row conn-row" data-connector={x.id}>
+            <ConnectorLogo id={x.id} name={x.name} png={x.png} />
+            <div className="set-row-text">
+              <div className="set-row-title">{x.name}{x.beta && <span className="set-badge">{t('settings.connectors.beta')}</span>}</div>
+              <div className="set-row-desc">{x.summary}</div>
+              {x.error && <div className="set-row-desc tone-danger">{withMailto(x.error)}</div>}
             </div>
-            <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: '3px 0 0', lineHeight: 1.6 }}>{r.note}</p>
-            {/* 연결 뒤에도 결재가 필요한 것을 미리 알린다 — 눌러 보고서야 알면 "왜 안 되지"가 된다. */}
-            {!!r.dangerous?.length && (
-              <p style={{ fontSize: 11, color: 'var(--fg-3)', margin: '3px 0 0' }}>
-                {t('settings.connectors.approvalNote', { n: r.dangerous.length })}
-              </p>
-            )}
-            {r.error && <p style={{ fontSize: 11.5, color: 'var(--danger)', margin: '3px 0 0' }}>{withMailto(r.error)}</p>}
+            <div className="set-row-ctl">
+              {x.ready ? partButton(x.parts.find((p) => !p.notReady), false) : <span className="set-badge">{t('settings.connectors.soon')}</span>}
+            </div>
           </div>
-          {r.notReady ? (
-            /* 이 빌드에 연결 자격이 안 실렸다 — 버튼을 그리면 눌렀을 때 개발자용 오류가 뜬다.
-               못 하는 것은 화면에 정직하게 적는다(조용한 무동작·거짓 버튼 금지). */
-            <span className="chip" style={{ flex: 'none' }}>{t('settings.connectors.notReady')}</span>
-          ) : r.status === 'connected' ? (
-            <button type="button" className="btn sm" disabled={busy === r.id} onClick={() => act(r.id, 'disconnect')}>
-              {busy === r.id ? <Spinner size={12} /> : t('settings.connectors.disconnect')}
-            </button>
-          ) : (
-            <button type="button" className="btn sm btn-primary" disabled={busy === r.id} onClick={() => act(r.id, 'connect')}>
-              {busy === r.id ? <Spinner size={12} /> : t(r.status === 'reauth' ? 'settings.connectors.reconnect' : 'settings.connectors.connect')}
-            </button>
-          )}
+        );
+        const isOpen = !!open[x.id];
+        const dangerous = x.parts.reduce((n, p) => n + (p.dangerous?.length ?? 0), 0);
+        return (
+          <div key={x.id} className={`set-row conn-row conn-fold${isOpen ? ' open' : ''}`} data-connector={x.id}>
+            <div className="conn-head" role="button" tabIndex={0} aria-expanded={isOpen} aria-controls={`conn-detail-${x.id}`}
+              aria-label={t('settings.connectors.more', { name: x.name })}
+              onClick={() => setOpen((o) => ({ ...o, [x.id]: !o[x.id] }))}
+              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setOpen((o) => ({ ...o, [x.id]: !o[x.id] })); } }}>
+              <ConnectorLogo id={x.id} name={x.name} png={x.png} />
+              <div className="set-row-text">
+                <div className="set-row-title">
+                  {x.name}
+                  {x.parts.filter((p) => p.status === 'connected').length > 1 && <span className="conn-count">{t('settings.connectors.services', { n: x.parts.filter((p) => p.status === 'connected').length })}</span>}
+                  <ConnStateBadge status={x.status} />
+                  {x.beta && <span className="set-badge">{t('settings.connectors.beta')}</span>}
+                </div>
+                <div className="set-row-desc">{x.summary}</div>
+              </div>
+              <Icon name="chevronRight" size={16} className="conn-chevron" />
+            </div>
+            {isOpen && (
+              <div id={`conn-detail-${x.id}`} className="conn-detail">
+                <div className="conn-sec">
+                  <div className="conn-sec-h">{t('settings.connectors.serviceList')}</div>
+                  <ul className="conn-accounts">
+                    {(x.parts.length ? x.parts : []).map((p) => (
+                      <li key={p.id} className="conn-account">
+                        <span className="conn-account-id">{p.name ?? p.id}</span>
+                        <ConnStateBadge status={p.notReady ? 'disconnected' : p.status} />
+                        <span className="conn-account-end">{partButton(p, false)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {dangerous > 0 && <p className="conn-sec-note">{t('settings.connectors.approvalNote', { n: dangerous })}</p>}
+                {x.error && <p className="conn-sec-note tone-danger">{withMailto(x.error)}</p>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {view && (
+        <div className="set-row conn-row" data-connector-add>
+          {/* 로고 칸은 비워 둔다 — 글자가 다른 줄과 같은 자리에서 시작한다(에이미 에드나 M15) */}
+          <span className="conn-logo blank" aria-hidden="true" />
+          <div className="set-row-text">
+            <div className="set-row-title">{t('settings.connectors.addMcp')}</div>
+            <div className="set-row-desc">{t('settings.connectors.addMcpDesc')}</div>
+          </div>
+          <div className="set-row-ctl"><span className="set-badge">{t('settings.connectors.soon')}</span></div>
         </div>
-      ))}
-      {waiting && <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: 0 }}>{t('settings.connectors.waiting')}</p>}
-      {err && <p style={{ fontSize: 11.5, color: 'var(--danger)', margin: 0 }}>{err}</p>}
+      )}
+      {(waiting || err) && (
+        <div className="set-row set-row-foot">
+          {waiting && <span className="set-row-desc">{t('settings.connectors.waiting')}</span>}
+          {err && <span className="set-row-desc tone-danger">{err}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 브라우저 — 에이미 커넥터 아래 「브라우저」 묶음(유건 2026-12-09 「커넥터에 어사이드 이고라이트까지 추가해줘」).
+// 서버(/api/companies/{ws}/browsers)가 상태를 주면 준비됨·사용 중을 달고, 아직 없으면 줄마다 「준비 중」.
+function BrowsersCard({ ws }) {
+  const { t, lang } = useLang();
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api(`/api/companies/${ws}/browsers`).then((d) => { if (live) setRows(d?.browsers ?? []); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [ws]);
+  const view = browserRows(rows, lang);
+  return (
+    <div className="set-group">
+      <h2 className="set-h">{t('settings.browsers.title')}</h2>
+      <div className="card set-card">
+        {view.map((b) => (
+          <div key={b.id} className="set-row conn-row" data-browser={b.id}>
+            <img className="conn-logo app-tile" src={b.logo} alt="" width={24} height={24} aria-hidden="true" />
+            <div className="set-row-text">
+              <div className="set-row-title">
+                {b.name}
+                {b.recommended && <span className="set-badge accent">{t('settings.browsers.recommended')}</span>}
+                {b.ready && <span className="set-badge ok">{t('settings.browsers.ready')}</span>}
+                {b.inUse && <span className="set-badge">{t('settings.browsers.inUse')}</span>}
+              </div>
+              <div className="set-row-desc">{b.summary}</div>
+            </div>
+            {!b.known && <div className="set-row-ctl"><span className="set-badge">{t('settings.connectors.soon')}</span></div>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

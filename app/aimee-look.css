@@ -1605,3 +1605,12 @@
 :root[data-theme^='aimee'] .vg-file-meta { margin: 0; font-size: 12.5px; color: var(--fg-3); }
 :root[data-theme^='aimee'] .vg-file-img { display: block; max-width: 100%; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--lg-hair); background: var(--g-hover); }
 :root[data-theme^='aimee'] .vg-file-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 200px; border-radius: 12px; background: var(--g-hover); color: var(--fg-3); font-size: 12px; font-weight: 600; }
+
+/* 설정 › 커넥터·비밀 값 — 유리 카드 안에 줄을 쌓는다(카드 안쪽 여백은 줄이 맡는다). 줄 사이 선·알약은 유리 안쪽 면 */
+:root[data-theme^='aimee'] .settings-page .card.set-card { padding: 4px 0 !important; }
+:root[data-theme^='aimee'] .settings-page .set-row + .set-row { box-shadow: inset 0 1px 0 var(--g-hair, rgba(127, 127, 127, 0.12)); }
+:root[data-theme^='aimee'] .settings-page .btn.pill.ghost { background: transparent !important; }
+:root[data-theme^='aimee'] .settings-page .set-badge:not(.ok):not(.bad):not(.warn):not(.accent) { background: var(--glass-inner); box-shadow: none; }
+:root[data-theme^='aimee'] .settings-page .vault-scope { background: var(--glass-inner); }
+:root[data-theme^='aimee'] .settings-page .conn-detail { border-top-color: var(--g-hair, rgba(127, 127, 127, 0.12)); }
+:root[data-theme^='aimee'] .settings-page .set-badge.accent { background: color-mix(in srgb, var(--lime, #eef26b) 22%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--lime, #eef26b) 70%, transparent); }

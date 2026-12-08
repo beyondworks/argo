@@ -2934,3 +2934,69 @@ form.chat-input > .composer-tools { flex: 1 0 100%; order: 3; margin: 6px -6px -
 @media (prefers-reduced-motion: reduce) { .to-bottom { animation: none; } }
 .to-bottom.in-scroll { top: auto; bottom: 12px; }
 .to-bottom-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 0 2px var(--card); }
+
+/* 설정 › 커넥터·비밀 값 — 에이미 설정 줄(app.css .set-card·.set-row·.conn-*·.vault-*)과 같은 값(유건 2026-12-09).
+   카드 하나에 줄이 쌓이고, 줄 사이는 1px 안쪽 선. 줄 = 로고 24 · 글(제목 13/18 · 설명 12/16) · 오른쪽 단추. */
+.card.set-card { padding: 4px 0; display: flex; flex-direction: column; gap: 0; }
+.set-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 24px; row-gap: 8px; min-height: 56px; padding: 12px 20px; }
+.set-row + .set-row { box-shadow: inset 0 1px 0 var(--border-soft); }
+.set-row-text { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-row-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--fg); }
+.set-row-title.mono { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; }
+.set-row-desc { font-size: 12px; line-height: 16px; color: var(--fg-2); overflow-wrap: break-word; word-break: keep-all; }
+.set-row-desc.tone-danger, .set-row-desc .tone-danger, .conn-sec-note.tone-danger { color: var(--danger); }
+.set-row-ctl { flex: none; display: flex; align-items: center; gap: 4px; }
+.set-row-foot { min-height: 0; gap: 12px; }
+.set-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; background: var(--card-2); color: var(--fg-2); box-shadow: inset 0 0 0 0.5px var(--border); }
+.set-badge.ok { background: var(--ok-soft); color: var(--ok); box-shadow: none; }
+.set-badge.bad { background: var(--danger-soft); color: var(--danger); box-shadow: none; }
+.set-badge.warn { background: var(--warn-soft); color: var(--warn); box-shadow: none; }
+.conn-row { align-items: flex-start; column-gap: 12px; }
+.conn-row > .set-row-ctl { margin-left: 12px; align-self: center; }
+.conn-logo { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-top: 2px; border-radius: 8px; background: #fff; color: #111; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.conn-logo svg { width: 16px; height: 16px; display: block; }
+.conn-logo.app-tile { background: none; box-shadow: none; overflow: hidden; }
+.conn-logo.app-tile svg { width: 24px; height: 24px; }
+.conn-logo.letter { background: var(--card-2); color: var(--fg-2); font-size: 12px; font-weight: 500; }
+.conn-logo.blank { background: none; box-shadow: none; }
+.conn-fold { flex-direction: column; flex-wrap: nowrap; align-items: stretch; row-gap: 0; }
+.conn-head { display: flex; align-items: flex-start; gap: 12px; margin: -4px -8px; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+@media (hover: hover) { .conn-head:hover { background: var(--hover, rgba(127, 127, 127, 0.08)); } }
+.conn-head:active { background: var(--hover, rgba(127, 127, 127, 0.12)); }
+.conn-head:focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: 1px; }
+.conn-chevron { flex: none; align-self: center; color: var(--fg-3); transition: transform 0.15s ease; }
+.conn-fold.open .conn-chevron { transform: rotate(90deg); }
+.conn-count { font-size: 12px; line-height: 16px; color: var(--fg-2); font-weight: 400; }
+.conn-detail { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 0 36px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.conn-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.conn-sec-h { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-3); }
+.conn-sec-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.conn-accounts { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.conn-account { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 13px; }
+.conn-account-id { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+.conn-account-end { margin-left: auto; display: inline-flex; }
+.btn.pill { border-radius: 999px; gap: 4px; }
+.btn.pill.ghost { background: transparent; border-color: transparent; }
+.icon-pill { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--fg-2); cursor: pointer; }
+@media (hover: hover) { .icon-pill:hover:not(:disabled) { background: var(--hover, rgba(127, 127, 127, 0.1)); color: var(--fg); } }
+.icon-pill:active:not(:disabled) { background: var(--hover, rgba(127, 127, 127, 0.16)); }
+.icon-pill:disabled { opacity: 0.45; cursor: default; }
+.vault-row .set-row-title { display: flex; align-items: center; gap: 6px; }
+.vault-actions { display: flex; align-items: center; gap: 4px; }
+.vault-scope { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--card-2); }
+.vault-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.vault-scope-foot { display: flex; justify-content: flex-end; gap: 6px; }
+.secret-req { align-items: center; column-gap: 12px; }
+.secret-req-icon { flex: none; color: var(--fg-2); }
+.secret-add-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
+.set-input { min-width: 0; width: 100%; height: 32px; padding: 0 12px; background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 13px; color: var(--fg); }
+@media (max-width: 600px) {
+  .set-row > .set-row-ctl { flex-basis: 100%; }
+  .conn-row > .set-row-ctl { margin-left: 0; padding-left: 36px; }
+  .secret-add-fields { grid-template-columns: minmax(0, 1fr); }
+}
+/* 설정 묶음 제목(에이미 .set-h — 본문 크기 semibold, 카드 위) */
+.set-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.set-h { margin: 8px 0 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--fg); }
+.set-badge.accent { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--fg); box-shadow: inset 0 0 0 0.5px var(--primary); }
+img.conn-logo.app-tile { object-fit: cover; }

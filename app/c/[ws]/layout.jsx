@@ -502,7 +502,7 @@ function Shell({ children, params }) {
         {onSettings && (
           <div className="side-settings-menu" role="tablist" aria-label={t('settings.tab.label')}>
             <div className="side-group">{t('nav.settings')}</div>
-            {[['general', 'settings'], ['ai', 'bolt'], ['connections', 'link'], ['devices', 'split'], ['danger', 'trash']].map(([id, icon]) => (
+            {[['general', 'settings'], ['ai', 'bolt'], ['connections', 'link'], ['connectors', 'plug'], ['secrets', 'key'], ['devices', 'split'], ['danger', 'trash']].map(([id, icon]) => (
               <Link key={id} role="tab" aria-selected={settingsTab === id}
                 href={L(`/c/${ws}/settings?tab=${id}`)}
                 className={`nav-item${settingsTab === id ? ' active' : ''}${id === 'danger' ? ' tone-danger' : ''}`}>
