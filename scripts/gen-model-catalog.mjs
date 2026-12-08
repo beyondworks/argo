@@ -7,7 +7,7 @@
 // baseline은 사람 참고용(코드가 지금 아는 목록) — 로더는 읽지 않는다.
 import { writeFile } from 'node:fs/promises';
 import { RUNNERS } from '../src/runners/catalog.mjs';
-import { SCHEMA, validateOverlay } from '../src/runners/catalog-remote.mjs';
+import { SCHEMA, validateOverlay, OVERLAY_RUNNERS_V1 } from '../src/runners/catalog-remote.mjs';
 
 const out = process.argv[2] || 'model-catalog.json';
 /** 폐기 모델 → 대체 모델. 코드 카탈로그에서 뺀 id를 여기 옮긴다(옮기지 않으면 구버전 앱의 그 모델 크루가 유료 기본으로 강등되거나 404).
@@ -72,10 +72,7 @@ export const LEGACY = {
     alias: { 'kimi-k2.6': 'kimi-k3', 'kimi-k2.7-code': 'kimi-k3' },
   },
 };
-/** 원격 카탈로그에 칸을 싣는 러너 — v0.1.129까지의 앱이 아는 러너만. 그 판들의 validateOverlay는 모르는 러너 칸이 하나라도 있으면 오버레이 전체를 버린다
-    (그러면 위 LEGACY 별칭이 옛 앱에서 모두 사라진다). 새 러너(deepseek, 2026-12-08)는 싣지 않는다 — 별칭이 필요해지면 그 판들이 충분히 사라진 뒤 여기에 더한다.
-    test/model-catalog-legacy.test.mjs가 옛 판의 검사 규칙으로 생성물을 대조한다. */
-export const OVERLAY_RUNNERS_V1 = Object.freeze(['claude', 'codex', 'gemini', 'antigravity', 'kimi', 'openrouter', 'grok', 'glm']);
+// 칸을 싣는 러너는 OVERLAY_RUNNERS_V1(catalog-remote.mjs)뿐 — 옛 앱은 모르는 러너 칸 하나로 오버레이 전체를 버린다.
 const doc = {
   schema: SCHEMA,
   generatedAt: new Date().toISOString(),
