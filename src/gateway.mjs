@@ -219,7 +219,7 @@ async function runTurn(wsId, cfg, text, attachments = [], ctx = null) {
   // 그룹에서 온 턴이면 mirrorCtx로 전달 — 위임 미러가 이 턴의 방으로만 발화(전역 맵 오배달 제거). 세션은 그룹 범위(tgTurnSession)
   const { sessionId, mirrorCtx, contextScope } = await tgTurnSession(wsId, r.slug, ctx);
   const turn = await chat(wsId, r.slug, r.msg, sessionId, { source: 'messenger', attachments, mirrorCtx });
-  await appendTurn(wsId, r.slug, { userMsg: r.msg, reply: turn.reply, handover: turn.handover, sessionId: turn.sessionId, attachments, artifacts: turn.artifacts, contextScope });
+  await appendTurn(wsId, r.slug, { userMsg: r.msg, reply: turn.reply, handover: turn.handover, sessionId: turn.sessionId, attachments, artifacts: turn.artifacts, contextScope, runMeta: turn.runMeta });
   // cc 크루에게 맥락 공유 — 실행은 to 크루만(폭주 방지), 나머지는 다음 턴에 이 맥락을 알고 시작한다
   let footer = '';
   if (r.cc?.length) {
@@ -429,7 +429,7 @@ async function runAgentTurn(wsId, slug, text, attachments, ctx) {
   }
   const { sessionId, mirrorCtx, contextScope } = await tgTurnSession(wsId, slug, ctx);
   const turn = await chat(wsId, slug, text, sessionId, { source: 'messenger', attachments, mirrorCtx });
-  await appendTurn(wsId, slug, { userMsg: text, reply: turn.reply, handover: turn.handover, sessionId: turn.sessionId, attachments, artifacts: turn.artifacts, contextScope });
+  await appendTurn(wsId, slug, { userMsg: text, reply: turn.reply, handover: turn.handover, sessionId: turn.sessionId, attachments, artifacts: turn.artifacts, contextScope, runMeta: turn.runMeta });
   return turn.reply; // 봇 자체가 그 크루 — 이름 프리픽스 불필요
 }
 

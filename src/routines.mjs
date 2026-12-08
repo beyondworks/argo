@@ -607,7 +607,7 @@ export async function runRoutine(wsId, id, { chatFn = null, startAt = null, sess
       pending = message;
       const t = await runTurn(message, runnerNote);
       const { appendTurn } = await import('./thread.mjs');
-      await appendTurn(wsId, r0.agentSlug, { userMsg: message, reply: recorded(t), handover: t.handover, sessionId: null, via: 'routine', artifacts: t.artifacts, contextScope: t.contextScope })
+      await appendTurn(wsId, r0.agentSlug, { userMsg: message, reply: recorded(t), handover: t.handover, sessionId: null, via: 'routine', artifacts: t.artifacts, contextScope: t.contextScope, runMeta: t.runMeta })
         .catch((e) => console.error(`[argo] 루틴 스레드 기록 실패(${wsId}/${r0.agentSlug}):`, e.message));
       pending = null;
       return t;
