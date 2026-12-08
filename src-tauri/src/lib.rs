@@ -20,6 +20,7 @@ mod update_location;
 mod auto_update_policy;
 mod auto_update;
 mod diag_log;
+mod mail_confirm;
 
 // 부트 화면(public/index.html)에 실시간 상태를 알린다 — 실패도 화면에 보이게(무한 대기 방지).
 // port: 프론트가 이동할 서버 포트(선택 확정 후) — boot.js가 후보 목록 맨 앞에 넣는다.
@@ -131,7 +132,7 @@ async fn open_diagnostic_logs(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![save_download, read_update_notes_version, acknowledge_update_notes_version, update_location::update_location, open_diagnostic_logs, auto_update::update_install_claim, auto_update::update_install_release])
+        .invoke_handler(tauri::generate_handler![save_download, read_update_notes_version, acknowledge_update_notes_version, update_location::update_location, open_diagnostic_logs, auto_update::update_install_claim, auto_update::update_install_release, mail_confirm::mail_confirm])
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("file-nav-guard")
                 .on_navigation(|_webview, url| !is_file_route_nav(url))
@@ -251,6 +252,7 @@ fn start_boot(handle: &tauri::AppHandle, boot: Boot) {
 
 // 즉사 폴백 루프도 같은 계획(plan)으로 다음 포트를 고른다 — 상주 자리는 마지막 수단.
 fn spawn_sidecar(handle: tauri::AppHandle, plan: SpawnPlan, port: u16) {
+    mail_confirm::set_port(port); // 확인 창 글은 이 앱이 띄운 사이드카에서만 읽는다(폴백으로 포트가 바뀌어도 따라간다)
     // 데이터 루트 = OS 앱 로컬 데이터 폴더. 여기 workspaces/ 아래 회사 폴더가 쌓인다.
     let data_root = de_unc(handle
         .path()
@@ -283,7 +285,6 @@ fn spawn_sidecar(handle: tauri::AppHandle, plan: SpawnPlan, port: u16) {
                 }
             };
             let bind_host = "127.0.0.1";
-            #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
             let mut cmd = sidecar
                 .current_dir(std::path::PathBuf::from(&server_dir))
                 .env("PORT", port.to_string())
@@ -294,6 +295,10 @@ fn spawn_sidecar(handle: tauri::AppHandle, plan: SpawnPlan, port: u16) {
                 .env("NODE_ENV", "production")
                 // 부모 감시 — 서버가 이 PID(셸)를 지켜보다 사라지면 스스로 종료(고아 방지)
                 .env("ARGO_PARENT_PID", std::process::id().to_string());
+            // 메일 보내기·영구 삭제 확인 서명의 공개 키(mail_confirm.rs) — 비밀 키는 이 앱 메모리에만 있다. 공개 키는 자식이 물려받아도 서명을 못 만든다
+            if let Some(pk) = mail_confirm::public_key_hex() {
+                cmd = cmd.env("ARGO_CONFIRM_PUBKEY", pk);
+            }
             // macOS Dock 아이콘 억제 — 번들 node는 process.title을 설정하는 순간 Foreground 앱으로 등록돼 Dock에 뜬다
             // (실측 2026-09-15: 같은 코드도 시스템 node는 BackgroundOnly, 앱 번들 안 node만 Foreground). 서버 자신은 server.js
             // 부트스트랩이 막지만, 서버가 띄우는 node 자식(npm exec·MCP 서버·CLI 러너)은 상속 env로만 막을 수 있다.

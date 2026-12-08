@@ -82,6 +82,7 @@ dependencies = [
  "libc",
  "log",
  "regex",
+ "ring",
  "serde",
  "serde_json",
  "tauri",
