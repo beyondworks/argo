@@ -179,7 +179,9 @@ test('D. 원격 카탈로그 오버레이 — 검증·add/retire/alias·TTL·sta
   cat._resetForTest();
   const ov = { schema: 1, runners: { claude: { add: [{ id: 'claude-new-9', label: 'New 9' }], retire: ['claude-opus-4-6'], alias: { 'claude-old-1': 'claude-opus-5' } } } };
   assert.equal(cat.validateOverlay({ schema: 2, runners: {} }), null, '스키마 불일치 거절');
-  assert.equal(cat.validateOverlay({ schema: 1, runners: { nope: {} } }), null, '모르는 러너 거절(부분 수용 없음)');
+  // 2026-12-08: 모르는 러너 칸은 건너뛴다(앞으로 붙는 러너가 옛 앱의 오버레이를 통째로 잃게 하지 않게). 아는 러너 칸의 모양 오류는 여전히 전체 거절.
+  assert.deepEqual(cat.validateOverlay({ schema: 1, runners: { nope: {} } }), { schema: 1, runners: {} }, '모르는 러너 칸은 건너뛴다');
+  assert.equal(cat.validateOverlay({ schema: 1, runners: { nope: {}, glm: 'bad' } }), null, '아는 러너 칸이 틀리면 거절(부분 수용 없음)');
   assert.equal(cat.validateOverlay({ schema: 1, runners: { claude: { add: [{ id: 42 }] } } }), null, '모양 틀린 add 거절');
   const v = cat.validateOverlay(ov);
   const models = cat.applyOverlay('claude', RUNNERS.claude.models, v);
@@ -199,7 +201,7 @@ test('D. 원격 카탈로그 오버레이 — 검증·add/retire/alias·TTL·sta
   const bad = async () => { fetches += 1; throw new Error('offline'); };
   const stale = await cat.loadRemoteCatalog({ fetchImpl: bad, now: now + 30 * 60_000 });
   assert.equal(stale.runners.claude.add[0].id, 'claude-new-9', '실패 시 stale 유지'); assert.equal(fetches, 2);
-  const junk = async () => { fetches += 1; return { ok: true, json: async () => ({ schema: 1, runners: { nope: {} } }) }; };
+  const junk = async () => { fetches += 1; return { ok: true, json: async () => ({ schema: 1, runners: { claude: 'bad' } }) }; }; // 아는 러너 칸의 모양 오류(모르는 러너 칸은 2026-12-08부터 건너뛰는 정상 입력)
   assert.equal((await cat.loadRemoteCatalog({ fetchImpl: junk, now: now + 60 * 60_000 })).runners.claude.add[0].id, 'claude-new-9', '스키마 위반 응답도 stale 유지');
   cat._resetForTest();
   assert.equal((await cat.loadRemoteCatalog({ fetchImpl: bad, now })).runners.claude.add[0].id, 'claude-new-9', '재기동 = 디스크 캐시로 즉시 채움');
@@ -232,13 +234,14 @@ test('D2. 모델 저장 검증 — 러너 목록 밖 id는 저장 시점에 거�
 test('D3. 배선 핀 — chat.mjs가 modelFallback을 두 반환 경로에 싣고, 두 catch가 surfaceRunnerFailure를 지난다', async () => {
   const src = await readFile(join(ROOT, 'src', 'chat.mjs'), 'utf8');
   assert.equal((src.match(/\.\.\.modelFallbackInfo \}/g) ?? []).length, 2, 'CLI·SDK 반환 둘 다');
-  assert.match(src, /const modelFallbackInfo = \(!resolved\.fellBack && wantModel && !knownHere\)/);
+  // 모델 판정은 한 곳(catalog-remote resolveTurnModel — 회사 기본 모델 2026-12-08). 고지 조건 자체의 행동은 test/company-default-model.test.mjs가 바꾸기 전 식과 대조해 잠근다
+  assert.match(src, /const modelFallbackInfo = turnModel\.modelFallback \? \{ modelFallback: turnModel\.modelFallback \} : \{\}/);
   assert.equal((src.match(/await surfaceRunnerFailure\(/g) ?? []).length, 2, 'CLI·SDK catch 둘 다');
-  assert.match(src, /const wantModel = normalizeModelId\(runner, modelOverride \|\| meta\.model\)/, 'alias가 실행 경로에도 적용');
+  assert.match(src, /resolveTurnModel\(runner, \{ explicit: modelOverride \|\| meta\.model, fellBack: !!resolved\.fellBack,/, 'alias가 실행 경로에도 적용(resolveTurnModel 안의 normalizeModelId)');
   const thread = await readFile(join(ROOT, 'src', 'thread.mjs'), 'utf8');
   assert.equal((thread.match(/\.\.\.\(modelFallback \? \{ modelFallback \} : \{\}\)/g) ?? []).length, 2, '크루 메시지 두 push 지점');
   const route = await readFile(join(ROOT, 'app', 'api', 'companies', '[ws]', 'chat', 'route.js'), 'utf8');
-  assert.match(route, /failedCode, failedOrigin, aborted, cancellationIncomplete, attachments \}/, '실패 코드와 중단 확인 상태가 스레드에 기록');
+  assert.match(route, /failedCode, failedOrigin, aborted, cancellationIncomplete, attachments(, \.\.\.quoteRec)? \}/, '실패 코드와 중단 확인 상태가 스레드에 기록(인용이 있으면 quoteRec가 뒤에 붙는다 — #1226)');
   assert.match(route, /modelFallback: t\.modelFallback/, '강등 고지가 스레드에 기록');
 });
 

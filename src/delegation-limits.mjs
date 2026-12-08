@@ -1,18 +1,23 @@
-// 크루 간 위임 제한 — 값의 단일 원천.
-// 켜짐(on) = 종전 제한 그대로. 꺼짐(off) = 사용자가 대화방(1:1 스레드·회의실)에서 스위치로 푼 상태 — 그래도 상한은 있다.
+// 크루 간 위임 상한 — 값의 단일 원천.
+// 사용자가 켜고 끄는 「위임 제한」 스위치는 없앴다(2026-12-08 유건 「에이전트끼리 대화할 때 '위임 제한' 두지말고 … '세션 메시지' 기능을 넣어」).
+//   off = 크루 대화(데스크톱 1:1·회의실과 거기서 이어지는 위임·쪽지·세션 메시지 턴)의 상한 — 사람에게 보이지 않는 안전 정지만 남는다.
+//   on  = 메신저(팀 메신저) 크루 턴, 그리고 합계 예산(tree)을 모르는 이어진 턴의 fail-closed 값(종전 2회·2단계).
+//   예전에 스위치를 읽던 곳(chat 라우트·회의실·쪽지 배달·사용자 세션 메시지)은 이제 늘 off를 고른다. 옛 파일의 delegationLimit 필드는 읽지 않는다(로드만 호환).
+//   그 밖의 hop 0 턴(루틴·argo CLI·텔레그램·슬랙·메신저 v2 링크 범위 등)은 처음부터 스위치가 없던 곳이라 종전 그대로 on이다 — 바꾸면 메신저 v2 행동이 바뀐다.
 //
 //   delegate  한 턴(크루 한 번의 대답)에 결과를 기다리며 맡기는 위임(delegate) 횟수
-//   mail      한 턴에 보내는 쪽지(send_to_crew) 횟수 — delegate와 따로 센다. 둘은 처음부터 별개 카운터였고(종전 각 2회),
-//             delegate는 호출한 턴 안에서 동료 턴을 동기로 돌리지만 쪽지는 나중 턴 1건을 만들 뿐이라 비용 모양이 다르다.
+//   mail      한 턴에 보내는 쪽지(send_to_crew)·세션 메시지(도구 + 답 글의 @줄) 횟수 — delegate와 따로 센다.
 //   hop       위임받은 일을 다시 넘기는 단계(사장→A→B→…). 이 값 이상에서는 동료 목록을 비운다(hop >= 값).
 //   relay     회의실 `@A > @B > …` 이어받기 최대 인원
 //   rounds    회의실 반응 라운드를 포함한 최대 라운드 수(1라운드 + 반응 라운드들)
-//   tree      (풀림 전용) 사용자 메시지 하나에서 이어지는 **크루 턴 합계** — 위임받은 동료 턴 + 쪽지 배달 턴(받는 사람) + cc 배달 턴.
-//             위 항목은 모두 한 턴·한 줄 기준이라 동료가 또 위임하면 곱해진다(10 × 단계 4). 이 합계가 그 곱셈을 막는다(유건 2026-10-01: 30회).
-//             켜짐은 null — 종전 2회·2단계가 곱셈을 이미 작게 묶는다.
+//   tree      (off 전용) 사용자 메시지 하나에서 이어지는 **크루 턴 합계** — 위임받은 동료 턴 + 쪽지 배달 턴(받는 사람) + cc 배달 턴 + 세션 메시지 턴.
+//             위 항목은 모두 한 턴·한 줄 기준이라 동료가 또 위임하면 곱해진다(10 × 단계 4). 이 합계가 그 곱셈을 막는 안전 정지다(유건 2026-10-01: 30회).
+//             닿으면 크루는 끝낸 것·남은 것을 알리고 사용자가 「계속」이라고 보내면 새 턴(새 예산)으로 이어 간다.
+//             on은 null — 종전 2회·2단계가 곱셈을 이미 작게 묶는다.
 //
-// 메신저(팀 메신저) 크루 턴은 이 스위치의 범위가 아니다: limitsFor가 메신저 맥락이면 값이 무엇이든 on을 돌려준다.
-// 값을 쓰는 곳은 전부 이 표만 본다(chat.mjs 위임·쪽지·단계·프롬프트, cli-directives 쪽지 블록, crewmail 회신 안내, room.mjs).
+// 메신저 크루 턴은 limitsFor가 메신저 맥락이면 값이 무엇이든 on을 돌려준다.
+// 값을 쓰는 곳은 전부 이 표만 본다(chat.mjs 위임·쪽지·단계·프롬프트, cli-directives 쪽지 블록, crewmail 회신 안내, room.mjs, session-msg 단계).
+// 화면(delegation-toggle.jsx·회의실 힌트)이 아직 이 표를 import한다 — 모양(on·off 두 키)을 바꾸지 않는다.
 export const DELEGATION_LIMITS = Object.freeze({
   on: Object.freeze({ relaxed: false, delegate: 2, mail: 2, hop: 2, relay: 3, rounds: 2, tree: null }),
   off: Object.freeze({ relaxed: true, delegate: 10, mail: 10, hop: 4, relay: 6, rounds: 4, tree: 30 }),
@@ -21,12 +26,12 @@ export const DELEGATION_LIMITS = Object.freeze({
 /** 메신저 크루 턴의 맥락인가 — 'msgr'(채널 턴)·'msgr-rules'(그 채널에서 위임받은 동료 턴). */
 export const isMessengerCtx = (ctx) => ctx?.kind === 'msgr' || ctx?.kind === 'msgr-rules';
 
-/** 이 턴에 적용할 제한 표. relaxed는 **엄격한 true만** 푼다(문자열·1 등은 켜짐 — fail-closed), 메신저 맥락은 항상 켜짐. */
+/** 이 턴에 적용할 상한 표. relaxed = 이 턴이 크루 대화 상한(off)과 그 합계 예산을 갖는가 — **엄격한 true만**(문자열·1 등은 on — fail-closed), 메신저 맥락은 항상 on. */
 export function limitsFor(relaxed, ctx = null) {
   return relaxed === true && !isMessengerCtx(ctx) ? DELEGATION_LIMITS.off : DELEGATION_LIMITS.on;
 }
 
-/** 저장된 대화방 값(thread·room 파일의 delegationLimit)이 "풀림"인가 — 필드 부재(새 대화)·true는 켜짐. */
+/** 저장된 옛 대화방 값(thread·room 파일의 delegationLimit)이 "풀림"인가 — 필드 부재(새 대화)·true는 켜짐. 2026-12-08부터 턴은 읽지 않는다(옛 저장 함수·동기화 호환). */
 export const isRelaxedStored = (stored) => stored?.delegationLimit === false;
 
 /** 새 대화·새 회의가 기본값(켜짐)으로 시작하게 하는 필드 — **항상 명시적 true**.

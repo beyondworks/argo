@@ -54,7 +54,7 @@ await mkdir(p.agents, { recursive: true });
 for (const [slug, name] of [['x', '엑스'], ['y', '와이'], ['z', '제트']]) await writeFile(join(p.agents, `${slug}.md`), `---\nname: ${name}\nrole: 검증\nrunner: claude\n---\n페르소나-${slug.toUpperCase()}-마커.\n`);
 await saveRunnerCred(ws, 'claude', 'apikey', `sk-ant-api03-${'x'.repeat(80)}`); // 형식만 맞춘 가짜 — 요청은 로컬 가짜 엔드포인트로만 간다
 const sysOf = (marker) => reqs.filter((r) => r.system.includes(marker)).map((r) => r.system);
-const RELAXED_ROSTER = /위임은 턴당 최대 10회\(쪽지는 최대 10회\)/;
+const RELAXED_ROSTER = /필요한 단계에만 위임하라\. 한 지시에서 이어지는 에이전트 턴에는 안전 정지가 있다/; // 크루 대화 상한 안내(2026-12-08 — 숫자·"사용자가 풀었다" 없음)
 const ON_ROSTER = /위임은 턴당 최대 2회, 연쇄\(위임받은 일을 다시 위임\)는 전체 2단계까지만 허용된다/;
 
 test('SDK 턴 시스템 프롬프트 — 풀림은 상한 숫자로, 켜짐은 종전 문구로(rosterPrompt에 표가 연결돼 있다)', async () => {

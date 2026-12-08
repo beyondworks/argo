@@ -56,7 +56,7 @@ await writeFile(join(paths(WS).agents, 'bee.md'), '---\nname: 비\nrole: 검증\
 await saveRunnerCred(WS, 'codex', 'apikey', 'sk-test-fake');
 const prompt = async () => (await readFile(CAP, 'utf8')).split('===PROMPT===')[1];
 const opts = { skip: process.platform === 'win32' };
-const ROSTER_ON = /위임은 턴당 최대 2회/; const ROSTER_OFF = /위임은 턴당 최대 10회\(쪽지는 최대 10회\)/;
+const ROSTER_ON = /위임은 턴당 최대 2회/; const ROSTER_OFF = /필요한 단계에만 위임하라\. 한 지시에서 이어지는 에이전트 턴에는 안전 정지가 있다/; // 크루 대화 상한 안내(2026-12-08 — 숫자·"사용자가 풀었다" 없음)
 
 test('codex 크루 다리 턴 — 풀림은 동료 안내에 상한 숫자가, 켜짐은 종전 문구가 실린다', opts, async () => {
   await chat(WS, 'ay', '비에게 검증을 맡겨라', null, { delegationRelaxed: true });

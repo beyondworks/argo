@@ -21,7 +21,7 @@ export default {
 - 이 컴퓨터의 Claude Code 도구: 이 컴퓨터의 Claude Code에 등록된 도구를 "가져오기"로 회사에 연결합니다. 설정(토큰 포함)이 그대로 복사되고, 기기 간 동기화 때는 암호화되어 전송됩니다.
 - 직접 추가: 이름(영소문자·하이픈)과 실행 명령을 넣습니다. 키가 필요한 도구는 이 칸에 키를 적지 말고 환경변수로 넘깁니다.
 - npx로 실행하는 도구와 직접 추가는 데스크톱 앱에서만 실행됩니다("데스크톱 앱 전용").
-- MCP 도구는 Codex와 Claude·GLM·Kimi·OpenRouter·Grok 에이전트에서 쓰입니다. Antigravity 에이전트는 아직 쓸 수 없습니다.
+- MCP 도구는 Codex와 Claude·GLM·Kimi·DeepSeek·OpenRouter·Grok 에이전트에서 쓰입니다. Antigravity 에이전트는 아직 쓸 수 없습니다.
 - 에이전트가 일하다 필요한 도구를 직접 설치하기도 합니다. 설치 기록은 활동에 남습니다.
 
 **에이전트별 사용 범위**
@@ -53,7 +53,7 @@ export default {
 - Tools from this computer's Claude Code: "Import" connects tools already registered in this computer's Claude Code. The config (including tokens) is copied as is and encrypted when synced across devices.
 - Custom: add a name (lowercase-hyphen) and a run command. For tools that need secrets, do not type keys here; use environment variables.
 - Tools launched with npx and custom tools run only in the desktop app ("Desktop app only").
-- MCP tools work for Codex and for Claude, GLM, Kimi, OpenRouter and Grok agents. Agents on Antigravity cannot use them yet.
+- MCP tools work for Codex and for Claude, GLM, Kimi, DeepSeek, OpenRouter and Grok agents. Agents on Antigravity cannot use them yet.
 - Agents may also install a tool they need while working; the install is recorded in Activity.
 
 **Per-agent scope**

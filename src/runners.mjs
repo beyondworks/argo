@@ -62,7 +62,7 @@ export function agyPermissionError(perm) {
 export { isServerSecretKey, scrubServerSecrets, maskKeyLike, homeEnv, isProcessCrash, crashHint } from './runners/shared.mjs';
 export {
   RUNNERS, RUNNER_AUTH, hostOptInAllowed, isCliRunner, isHiddenRunner, visibleRunnerIds, visibleRunnerNamesLine, onlyHiddenConnectedStatus, unsupportedMethodStatus, unsupportedMethodNotice,
-  GLM_DEFAULT_MODEL, OPENROUTER_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, KIMI_DEFAULT_MODEL, GROK_DEFAULT_MODEL,
+  GLM_DEFAULT_MODEL, OPENROUTER_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, KIMI_DEFAULT_MODEL, DEEPSEEK_DEFAULT_MODEL, GROK_DEFAULT_MODEL,
   endpointNotFoundNotice, isEndpointNotFoundMsg,
   isOpenRouterCreditError, isOpenRouterCreditReply, isOpenRouterLimitError, isOpenRouterLimitReply,
   isSdkErrorReply, isSwallowedSdkError, runnerAuthNotice,
@@ -107,7 +107,7 @@ const codexLockupError = () => Object.assign(new Error(
 export { provisionGeminiCli, probeGeminiOAuth, probeGeminiHostOAuth, probeGeminiSubscription } from './runners/gemini.mjs';
 export {
   accountScope, loadRunnerCred, saveRunnerCred, clearRunnerCred, seedRunnerCreds,
-  maskCred, normalizePastedCred, runnerCredEnv, sdkEnvFor, kimiEnv, glmEnv, verifyRunnerCred,
+  maskCred, normalizePastedCred, runnerCredEnv, sdkEnvFor, kimiEnv, deepseekEnv, glmEnv, verifyRunnerCred,
   loadClaudeKey, maskClaudeKey, claudeEnvFor, runnerCredType, reabsorbCodexFromHost } from './runners/creds.mjs';
 export { startRunnerWebAuth, submitRunnerWebAuth, webAuthDone, startRunnerDeviceAuth, pollRunnerDeviceAuth, deviceAuthSupported } from './runners/webauth.mjs';
 export { isGrokCreditError, grokCreditNotice } from './runners/grok.mjs';
@@ -143,10 +143,10 @@ export function cliTurnFailure(e, runner, elapsedMs, timeoutMs, { stage = 'exec'
     // "장시간 작업으로 걸어라"는 자기모순이므로 쪼개기 안내로 갈라진다.
     const guide = kind === 'job'
       ? '작업을 더 작은 단위로 쪼개서 다시 걸어 주세요. '
-      : '같은 지시를 그대로 다시 보내면 같은 자리에서 다시 멈춥니다 — 작업을 쪼개거나 추론 강도를 낮추거나, 이 러너의 대화 턴에는 장시간 작업 도구가 없으니 SDK 러너(Claude·GLM·Kimi·OpenRouter·Grok) 에이전트에게 "장시간 작업으로 걸어줘"라고 맡기면 턴 밖에서 끝까지 돌아 결과가 배달됩니다. ';
+      : '같은 지시를 그대로 다시 보내면 같은 자리에서 다시 멈춥니다 — 작업을 쪼개거나 추론 강도를 낮추거나, 이 러너의 대화 턴에는 장시간 작업 도구가 없으니 SDK 러너(Claude·GLM·Kimi·DeepSeek·OpenRouter·Grok) 에이전트에게 "장시간 작업으로 걸어줘"라고 맡기면 턴 밖에서 끝까지 돌아 결과가 배달됩니다. ';
     const guideEn = kind === 'job'
       ? 'Split the work into smaller pieces and queue it again.'
-      : 'Resending the same instruction will stop at the same point — split the work or lower the reasoning effort; this runner\'s chat turns have no long-task tool, so you can also ask an agent on an SDK runner (Claude, GLM, Kimi, OpenRouter, Grok) to run it as a long task.';
+      : 'Resending the same instruction will stop at the same point — split the work or lower the reasoning effort; this runner\'s chat turns have no long-task tool, so you can also ask an agent on an SDK runner (Claude, GLM, Kimi, DeepSeek, OpenRouter, Grok) to run it as a long task.';
     return Object.assign(new Error(
       `시간 초과: 이 ${kind === 'job' ? '장시간 작업' : '턴'}이 상한 ${cap}을 넘겨 중단됐습니다. ${guide}`
       + `Timed out after the ${capEn} cap — ${guideEn}`,
@@ -375,6 +375,7 @@ const billedByType = (type, runner) => {
   if (type) return type === 'apikey';
   if (runner === 'glm') return !!process.env.GLM_API_KEY;   // sdkEnvFor의 호스트 env 폴백 = 실제 과금(1R HIGH-1)
   if (runner === 'kimi') return !!process.env.KIMI_API_KEY;
+  if (runner === 'deepseek') return !!process.env.DEEPSEEK_API_KEY;
   // claude: 두 인증 env 공존 시의 실행 우선순위는 SDK 내부라 추측하지 않는다 — sdkEnvFor가
   // 구독 토큰 존재 시 API 키를 소거해 **실행 자체를 구독으로 확정**한다(2R HIGH-2 결정론화).
   if (runner === 'claude') return !!process.env.ANTHROPIC_API_KEY && !process.env.CLAUDE_CODE_OAUTH_TOKEN;
@@ -477,10 +478,14 @@ export function runnerPickReasonLine(want, ran, r, now = Date.now()) {
     어떤 러너든 하나만 연결돼 있으면 모든 크루가 응답하게 하는 관문. forPick — runnerStatus 주석(같은 결정, 사용량·불필요한 감지 생략). */
 export async function resolveRunner(wsId, want, { exclude = null, forPick = false } = {}) {
   // ponytail: 회사 기본 러너(K1, 유건 지시 2026-08-08). company.json 읽기 실패는 무해(기존 순서 폴백).
-  let defaultRunner = null;
+  // 회사 기본 모델(defaultModel)도 같은 파일에서 함께 싣는다 — 턴의 모델 판정(catalog-remote resolveTurnModel)이 회사 파일을 다시 읽지 않게.
+  //   판정(runner·fellBack·available)은 바꾸지 않고 필드만 더한다(소비자: chat·oneshot은 모델 판정에, 나머지는 runner·available만 본다).
+  let defaultRunner = null; let defaultModel = '';
   try {
     const { loadCompany } = await import('./workspace.mjs');
-    defaultRunner = (await loadCompany(wsId))?.defaultRunner ?? null;
+    const co = await loadCompany(wsId);
+    defaultRunner = co?.defaultRunner ?? null;
+    defaultModel = typeof co?.defaultModel === 'string' ? co.defaultModel : '';
   } catch { /* 미설정 = null — 기존 RUNNER_AUTH 순서 */ }
-  return pickRunner(await runnerStatus(wsId, { forPick }), want, exclude, { defaultRunner });
+  return { ...pickRunner(await runnerStatus(wsId, { forPick }), want, exclude, { defaultRunner }), defaultRunner, defaultModel };
 }

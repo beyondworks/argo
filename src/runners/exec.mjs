@@ -146,6 +146,7 @@ export async function detectRunners(force = false, { maxAgeMs = DETECT_CACHE_MS 
     codex: { installed: !!codexV || codexManaged, authed: (!!codexV || codexManaged) && !!codexAuth, ...(codexAuth ? { authAt: codexAuth } : {}) }, // gemini와 대칭 — 관리본도 로그인 파일을 상속해 돈다
     gemini: { installed: !!geminiV || geminiManaged, authed: (!!geminiV || geminiManaged) && (!!geminiAuth || !!process.env.GEMINI_API_KEY), ...(geminiAuth ? { authAt: geminiAuth } : {}) },
     glm: { installed: true, authed: !!process.env.GLM_API_KEY },
+    deepseek: { installed: true, authed: !!process.env.DEEPSEEK_API_KEY }, // kimi 관례
     kimi: { installed: true, authed: !!process.env.KIMI_API_KEY }, // env 주입 = 운영자 명시 옵트인(glm 관례)
     openrouter: { installed: true, authed: false }, // 호스트 개념 없음 — 회사 자격(BYOK)만. env 폴백도 두지 않는다(설계 2026-07-27 YAGNI)
     grok: { installed: true, authed: false }, // 동일 — 회사 자격(BYOK 키 또는 BYOA 기기 코드)만. 호스트 CLI 스캐빈징 없음(명시 연결 원칙)

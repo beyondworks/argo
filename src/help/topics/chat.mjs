@@ -1,4 +1,4 @@
-// 도움말 — 에이전트와의 1:1 대화: 새 대화·세션, 첨부, 진행·중단·대기열·바로 보내기, 실패·대체·다시 보내기, 긴 대화 요약, 위임 제한, 작업 폴더, 패널, 빨간펜·규칙 제안
+// 도움말 — 에이전트와의 1:1 대화: 새 대화·세션, 첨부, 진행·중단·대기열·바로 보내기, 실패·대체·다시 보내기, 긴 대화 요약, 안전 정지, 작업 폴더, 패널, 빨간펜·규칙 제안
 export default {
   id: 'chat',
   ko: {
@@ -27,7 +27,7 @@ export default {
 - 대화가 길어지면 앞부분을 요약해 이어 가고 "앞 대화를 요약해 이어 갑니다" 줄이 남습니다. 60건 이상이면 "새 대화로 아끼기" 안내도 나옵니다.
 
 **입력창 아래 도구**
-- 위임 제한 스위치: 기본은 켜짐(한 턴에 동료에게 2회까지). 풀면 더 많이 맡기지만 AI 사용량이 늘 수 있고, 이 대화에만 적용됩니다.
+- 에이전트끼리 일 넘기기에는 켜고 끄는 제한이 없습니다. 한 번의 지시에서 이어지는 에이전트 턴이 너무 길어지면 안전하게 멈추고, 「계속」이라고 보내면 이어 갑니다.
 - 폴더 아이콘: 작업 폴더를 고정하면 매 턴 "지금 일할 폴더"로 전달됩니다. 고정은 이 기기에만 남습니다.
 - "패널"(위쪽): 작업 탭에서 이 에이전트의 진행 중·최근 작업을, 파일 탭에서 주고받은 첨부를 봅니다.
 
@@ -62,7 +62,7 @@ export default {
 - When a chat gets long, the earlier part is summarized and an "Earlier conversation was summarized to continue" line appears. At 60 messages or more you also see a "Save with a fresh chat" hint.
 
 **Tools under the input**
-- Delegation limit switch: on by default (up to 2 hand-offs to colleagues per turn). Lifting it allows more but can increase AI usage; it applies to this chat only.
+- There is no switch limiting hand-offs between agents. If the chain of agent turns from one instruction gets too long, it stops safely; say "continue" to go on.
 - Folder icon: pin a work folder and it is passed to the agent as "work here now" on every turn. The pin stays on this device only.
 - "Panel" (top): the Tasks tab shows this agent's running and recent work; the Files tab lists files exchanged.
 

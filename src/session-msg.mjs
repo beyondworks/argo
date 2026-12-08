@@ -8,17 +8,18 @@
 //                          보낸 쪽은 기다리지 않고 턴을 끝내며, 답이 기록되는 순간 깨운다(타이머·틱 확인 없음).
 //
 // 흐름:
-//   보내기 ─ 사장(A 방 입력창의 @B)·크루 A(send_session_message 도구) → sendSessionMessage
+//   보내기 ─ 사장(A 방 입력창의 @B)·크루 A(send_session_message 도구, 또는 답 글의 `@B …` 줄 — session-mention.mjs) → sendSessionMessage
 //          → B 방에 출처 표지(src)가 붙은 대기 줄(beginTurn) → B 크루 대기열(이 프로세스) → B가 한가해지면(whenCrewIdle) B 턴 1번
 //   돌려주기 ─ 사장이 보낸 것: A 방에 B 답 카드 한 줄(A 턴 0번)
 //            크루 A가 보낸 것: A 방에 알림 줄 + A 턴 1번(A가 이어 가던 세션으로 깨운다)
 //
 // 지키는 규칙:
 //   - 같은 회사 크루끼리만(listAgents — 해고된 크루는 카드가 없어 자동 제외). 외부 에이전트 크루(runner: http)는 제외.
-//   - 사슬 단계 상한 sessionHopCap — 사슬을 시작한 대화방의 위임 제한 스위치(켜짐 2·풀림 4, delegation-limits.mjs). hop은 delegate·쪽지와 같은 값이라
+//   - 사슬 단계 상한 sessionHopCap — 크루 대화의 안전 정지(4단계, delegation-limits.mjs off). 사용자가 켜고 끄는 스위치는 없다(2026-12-08 — 옛 방 값은 읽지 않는다).
+//     크루가 넘겨받은 relaxed가 거짓인 사슬(합계 예산을 모르는 배달 턴 등)만 2단계. hop은 delegate·쪽지와 같은 값이라
 //     B 턴 안의 위임·쪽지도 같은 상한을 공유한다. 상한에 닿으면 보내지 않고 보낸 쪽 방에 안내를 남긴다.
 //   - 합계 예산: 사슬마다 위임과 같은 합계 예산(delegation-limits.mjs tree, 30턴)을 싣고 B 턴·깨움 턴을 보낼 때 미리 차감한다.
-//     풀린 대화방의 사장 직접 턴에서 시작하면 그 턴의 위임 예산을 같이 쓴다(위임·쪽지·세션 메시지가 한 지시의 30턴을 나눠 쓴다).
+//     사장 직접 턴에서 시작하면 그 턴의 위임 예산을 같이 쓴다(위임·쪽지·세션 메시지가 한 지시의 30턴을 나눠 쓴다). B 턴·깨움 턴의 위임도 같은 예산을 쓴다.
 //   - 같은 방 → 같은 상대로 답을 기다리는 중이면 다시 보내지 않는다(DUP). 이름이 겹치면 보내지 않는다(AMBIGUOUS — slug는 정확히 일치가 먼저).
 //   - 기다림에는 기한(SESSION_TTL_MS)이 있다. 프로세스가 죽어 대기 기록이 남으면 다음 부팅 정리(sweepSessionMessages)가 안내와 함께 지운다.
 //   - B가 다른 턴을 실행 중이면 끝날 때까지 기다렸다 다음 턴으로 돈다(동시 실행을 만들지 않는다).
@@ -29,16 +30,16 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { paths, loadCompany } from './workspace.mjs';
 import { listAgents, listCompanyIds } from './hub.mjs';
-import { beginTurn, appendTurn, appendLine, loadThread, getDelegationLimit, nextThreadWrite } from './thread.mjs';
+import { beginTurn, appendTurn, appendLine, loadThread, nextThreadWrite } from './thread.mjs';
 import { crewBusy, whenCrewIdle } from './turn-abort.mjs';
 import { readJsonLenient, writeJsonAtomic } from './jsonstore.mjs';
 import { withLock } from './mutex.mjs';
 import { DELEGATION_LIMITS, newTree, getTree, spendTree } from './delegation-limits.mjs';
 import { userDisplayName } from './user-name.mjs'; // 사용자가 보낸 세션 메시지의 보낸 사람 이름(T5)
 
-/** 사슬 단계 상한 — 사장 → A(0) → B(1) → … 한 사슬에서 세션 메시지로 이어지는 단계. 위임 제한 스위치를 따른다(유건 2026-10-03):
-    사슬을 **시작한 대화방**이 켜짐이면 2단계, 풀림이면 4단계. 값은 사슬에 실려(rec.relaxed → chat opts sessionChain → 도구) 끝까지 가고,
-    중간 크루의 방 설정으로 바뀌지 않는다. SESSION_HOP_CAP = 켜짐 값(옛 소비자·테스트 호환). */
+/** 사슬 단계 상한 — 사장 → A(0) → B(1) → … 한 사슬에서 세션 메시지로 이어지는 단계. 사장이 시작한 사슬은 늘 4단계(안전 정지 — 스위치 없음, 2026-12-08).
+    값은 사슬에 실려(rec.relaxed → chat opts sessionChain → 도구·@줄) 끝까지 간다. relaxed가 거짓인 사슬(합계 예산을 모르는 턴에서 시작)만 2단계.
+    SESSION_HOP_CAP = 2단계 값(옛 소비자·테스트 호환). */
 export const sessionHopCap = (relaxed) => (relaxed === true ? DELEGATION_LIMITS.off.hop : DELEGATION_LIMITS.on.hop);
 export const SESSION_HOP_CAP = sessionHopCap(false);
 /** 답을 기다리는 기한 — B 턴(CLI 최대 30분·재시도)과 앞 턴 대기를 넉넉히 덮는다. */
@@ -106,8 +107,8 @@ function capLine(rec, lang) {
   if (rec.hop + 1 < sessionHopCap(rec.relaxed)) return '';
   const cap = sessionHopCap(rec.relaxed);
   return lang === 'en'
-    ? `\n(This chain of session messages has reached its step limit (${cap}) — you cannot send more session messages this turn. Finish with what you know.)`
-    : `\n(이 세션 메시지 사슬은 단계 상한(${cap}단계)에 닿아 이번 턴에서는 세션 메시지를 더 보낼 수 없다 — 지금까지 알게 된 것으로 마무리하라.)`;
+    ? `\n(This chain of session messages has reached its safety stop (${cap} steps) — you cannot message colleagues (tool or @name) this turn. Finish with what you know; the user can say "continue" to go on.)`
+    : `\n(이 세션 메시지 사슬은 안전 정지(${cap}단계)에 닿아 이번 턴에서는 동료에게 더 보낼 수 없다(도구·@이름 모두) — 지금까지 알게 된 것으로 마무리하라. 사용자가 「계속」이라고 보내면 이어 간다.)`;
 }
 // 크루가 보낸 세션 메시지의 받는 턴·깨움 턴은 주인 직접 턴이 아니다 — 풀 오토가 아님을 글에도 적는다. 강제는 커넥터 게이트(chat.mjs fullAuto → connectors.mjs)가 하고,
 // 이 줄은 SDK가 세션을 이어받으며 첫 턴의 시스템 프롬프트(풀 오토 문구 포함)를 그대로 쓸 때 크루가 착각하지 않게 하는 안내다(0.1.94 분리 검수 MEDIUM-4).
@@ -137,9 +138,9 @@ function wakePrompt(rec, reply, lang) {
 function noticeText(code, { toName, cap, detail }, lang) {
   const en = lang === 'en';
   switch (code) {
-    case 'capReached': return en ? `This chain of session messages reached its step limit (${cap}), so agents will not message each other further from here.` : `세션 메시지 사슬이 상한(${cap}단계)에 닿아 이 뒤로는 에이전트끼리 더 주고받지 않습니다.`;
-    case 'budget': return en ? `Agent turns from this instruction reached the total limit, so no session message was sent to ${toName}.` : `이번 지시에서 이어진 에이전트 턴이 합계 상한에 닿아 ${toName}에게 세션 메시지를 보내지 않았습니다.`;
-    case 'cap': return en ? `Session messages between agents reached the chain limit (${cap} steps), so nothing more was sent to ${toName}.` : `에이전트끼리 주고받은 세션 메시지가 사슬 상한(${cap}단계)에 닿아 ${toName}에게 더 보내지 않았습니다.`;
+    case 'capReached': return en ? `This chain of agent messages reached the safety stop (${cap} steps), so agents will not message each other further from here. Say "continue" to go on.` : `에이전트끼리 이어진 메시지가 안전 정지(${cap}단계)에 닿아 이 뒤로는 더 주고받지 않습니다. 「계속」이라고 보내면 이어 갑니다.`;
+    case 'budget': return en ? `The chain of agent turns from this instruction reached the safety stop, so nothing was sent to ${toName}. Say "continue" to go on.` : `이번 지시에서 이어진 에이전트 턴이 안전 정지에 닿아 ${toName}에게 보내지 않았습니다. 「계속」이라고 보내면 이어 갑니다.`;
+    case 'cap': return en ? `Messages between agents reached the safety stop (${cap} steps), so nothing more was sent to ${toName}. Say "continue" to go on.` : `에이전트끼리 주고받은 메시지가 안전 정지(${cap}단계)에 닿아 ${toName}에게 더 보내지 않았습니다. 「계속」이라고 보내면 이어 갑니다.`;
     case 'expired': return en ? `No reply from ${toName} within the time limit, so stopped waiting.` : `${toName}의 답이 기한 안에 오지 않아 기다림을 끝냈습니다.`;
     case 'restart': return en ? `The server restarted before ${toName} replied, so the reply will not arrive.` : `${toName}이(가) 답하기 전에 서버가 다시 시작되어 답을 받지 못했습니다.`;
     default: return en ? `${toName} could not answer the session message${detail ? `: ${detail}` : '.'}` : `${toName}이(가) 세션 메시지에 답하지 못했습니다${detail ? `: ${detail}` : '.'}`;
@@ -201,8 +202,8 @@ async function settle(rec) {
 /**
  * 세션 메시지 보내기.
  * sender: 'captain'(사장이 A 방 입력창에서 @B) | { slug }(크루 A가 도구로 — slug는 room과 같아야 한다)
- * hop·chain: 보낸 턴의 단계·사슬(사장은 0·[]). relaxed: 크루가 보낼 때 이 사슬의 위임 제한 풀림 여부(도구가 이어받은 값 — 엄격한 true만 풀림).
- *   사장이 보내면 이 값은 무시하고 보낸 방(room)의 스위치를 읽는다 — 그 방이 사슬의 시작이다.
+ * hop·chain: 보낸 턴의 단계·사슬(사장은 0·[]). relaxed: 크루가 보낼 때 이 사슬의 상한 표(도구·@줄이 이어받은 값 — 엄격한 true만 4단계).
+ *   사장이 보내면 이 값은 무시하고 늘 4단계로 시작한다(옛 방 스위치 값은 읽지 않는다 — 2026-12-08).
  * 반환: { id, line(사장이 보낸 경우 A 방에 남긴 줄), tree(사슬 예산 id) }
  * tree: 이 사슬의 합계 예산 id(delegation-limits). 없으면 새 예산으로 시작하고, 있는데 이 프로세스가 모르면 보내지 않는다(fail-closed).
  * 오류 code: EMPTY·TOO_LONG·NOT_FOUND·AMBIGUOUS·SELF·SENDER·CHAIN_CAP·TREE_CAP·DUP
@@ -231,7 +232,7 @@ export async function sendSessionMessage(ws, { room, sender, to, message, hop = 
   // 사용자가 보냈으면 보낸 사람 칸은 사용자 이름(없으면 '사용자'). 아래 중복 확인과 등록 사이에 await를 넣지 않으려고 여기서 미리 읽는다
   const captainName = captain ? ((await userDisplayName(ws).catch(() => null)) ?? (lang === 'en' ? 'User' : '사용자')) : null;
   const h = Math.max(0, Math.floor(Number(hop) || 0));
-  const chainRelaxed = captain ? !(await getDelegationLimit(ws, roomCrew.slug)) : relaxed === true; // 읽기 실패는 켜짐(getDelegationLimit fail-closed)
+  const chainRelaxed = captain ? true : relaxed === true; // 사용자가 시작한 사슬은 안전 정지(4단계·합계 30)까지 — 옛 방 스위치(delegationLimit)는 읽지 않는다
   const cap = sessionHopCap(chainRelaxed);
   if (h >= cap) {
     await notice(ws, roomCrew.slug, 'cap', { to: target.slug, toName: target.name, cap }, lang);
@@ -275,7 +276,7 @@ export async function sendSessionMessage(ws, { room, sender, to, message, hop = 
     budget.left += cost; // 만들지 못한 턴의 예산은 되돌린다
     throw e;
   }
-  return { id: rec.id, line, tree: rec.tree }; // tree = 이 사슬의 합계 예산 id — 같은 턴의 다음 전송이 이어 쓴다
+  return { id: rec.id, line, tree: rec.tree, to: rec.to }; // tree = 이 사슬의 합계 예산 id — 같은 턴의 다음 전송이 이어 쓴다. to = 받은 크루 slug(같은 턴 @줄 중복 방지)
 }
 
 /** B 턴 — 한가해지면 B가 이어 가던 세션으로 한 번 돈다. */
@@ -289,6 +290,8 @@ async function noticeCapOnce(rec, slug, lang) {
   await notice(rec.ws, slug, 'capReached', { cap }, lang);
 }
 const chainOf = (rec) => ({ relaxed: rec.relaxed, tree: rec.tree });
+/** B 턴·깨움 턴의 위임 상한 — 사슬의 합계 예산 객체를 그 턴의 위임 예산으로 잇는다(위임·쪽지·세션 메시지가 한 예산). 예산을 모르면(다른 프로세스) chat이 종전 상한으로 돈다(fail-closed). */
+const delegOf = (rec) => (rec.relaxed ? { delegationRelaxed: true, delegationTree: getTree(rec.tree) } : {});
 
 async function runIncoming(rec, prompt, lang) {
   const sid = rec.expired ? null : await idleSession(rec.ws, rec.to);
@@ -300,7 +303,9 @@ async function runIncoming(rec, prompt, lang) {
   try {
     t = await runTurn(rec.ws, rec.to, prompt, sid, {
       source: 'session', from: rec.captain ? null : rec.from,
-      hop: rec.hop + 1, chain: rec.captain ? rec.chain : [...rec.chain, rec.room], abortTag: rec.turnId, sessionChain: chainOf(rec), // 사장이 보낸 @B는 사장 직접 지시다 — 사슬에 A 크루를 넣지 않는다(넣으면 B가 올린 결재·작업이 'A의 위임'이 되어 풀 오토에서 빠진다)
+      hop: rec.hop + 1, chain: rec.captain ? rec.chain : [...rec.chain, rec.room], abortTag: rec.turnId, sessionChain: chainOf(rec), ...delegOf(rec),
+      mentionSkip: rec.room, // 답은 보낸 방으로 자동으로 간다 — 답 글의 @보낸이 줄이 세션 메시지를 하나 더 만들지 않게(session-mention)
+      // 사장이 보낸 @B는 사장 직접 지시다 — 사슬에 A 크루를 넣지 않는다(넣으면 B가 올린 결재·작업이 'A의 위임'이 되어 풀 오토에서 빠진다)
     });
     await noticeCapOnce(rec, rec.to, lang);
   } catch (e) {
@@ -331,7 +336,8 @@ async function deliverReply(rec, reply, lang) {
   enqueue(rec.ws, rec.room, async () => {
     const sid = await idleSession(rec.ws, rec.room);
     try {
-      const t = await runTurn(rec.ws, rec.room, prompt, sid, { source: 'session', from: rec.to, hop: rec.hop + 1, chain: [...rec.chain, rec.to], abortTag: turnId, sessionChain: chainOf(rec) });
+      const t = await runTurn(rec.ws, rec.room, prompt, sid, { source: 'session', from: rec.to, hop: rec.hop + 1, chain: [...rec.chain, rec.to], abortTag: turnId, sessionChain: chainOf(rec), ...delegOf(rec),
+        mentionSkip: rec.to }); // 깨움 턴의 「@B 고마워요」가 주고받기를 다시 열지 않게 — 다시 물을 일은 send_session_message 도구로(검수 MEDIUM-4)
       await noticeCapOnce(rec, rec.room, lang);
       await appendTurn(rec.ws, rec.room, { turnId, userMsg: prompt, reply: t.reply, handover: handoverRel(rec.ws, t.handover), sessionId: t.sessionId,
         artifacts: t.artifacts, fellBack: t.fellBack, modelFallback: t.modelFallback, steerFailed: t.steerFailed });

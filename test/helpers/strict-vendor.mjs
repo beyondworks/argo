@@ -11,6 +11,9 @@ const NO_CACHE_CONTROL = (body) => (cacheMarks(body).length ? 'Invalid request c
 
 const walkSchemas = (s, out = []) => { if (!s || typeof s !== 'object') return out; out.push(s); for (const v of Object.values(s.properties ?? {})) walkSchemas(v, out); if (s.items) walkSchemas(s.items, out); for (const k of ['anyOf', 'oneOf', 'allOf', 'prefixItems']) for (const v of s[k] ?? []) walkSchemas(v, out); return out; };
 
+/** 모르는 최상위 필드 → 400. 딥시크는 이 규칙을 받지 않는다 — Claude Code CLI 요청(context_management 등)을 그대로 받아 돈다(Aimee 실사용, 유건 확인 2026-11-02). */
+const UNKNOWN_TOP = (body) => { const bad = Object.keys(body).find((k) => !ANTHROPIC_TOP.has(k)); return bad ? `${bad}: Extra inputs are not permitted` : null; };
+const LENIENT_TOP = new Set(['deepseek']);
 /** 벤더별 규칙 — Anthropic Messages 와이어(/v1/messages) 본문을 본다. */
 /** codex CLI(OpenAI, ChatGPT 계정) — 그 계정의 모델 목록 밖 모델은 400으로 거절한다(실측 2026-10-13 맥 two codex 0.162.1: gpt-6-astra·gpt-5.6-sol·
     gpt-6.1-sol 모두 이 문구, -m 없으면 계정 목록의 기본 gpt-6-luna로 응답. 맥 one 상주 로그 10/12·10/13에도 같은 문구). 목록은 계정(플랜)마다 다르다.
@@ -29,13 +32,23 @@ export const VENDOR_RULES = {
   // GLM(z.ai)·Kimi(Moonshot)의 Anthropic 호환 엔드포인트 — 캐시 표지 보수 거절(위 NO_CACHE_CONTROL 주석)
   zai: [NO_CACHE_CONTROL],
   moonshot: [NO_CACHE_CONTROL],
+  // DeepSeek Anthropic 호환 엔드포인트 — https://api-docs.deepseek.com/guides/anthropic_api(2026-12-08 확인). cache_control은 무시(거절 아님)라 NO_CACHE_CONTROL을 걸지 않는다.
+  deepseek: [
+    // 모델: 문서 표의 두 id와 claude* 이름(벤더가 v4-pro·flash로 옮긴다)만 받는다. 그 밖은 400("Unsupported model names … return a 400").
+    (body) => (/^(deepseek-flash|deepseek-v4-pro|claude.*)$/.test(String(body.model ?? '')) ? null : `Model Not Exist: ${body.model}`),
+    // type:"custom" 클라이언트 도구는 422(여기선 400으로 흉내), 어시스턴트 메시지의 그림은 400
+    (body) => ((body.tools ?? []).some((t) => t?.type === 'custom') ? 'custom tool type is not supported' : null),
+    (body) => ((body.messages ?? []).some((m) => m?.role === 'assistant' && Array.isArray(m.content) && m.content.some((c) => c?.type === 'image')) ? 'image is not supported in assistant messages' : null),
+    // 생각 켜짐 + tool_choice any/tool → 400
+    (body) => (body.thinking?.type === 'enabled' && ['any', 'tool'].includes(body.tool_choice?.type) ? 'tool_choice any/tool is not supported in thinking mode' : null),
+  ],
   // Anthropic — 도구 이름·max_tokens 필수(공식 문서)
   anthropic: [
     // 프롬프트 캐시 표지는 요청당 4곳까지, type은 ephemeral(공식 문서 "A maximum of 4 blocks with cache_control")
     (body) => { const m = cacheMarks(body); if (m.length > 4) return `A maximum of 4 blocks with cache_control may be provided. Found ${m.length}.`; return m.find((v) => v?.type !== 'ephemeral') ? 'cache_control.type: Input should be \'ephemeral\'' : null; },
     (body) => (!Number.isInteger(body.max_tokens) || body.max_tokens < 1 ? 'max_tokens: Field required' : null),
     // 미지 최상위 필드 → 400(#445 2R N-HIGH-1: 프로브 전용 min_output_tokens가 messages 본문에 실려 나갔다 — 이 서버의 존재 이유가 정확히 '예상 밖 필드에 엄격한 벤더')
-    (body) => { const bad = Object.keys(body).find((k) => !ANTHROPIC_TOP.has(k)); return bad ? `${bad}: Extra inputs are not permitted` : null; },
+    UNKNOWN_TOP,
     (body) => { for (const t of body.tools ?? []) if (!/^[a-zA-Z0-9_-]{1,128}$/.test(String(t.name ?? ''))) return `tools.${t.name}.name: String should match pattern '^[a-zA-Z0-9_-]{1,128}$'`; return null; },
   ],
 };
@@ -90,7 +103,7 @@ const ANTHROPIC_TOP = new Set(['model', 'max_tokens', 'messages', 'system', 'too
     contextLimit = 요청 토큰 한도(countTokens로 센다, 기본 vendorTokens) 또는 (호출 번호 n) → 한도 — 넘으면 그 벤더의 길이 초과 거절(CONTEXT_REJECT). calls[].tokens에 셈을 남긴다.
     countTokens = 요청 본문(날것 JSON) → 벤더 토큰 — 해시·압축 JSON처럼 벤더가 엔진 추정(바이트/3)보다 많이 세는 내용을 흉내 낼 때 바꾼다. */
 export async function startStrictVendor({ vendor = 'xai', reply = null, contextLimit = null, countTokens = vendorTokens } = {}) {
-  const rules = [...(VENDOR_RULES[vendor] ?? []), ...(vendor !== 'anthropic' ? VENDOR_RULES.anthropic : [])];
+  const rules = [...(VENDOR_RULES[vendor] ?? []), ...(vendor !== 'anthropic' ? VENDOR_RULES.anthropic.filter((r) => !(r === UNKNOWN_TOP && LENIENT_TOP.has(vendor))) : [])];
   const calls = [];
   const other = OTHER_WIRES[vendor];
   const srv = createServer((req, res) => {
@@ -112,7 +125,7 @@ export async function startStrictVendor({ vendor = 'xai', reply = null, contextL
         return send(out.status, out.type, out.body);
       }
       // 경로·인증 헤더도 본다(1R LOW-4 잔여): 실벤더는 /v1/messages 밖은 404, 키 없는 요청은 401
-      if (req.url !== '/v1/messages') { res.writeHead(404, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: `Not Found: ${req.url}` } })); }
+      if (req.url.split('?')[0] !== '/v1/messages') { /* 쿼리는 경로가 아니다 — Agent SDK(Claude Code CLI)는 ?beta=true를 붙인다(딥시크 SDK 턴 실측 2026-12-08) */ res.writeHead(404, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: `Not Found: ${req.url}` } })); }
       if (!req.headers['x-api-key'] && !req.headers.authorization) { res.writeHead(401, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'missing api key' } })); }
       if (over) { res.writeHead(over.status, { 'content-type': 'application/json' }); return res.end(JSON.stringify(over.json)); }
       for (const rule of rules) { const bad = rule(body); if (bad) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: bad } })); } }

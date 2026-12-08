@@ -62,6 +62,15 @@ export const kimiEnv = () => ({
   ANTHROPIC_API_KEY: '',
   CLAUDE_CODE_OAUTH_TOKEN: '', // claude 분기와 대칭 — Anthropic 구독 토큰이 제3자 향 턴에 남지 않게(감사 2026-07-20)
 });
+/** DeepSeek — Kimi와 같은 Anthropic 호환 배관. 베이스 api.deepseek.com/anthropic(Aimee runner-providers.ts와 같은 주소). */
+export const deepseekEnv = () => ({
+  ...scrubServerSecrets(process.env, 'deepseek'),
+  ...compatSdkEnv('hostfb-deepseek'),
+  ANTHROPIC_BASE_URL: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/anthropic',
+  ANTHROPIC_AUTH_TOKEN: process.env.DEEPSEEK_API_KEY ?? '',
+  ANTHROPIC_API_KEY: '',
+  CLAUDE_CODE_OAUTH_TOKEN: '',
+});
 export const glmEnv = () => ({
   ...scrubServerSecrets(process.env, 'glm'),
   ...compatSdkEnv('hostfb-glm'), // scrub 뒤에 — 호스트 env의 CLAUDE_CONFIG_DIR(예: Claude Code 안에서 실행)이 격리를 덮지 않게
@@ -358,6 +367,9 @@ export async function runnerCredEnv(wsId, runner, opts = {}) {
   if (runner === 'kimi') {
     return { env: { ...compatSdkEnv(`ws-${wsId}`), ANTHROPIC_BASE_URL: process.env.KIMI_BASE_URL || 'https://api.moonshot.ai/anthropic', ANTHROPIC_AUTH_TOKEN: v, ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '' } };
   }
+  if (runner === 'deepseek') {
+    return { env: { ...compatSdkEnv(`ws-${wsId}`), ANTHROPIC_BASE_URL: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/anthropic', ANTHROPIC_AUTH_TOKEN: v, ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '' } };
+  }
   if (runner === 'openrouter') {
     // GLM·Kimi와 동일한 Anthropic 호환 패턴 — BYOK 계열 일반화(설계 2026-07-27).
     // 배관 실측(2026-07-27): 스모크 8/8(tool_use 왕복) + CLI 실요청 65KB(베타 9종·스트리밍) 수용 확인.
@@ -472,6 +484,7 @@ async function sdkBaseEnv(wsId, runner) {
   // claude 턴은 설정 폴더를 회사별로 격리한다 — 사용자 ~/.claude에 Argo 전사를 남기지 않게(claude-config.mjs). 호스트 env의 CLAUDE_CONFIG_DIR도 덮는다.
   if (cred) return { ...scrubServerSecrets(process.env, runner), ...cred.env, ...(runner === 'claude' ? claudeConfigEnv(wsId, { tokenCred: true }) : {}) };
   if (runner === 'glm') return glmEnv(); // 회사 자격 없으면 호스트 GLM_API_KEY 폴백(glmEnv 자체가 세척됨)
+  if (runner === 'deepseek') return deepseekEnv(); // 동일 — 호스트 DEEPSEEK_API_KEY 폴백
   if (runner === 'kimi') return kimiEnv(); // 동일 — 호스트 KIMI_API_KEY 폴백(env 주입 = 명시 옵트인)
   const env = scrubServerSecrets(process.env, runner);
   // claude 호스트 폴백 결정론화(2R 검수 HIGH-2): 구독 토큰과 API 키 env가 공존하면 SDK가 뭘
@@ -528,6 +541,13 @@ export async function verifyRunnerCred(runner, type, value) {
     if (runner === 'kimi') {
       const base = process.env.KIMI_OPENAI_BASE_URL || 'https://api.moonshot.ai/v1';
       const r = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${v}` }, signal: AbortSignal.timeout(10_000) });
+      return (r.status === 401 || r.status === 403) ? { ok: false, reason: 'auth' } : { ok: true }; // reason:'auth' = 턴 전 게이트·분류표의 열쇠(불변식 A)
+    }
+    if (runner === 'deepseek') {
+      // 읽기 전용 잔액 조회로 키를 판정한다(Orca DeepSeek 계정 칸과 같은 주소 — 토큰을 쓰지 않는다). 잔액 0(is_available false)은
+      // 키 문제가 아니라 충전 문제라 저장은 막지 않는다 — 턴의 402 안내가 원인을 말한다.
+      const base = process.env.DEEPSEEK_OPENAI_BASE_URL || 'https://api.deepseek.com';
+      const r = await fetch(`${base}/user/balance`, { headers: { authorization: `Bearer ${v}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
       return (r.status === 401 || r.status === 403) ? { ok: false, reason: 'auth' } : { ok: true }; // reason:'auth' = 턴 전 게이트·분류표의 열쇠(불변식 A)
     }
     if (runner === 'grok') {

@@ -11,7 +11,8 @@ import { ensureScheduler } from '../../../../src/scheduler.mjs';
 import { ensureGateway } from '../../../../src/gateway.mjs';
 import { nudgeSync } from '../../../../src/sync.mjs';
 import { guardCompany, authError, requestLang, csrfDenied } from '../../../auth.mjs';
-import { apiError } from '../../../apimsg.mjs';
+import { apiError, apiErrorFrom } from '../../../apimsg.mjs';
+import { loadRemoteCatalog, validateCompanyDefaultModel } from '../../../../src/runners/catalog-remote.mjs'; // 회사 기본 모델 검증 — 턴과 같은 alias·유효 목록
 import { userDisplayName } from '../../../../src/user-name.mjs'; // 명패 사용자 줄(M10) — 저장 값이 기본값('captain')이면 이 이름
 
 ensureScheduler(); // 앱 사용이 시작되면 루틴 스케줄러 상주
@@ -54,7 +55,7 @@ export async function GET(req, { params }) {
   }
 }
 
-/** 회사 정보 수정 — 이름·월 예산(USD, 0=무제한). */
+/** 회사 정보 수정 — 이름·월 예산(USD, 0=무제한)·기본 러너(defaultRunner)·기본 모델(defaultModel) 등. */
 export async function PUT(req, { params }) {
   try {
     // CSRF — 이 라우트는 fullAuto·credSync 등 회사 설정을 바꾼다(분리 검수 MEDIUM, 2026-09-26).
@@ -63,7 +64,7 @@ export async function PUT(req, { params }) {
     const csrf = csrfDenied(req); if (csrf) return csrf;
     const { ws } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
-    const { name, budgetUsd, lang, crewPinned, crewOrder, aliases, defaultRunner, credSync, computerUse, fullAuto } = await req.json();
+    const { name, budgetUsd, lang, crewPinned, crewOrder, aliases, defaultRunner, defaultModel, credSync, computerUse, fullAuto } = await req.json();
     const patch = {};
     if (credSync !== undefined) {
       // 자격 증명(러너 로그인·봇 토큰·MCP env) 클라우드 동기화 — false만 옵트아웃(부재/true = 현행 유지).
@@ -113,11 +114,24 @@ export async function PUT(req, { params }) {
     if (defaultRunner !== undefined) {
       patch.defaultRunner = typeof defaultRunner === 'string' && defaultRunner.trim() ? defaultRunner.trim() : '';
     }
-    const company = await updateCompany(ws, patch);
+    // 회사 기본 모델(2026-12-08 유건 "설정쪽에서 기본 러너와 모델 선택해놓는 기능 넣어줘"). '' = 그 러너의 기본 모델.
+    // 검증 기준 러너 = 이번 요청의 defaultRunner(보냈으면) 아니면 저장된 값. 단종 id는 대체 id로 저장, 모르는 id·기본 러너 없음은 400.
+    // 러너만 바꾸고 모델을 안 보냈으면 옛 러너의 모델이라 비운다. 적용 판정은 턴 쪽(catalog-remote resolveTurnModel — 실제로 도는 러너가 기본 러너일 때만).
+    // 검증·비우기는 잠금 안의 최신 값으로 한다(updateCompany 함수 patch — 동시에 온 러너 변경과 모델 저장이 엇갈려 다른 러너의 모델이 남지 않게, 분리 검수 LOW).
+    if (defaultModel !== undefined) await loadRemoteCatalog({ timeoutMs: 2000 }).catch(() => null); // /api/runners와 같은 2s — 화면이 보여 준 목록(오버레이 반영)으로 검증
+    const company = await updateCompany(ws, (cur) => {
+      const runnerId = patch.defaultRunner !== undefined ? patch.defaultRunner : (cur?.defaultRunner ?? '');
+      if (defaultModel !== undefined) {
+        const v = validateCompanyDefaultModel(runnerId, defaultModel);
+        if (!v.ok) throw Object.assign(new Error(v.code), { errorCode: v.code });
+        return { ...patch, defaultModel: v.model };
+      }
+      return (cur?.defaultRunner ?? '') !== runnerId && cur?.defaultModel ? { ...patch, defaultModel: '' } : patch;
+    });
     if (patch.credSync !== undefined) nudgeSync(); // 회수/재개를 다음 8초 대기 없이 즉시 반영
     return Response.json({ company });
   } catch (e) {
-    return Response.json({ error: String(e.message || e) }, { status: 400 });
+    return apiErrorFrom(e, await requestLang()); // 사전에 있는 코드(회사 기본 모델 검증)는 표시 언어 문구 + errorCode, 그 밖은 종전처럼 원문 400
   }
 }
 

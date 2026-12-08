@@ -14,6 +14,7 @@ import { appendEvent } from './events.mjs';
 import { runOneShot } from './oneshot.mjs'; // 러너 독립 — Claude 없이 Codex/Gemini/GLM만 연결해도 영입 가능
 import { isReservedSlug, isTakenSlug } from './slug.mjs'; // 회의실 내부 이름(room-*)과의 파일 충돌 차단 — 예약어 원천
 import { codedError } from './coded-error.mjs'; // 화면 문구 코드(F11)
+import { normalizeAgentPermission } from './permission-level.mjs'; // 에이전트별 권한 화이트리스트
 
 // 카드 = 시스템 프롬프트. lang='en'이면 이름·직함·본문을 영어로 생성하되, 세 섹션 헤더(## 전문성/일하는 방식/톤)는
 // 한국어 고정 토큰으로 유지한다 — 백엔드·프론트 여러 파서(persona.mjs:appendAgentRule, hub.mjs, crew page)가 이
@@ -298,6 +299,9 @@ export async function saveAgentCard(wsId, slug, md) {
       if (cur.skills && meta.skills === undefined) out = setFrontmatterKey(out, 'skills', cur.skills);
       if (cur.mcp && meta.mcp === undefined) out = setFrontmatterKey(out, 'mcp', cur.mcp);
       if (cur.effort && meta.effort === undefined) out = setFrontmatterKey(out, 'effort', cur.effort);
+      // 권한(permission:)은 PATCH만 바꾼다 — 통째 저장은 들어온 md에 그 키가 있든 없든 디스크 값을 그대로 둔다.
+      // 없을 때만 보존하면 stale md가 'ask'를 지워(→ 회사 풀 오토 켜짐이면 풀 오토로 승격), 있을 때 존중하면 stale 'full'이 'ask'를 덮는다(2026-12-08 분리 검수 MEDIUM).
+      out = setFrontmatterKey(out, 'permission', normalizeAgentPermission(cur.permission));
     } catch { /* 디스크 읽기 실패 시 들어온 md 그대로 저장 */ }
     await writeJsonAtomic(file, out);
     const saved = parseFrontmatter(out);
@@ -343,7 +347,7 @@ export function scopeServers(servers, scope) {
     '' = 모델 기본. (export: UI 옵션·회귀 테스트 공용 — 값 목록이 두 곳에서 갈리지 않게) */
 export const EFFORT_LEVELS = CLAUDE_EFFORTS;
 
-export async function updateAgentMeta(wsId, slug, { name, role, team, model, runner, effort, skills, mcp, orb }) {
+export async function updateAgentMeta(wsId, slug, { name, role, team, model, runner, effort, skills, mcp, permission, orb }) {
   return lockCard(wsId, slug, async () => {
     const file = cardPath(wsId, slug);
     if (!existsSync(file)) throw codedError('crew_not_found', '존재하지 않는 에이전트입니다');
@@ -381,6 +385,12 @@ export async function updateAgentMeta(wsId, slug, { name, role, team, model, run
     if (mcp !== undefined) md = setFrontmatterKey(md, 'mcp', String(mcp).trim());          // 동일 계약(parseScopeList)
     // 프로필 원 색(0~15, app/ui.jsx ORBS) — 범위 밖·빈 값은 지운다(= 이름으로 고른 기본 색). 2026-12-08
     if (orb !== undefined) md = setFrontmatterKey(md, 'orb', Number.isInteger(Number(orb)) && String(orb) !== '' && Number(orb) >= 0 && Number(orb) < 16 ? String(Number(orb)) : '');
+    // 에이전트별 권한(2026-12-08, permission-level.mjs) — 'ask'·'full'만 저장하고, 빈 값·null은 키를 지운다(= 회사 풀 오토 스위치를 따름).
+    // 그 밖의 값은 저장하지 않는다(effort처럼 화이트리스트 — 카드의 기존 값을 그대로 둔다. 응답 meta.permission이 실제 저장값이라 화면이 그 값으로 맞춘다).
+    if (permission !== undefined) {
+      const v = permission == null ? '' : String(permission).trim();
+      if (!v || normalizeAgentPermission(v) === v) md = setFrontmatterKey(md, 'permission', v);
+    }
     await writeJsonAtomic(file, md);
     const after = parseFrontmatter(md);
     await appendEvent(wsId, { type: 'crew', op: 'update', slug, name: after.name });
