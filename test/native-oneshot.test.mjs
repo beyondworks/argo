@@ -118,14 +118,15 @@ test('OS2. 벤더 401은 러너별 원인 대장으로 정직하게 실패한다
   } finally { await hang.close(); delete process.env.OPENROUTER_BASE_URL; }
 });
 
-test('OS3. 배선 핀 — oneshot.mjs가 플래그 러너를 nativeOneShot로 가르고 모델 선택은 두 엔진 공용(osModel)', async () => {
+test('OS3. 배선 핀 — oneshot.mjs가 플래그 러너를 nativeOneShot로 가르고 모델 선택은 두 엔진 공용(sendModel = 회사 기본 모델 || osModel)', async () => {
   const src = await readFile(join(ROOT, 'src', 'oneshot.mjs'), 'utf8');
-  assert.match(src, /if \(nativeRunnerEnabled\(runner\)\) \{\n[\s\S]*?try \{ r = await nativeOneShot\(\{ env: sdkEnv, model: osModel, prompt, signal: ac\.signal, lang \}\); \}/);
+  assert.match(src, /if \(nativeRunnerEnabled\(runner\)\) \{\n[\s\S]*?try \{ r = await nativeOneShot\(\{ env: sdkEnv, model: sendModel, prompt, signal: ac\.signal, lang \}\); \}/);
   // 네이티브 실패도 openrouter-credit/limit 접두로 승격(분리 검수 3R HIGH-2 — 승격 없이는 429가 말없이 타 벤더로 갈아탄다)
   assert.match(src, /if \(runner === 'openrouter' && isOpenRouterLimitError\(t\)\) throw Object\.assign\(new Error\(`openrouter-limit: \$\{t\.slice\(0, 140\)\}`\), \{ cause: e \}\);/);
   assert.match(src, /\} else for await \(const msg of __query\(\{/, '구 경로(SDK) 폴백 유지');
-  assert.equal((src.match(/osModel/g) ?? []).length >= 3, true, '모델 선택 한 곳 정의·두 엔진 사용');
-  assert.match(src, /\.\.\.\(osModel \? \{ model: osModel \} : \{\}\),/);
+  assert.match(src, /const sendModel = coModel \|\| osModel;/, '모델 선택 한 곳 정의(회사 기본 모델 2026-12-08 — 행동은 test/company-default-model.test.mjs)');
+  assert.equal((src.match(/sendModel/g) ?? []).length >= 3, true, '두 엔진 사용');
+  assert.match(src, /\.\.\.\(sendModel \? \{ model: sendModel \} : \{\}\),/);
 });
 
 test('OS4. 네이티브 원샷의 OpenRouter 429는 요청 한도 안내로 정직하게 실패한다 — 타 벤더 자가치유로 갈아타지 않는다(3R HIGH-2)', async () => {
