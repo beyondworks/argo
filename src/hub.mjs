@@ -8,6 +8,7 @@ const relSlash = (from, to) => relative(from, to).split(sep).join('/');
 import { WS_ROOT, paths } from './workspace.mjs';
 import { GUIDE_NOTE } from './provision.mjs'; // 스캐폴드 안내 노트 파일명(단일 진실)
 import { docCache, docCacheInflight, docCacheGen } from './doc-cache.mjs';
+import { normalizeAgentPermission } from './permission-level.mjs'; // 에이전트별 권한 — 목록에 정규화 값으로 싣는다
 
 function parseFrontmatter(md) {
   const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -128,6 +129,7 @@ export async function scanAgents(wsId, { strict = false } = {}) {
       model: meta.model || '',
       runner: meta.runner || '',
       effort: meta.effort || '', // 크루별 추론 강도('' = 모델 기본) — 카드 셀렉터의 원천
+      permission: normalizeAgentPermission(meta.permission), // 에이전트별 권한('' = 회사 풀 오토 따름 · 'ask' · 'full') — 대화창 권한 고르기의 원천
 
       expertise: sectionBullets(md, '전문성'),
       tone: sectionBullets(md, '톤', 1)[0] || '',

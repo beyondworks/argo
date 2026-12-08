@@ -19,6 +19,7 @@ import { withLock } from './mutex.mjs';
 import { appendEvent } from './events.mjs';
 import { googleRestKind, googleRestTools, callGoogleRest } from './google-rest.mjs';
 import { serverEnv } from './server-baked-env.mjs';
+import { effectiveFullAuto } from './permission-level.mjs'; // 에이전트별 권한 — chat.mjs와 같은 판정 함수
 
 /* ─── 토큰 보관 — 커넥터 전용 네임스페이스 (설계서 §2-1·§2-4) ───
    회사 루트 직속 도트파일 = 기존 4중 계약에 자동 편입된다(불변식 전수 수색 2026-07-31):
@@ -512,6 +513,15 @@ async function needsApprovalNow(wsId, serverId, tool, { fullAuto = false } = {})
   return connectorAlwaysNeedsApproval(tool, t?.annotations ?? {});
 }
 
+/** 커넥터 게이트용 에이전트 권한 — 카드 frontmatter permission:을 정규화해 읽는다. 카드가 없거나 못 읽으면 ''(회사 스위치를 따름).
+    persona.mjs는 동적 임포트 — persona→runners·oneshot 사슬을 커넥터 모듈 로드에 얹지 않는다. */
+async function agentPermissionOf(wsId, slug) {
+  try {
+    const [{ readAgentCard }, { normalizeAgentPermission }] = await Promise.all([import('./persona.mjs'), import('./permission-level.mjs')]);
+    return normalizeAgentPermission((await readAgentCard(wsId, slug)).meta?.permission);
+  } catch { return ''; }
+}
+
 /**
  * 커넥터 도구 호출 — 러너 무관 단일 경로. 결과 정규화 { ok, content, isError }(+실패 시 error 코드).
  * 401은 SDK 자동 refresh에 맡기고(스파이크 실증) 최종 실패만 'reauth' 강등. 호출마다 원장 기록.
@@ -532,7 +542,13 @@ export async function callConnectorTool(wsId, serverId, tool, args = {}, { lang 
     // isGuestCtx가 애초에 false를 준다 — 즉 이 한 줄이 요구사항 2의 적용 범위 그대로다.
     // 부른 턴이 주인 직접 턴이 아니라고 판정했으면(크루가 보낸 세션 메시지의 받는 턴·깨움 턴 — chat.mjs) 그대로 따른다(0.1.94 분리 검수 MEDIUM-4).
     // 이 게이트가 실제 강제 지점이다 — 시스템 프롬프트의 풀 오토 문구는 SDK가 세션을 이어받을 때 첫 턴 것을 쓸 수 있어 믿을 수 없다.
-    const fullAuto = turnFullAuto !== false && fullAutoAllowed(mirrorCtx) && (await loadCompany(wsId).catch(() => ({}))).fullAuto === true; // 손님·오피스에서 맡긴 턴 제외
+    // 에이전트별 권한(카드 permission:, 2026-12-08) — 회사 스위치 대신 effectiveFullAuto(permission-level.mjs, chat.mjs와 같은 함수)로 판정한다.
+    // 'full' 에이전트를 여기서 회사 스위치로만 다시 보면 chat.mjs가 켠 풀 오토가 조용히 막히고, 'ask' 에이전트를 회사 스위치로만 보면 풀리게 된다.
+    // 카드를 못 읽으면(slug 없음·없는 크루) '' = 회사 스위치 그대로(종전 판정). 턴 판정(turnFullAuto)·메신저 맥락(fullAutoAllowed)은 그대로 AND.
+    const fullAuto = turnFullAuto !== false && fullAutoAllowed(mirrorCtx) && effectiveFullAuto({
+      companyFullAuto: (await loadCompany(wsId).catch(() => ({}))).fullAuto,
+      agentPermission: slug ? await agentPermissionOf(wsId, slug) : '',
+    }); // 손님·오피스에서 맡긴 턴 제외
     if (isGuest) {
       // 러너 무관 단일 지점(설계서 §1) — SDK use_connector·CLI 지시 블록이 전부 여기로 모인다. approved(결재 완결 재진입)여도 막지 않는다:
       // 손님 턴이 만든 커넥터 결재는 없다(위 문구가 결재를 '주인에게' 올리라고 하고, 그 결재 완결은 주인의 컨텍스트에서 돈다).

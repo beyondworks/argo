@@ -83,6 +83,8 @@ const EXPECT = {
   company_name_required: { status: 400, ko: '이름이 필요합니다', en: 'A name is required' },
   company_budget_invalid: { status: 400, ko: '예산은 0 이상의 숫자', en: 'Budget must be a number of 0 or more' },
   company_lang_invalid: { status: 400, ko: '언어는 ko 또는 en이어야 합니다', en: 'Language must be ko or en' },
+  company_default_model_invalid: { status: 400, ko: '기본 러너에서 쓸 수 없는 모델입니다 — 목록에서 다시 골라 주세요', en: 'That model is not available on the default runner — pick one from the list' },
+  company_default_model_no_runner: { status: 400, ko: '기본 모델을 고르려면 먼저 기본 러너를 골라 주세요', en: 'Pick a default runner before choosing a default model' },
   vault_bad_request: { status: 400, ko: 'rel·content가 필요합니다', en: 'rel and content are required' },
   vault_note_only: { status: 400, ko: '주제 노트만 수정할 수 있습니다', en: 'Only topic notes can be edited' },
   vault_doc_not_found: { status: 404, ko: '문서를 찾을 수 없습니다', en: 'Document not found' },
@@ -108,6 +110,10 @@ const EXPECT = {
   goal_deadline_past: { status: 409, ko: '기한이 지난 목표는 다시 켤 수 없습니다', en: 'A goal past its deadline cannot be resumed' },
   goal_op_invalid: { status: 400, ko: '알 수 없는 동작입니다', en: 'Unknown action' },
   goal_run_now: { status: 400, ko: '목표 하트비트는 다음 확인 시각에 돕니다 — 바로 확인하려면 에이전트에게 말해 주세요', en: 'Goal heartbeats run at their next check time — to check now, ask the agent' },
+  // 1:1 대화 인용(chat 라우트 quotes 검사)
+  chat_quotes_invalid: { status: 400, ko: '인용 형식이 올바르지 않습니다 — 인용마다 비어 있지 않은 글(text)이 필요합니다', en: 'Invalid quotes — each quote needs non-empty text' },
+  chat_quotes_too_many: { status: 400, ko: '인용은 한 번에 20개까지 보낼 수 있습니다', en: 'You can send up to 20 quotes at once' },
+  chat_quote_too_long: { status: 400, ko: '인용은 4000자, 코멘트는 1000자까지입니다', en: 'A quote can be up to 4000 characters and a note up to 1000' },
 };
 
 test('apiError — ko 문구는 기존 프로덕션 문자열 그대로 + 상태코드 + errorCode 동봉', async () => {

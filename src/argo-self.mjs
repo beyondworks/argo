@@ -656,7 +656,9 @@ async function agentsSection(wsId, { lang, slug }) {
   const lines = await Promise.all(agents.map(async (a) => {
     const st = await getTurnStatus(wsId, a.slug).catch(() => null);
     const runner = a.runner || (company.defaultRunner ? `${company.defaultRunner}${pick(lang, '(회사 기본)', ' (company default)')}` : pick(lang, '자동(연결된 러너)', 'auto (connected runner)'));
-    const model = a.model || pick(lang, '러너 기본', 'runner default');
+    // 카드 모델이 없고 이 크루가 회사 기본 러너로 도는 자리면 회사 기본 모델(턴 판정 resolveTurnModel과 같은 조건 — 기본 러너가 미연결이면 턴은 다른 러너의 기본으로 돈다)
+    const coModel = !a.model && company.defaultModel && company.defaultRunner && (String(a.runner ?? '').toLowerCase() || company.defaultRunner) === company.defaultRunner ? company.defaultModel : '';
+    const model = a.model || (coModel ? `${coModel}${pick(lang, '(회사 기본)', ' (company default)')}` : pick(lang, '러너 기본', 'runner default'));
     const busy = st ? pick(lang, `작업 중(${st.stage})`, `working (${st.stage})`) : pick(lang, '대기', 'idle');
     return `- ${a.name}${a.slug === slug ? pick(lang, ' (나)', ' (me)') : ''} [${a.slug}] — ${a.role || '-'}${a.team ? ` · ${pick(lang, '팀', 'team')} ${a.team}` : ''} · ${pick(lang, '러너', 'runner')} ${runner} · ${pick(lang, '모델', 'model')} ${model}${a.effort ? ` · ${pick(lang, '추론 강도', 'effort')} ${a.effort}` : ''} · ${busy}`;
   }));
@@ -767,7 +769,8 @@ async function runnersSection(wsId, { lang }) {
     return `- ${s.name} [${id}]: ${state}${s.retired ? pick(lang, ' · 제공 종료', ' · retired') : ''}`;
   });
   return [pick(lang, '러너 연결(설정 → AI 연결과 같은 판정 — 키·토큰 값은 싣지 않는다)', 'Runner connections (same as Settings → AI connection — keys and tokens are never shown)'), ...rows,
-    pick(lang, `회사 기본 러너: ${company.defaultRunner ?? '없음(연결된 러너 중 자동)'}`, `Company default runner: ${company.defaultRunner ?? 'none (auto among connected)'}`)].join('\n');
+    pick(lang, `회사 기본 러너: ${company.defaultRunner || '없음(연결된 러너 중 자동)'}`, `Company default runner: ${company.defaultRunner || 'none (auto among connected)'}`),
+    pick(lang, `회사 기본 모델: ${company.defaultModel || '러너 기본'}`, `Company default model: ${company.defaultModel || 'runner default'}`)].join('\n');
 }
 
 async function syncSection(wsId, { lang, now }) {

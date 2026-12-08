@@ -15,10 +15,11 @@ import { paths, getDeviceId } from './workspace.mjs';
 import { loadOrgRules, orgMemoryPrompt, docSlug, DOC_FOLDERS } from './gateway/msgr-rules.mjs';
 import { readAgentCard, parseScopeList, scopeServers, EFFORT_LEVELS } from './persona.mjs';
 import { codexModelEffort } from './model-effort.mjs';
+import { effectiveFullAuto, normalizeAgentPermission } from './permission-level.mjs'; // 에이전트별 권한(카드 permission:) — 회사 스위치 위에 얹는다
 import { defaultClaudeEffort } from './runners/catalog.mjs';
 import { classifyRunnerError, subscriptionBlockedNotice } from './runners/error-class.mjs'; // 실패 코드 표(불변식 C)
 import { markRunnerAuthFail, HEALTH_BILLED_RUNNERS } from './runner-health.mjs'; // 다음 턴 차단(불변식 A)
-import { effectiveModels, normalizeModelId, loadRemoteCatalog, openrouterFallbackModel, contextWindowFor, retiredModelEffort } from './runners/catalog-remote.mjs';
+import { effectiveModels, loadRemoteCatalog, openrouterFallbackModel, contextWindowFor, retiredModelEffort, resolveTurnModel } from './runners/catalog-remote.mjs';
 import { addRoutine, loadRoutines, updateRoutine, removeRoutine } from './routines.mjs'; // schedule_task·list_routines·cancel_routine — 크루가 '나중에 하기'를 걸고, 되돌리는 수단
 import { saveHandover } from './memory.mjs';
 import { loadMcp, safeMcpServersForRuntime } from './market.mjs';
@@ -45,7 +46,7 @@ import { detectRunnerDenial, detectDenialNarration, denialNote, detectForcedRmRe
 import { setTurnStatus, clearTurnStatus, stageForTool, detailForTool } from './turn-status.mjs';
 import { createTrace, recordSdkMessage, recordCodexEvent, maskSecrets, safeDetail } from './turn-trace.mjs';
 import { registerTurn, withTurnControl, turnAbortedError } from './turn-abort.mjs';
-import { invalidateDetectCache, runnerPickReason, runnerPickReasonLine, reabsorbCodexFromHost, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, authExcludedNoRunnerMsg, crashHint, excludeWith, externalExec, isProcessCrash, lockupAction, reprovisionRunner, isGrokCreditError, grokCreditNotice, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, OPENROUTER_DEFAULT_MODEL, RUNNERS, sdkEnvFor, runnerCredEnv, loadRunnerCred, verifyRunnerCred, runnerStatus, resolveRunner, maskKeyLike, isBilledRunner, isCliRunner, isOpenRouterCreditReply, isOpenRouterLimitReply, isSdkErrorReply, isSwallowedSdkError, runnerAuthNotice, isHiddenRunner, visibleRunnerIds, visibleRunnerNamesLine, onlyHiddenConnectedStatus, unsupportedMethodStatus, unsupportedMethodNotice, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL, CLI_CHAT_TURN_TIMEOUT_MS } from './runners.mjs';
+import { invalidateDetectCache, runnerPickReason, runnerPickReasonLine, reabsorbCodexFromHost, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, authExcludedNoRunnerMsg, crashHint, excludeWith, externalExec, isProcessCrash, lockupAction, reprovisionRunner, isGrokCreditError, grokCreditNotice, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, DEEPSEEK_DEFAULT_MODEL, OPENROUTER_DEFAULT_MODEL, RUNNERS, sdkEnvFor, runnerCredEnv, loadRunnerCred, verifyRunnerCred, runnerStatus, resolveRunner, maskKeyLike, isBilledRunner, isCliRunner, isOpenRouterCreditReply, isOpenRouterLimitReply, isSdkErrorReply, isSwallowedSdkError, runnerAuthNotice, isHiddenRunner, visibleRunnerIds, visibleRunnerNamesLine, onlyHiddenConnectedStatus, unsupportedMethodStatus, unsupportedMethodNotice, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL, CLI_CHAT_TURN_TIMEOUT_MS } from './runners.mjs';
 import { userAddressNote, turnUserName, userSetAddress } from './user-name.mjs'; // 에이전트가 사용자를 이름으로 부르기(T5) — 이름 출처·남의 이름 차단은 그 파일 한 곳
 import { USER_ABORT_ERROR, LEGACY_RECORD_TERMS_NOTE } from './legacy-terms.mjs'; // 중단 이벤트 문자열 — 읽는 쪽(runner-usable·failure-digest)은 옛 문자열도 본다
 import { delegateHead } from './inbound-marks.mjs'; // 위임 머리말 = 1:1 화면 출처 카드와 같은 함수
@@ -526,7 +527,7 @@ ${codexForcedRmLine({ runner, gated, lang })}- 준비 작업(도구 설치·환�
 
 ## 도구·스킬 — 필요하면 알아서 불러 써라
 - 회사 스킬(skills/*.md)은 매 턴 네 지침에 자동 주입된다 — 해당 유형 작업이면 즉시 적용하라.
-- 이 회사에 연결된 외부 도구(MCP): ${mcpList}. ${hasTools ? '작업에 필요하면 허락을 기다리지 말고 바로 사용하라 — 그러라고 연결해 둔 것이다.' : '이 도구들은 SDK 러너(Claude·GLM·Kimi·OpenRouter·Grok) 턴에서 실행된다 — 지금 러너에서 쓸 수 없으면 그 사실을 밝히고 대안을 제시하라.'}${connectorLine}
+- 이 회사에 연결된 외부 도구(MCP): ${mcpList}. ${hasTools ? '작업에 필요하면 허락을 기다리지 말고 바로 사용하라 — 그러라고 연결해 둔 것이다.' : '이 도구들은 SDK 러너(Claude·GLM·Kimi·DeepSeek·OpenRouter·Grok) 턴에서 실행된다 — 지금 러너에서 쓸 수 없으면 그 사실을 밝히고 대안을 제시하라.'}${connectorLine}
 - 필요한 도구가 회사에 없으면: ${hasTools ? '이 컴퓨터에 이미 설치된 MCP는 request_tool_install(source=host — env까지 그대로)로, 그 외에는 카탈로그(source=catalog)로 설치하라 — 결재 없이 즉시 설치되고(활동에 기록) 다음 턴부터 쓸 수 있다.' : '사용자에게 "스킬·도구" 화면에서 연결해 달라고 정확히 안내하라.'}
 
 ## 보호 구역 — 예외 없이 금지
@@ -1438,6 +1439,17 @@ export function cliSteerPrompt(prompt, reply, texts, lang = 'ko') {
     : `${prompt}\n\n## 너의 방금 답\n${reply || '(아직 없음)'}\n\n## 사용자가 작업 중에 보낸 새 메시지\n${body}\n\n(위 답에 이어서 새 메시지를 반영해 답하라. 이미 한 일은 반복하지 말라.)`;
 }
 
+// 풀 오토로 돈 적이 있는 SDK 세션(회사/세션 id) — 이어 가는 세션은 첫 턴의 시스템 프롬프트를 쓰므로, 그 뒤 풀 오토가 아닌 턴(권한을 '' · 'ask'로 되돌림,
+// 회사 스위치 끔)에 바로잡는 줄(faNote)을 붙이는 근거다. 이 프로세스 메모리만(재시작 뒤에는 'ask' 조건만 남는다 — 실제 강제는 커넥터 게이트). 상한 500.
+const fullAutoSessions = new Set();
+const FULL_AUTO_SESSIONS_CAP = 500;
+function markFullAutoSession(wsId, sid) {
+  if (!sid) return;
+  const k = `${wsId}/${sid}`;
+  fullAutoSessions.delete(k); fullAutoSessions.add(k);
+  while (fullAutoSessions.size > FULL_AUTO_SESSIONS_CAP) fullAutoSessions.delete(fullAutoSessions.values().next().value);
+}
+
 export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}) {
   // opts.abortTag: an id (e.g. a messenger source message id) that scopes interruptTurn() to this one execution —
   // without it, cancellation falls back to "the latest same-source turn" (crew stop 검수 2026-09-26 M-1).
@@ -1612,7 +1624,11 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   //   notOwnerDirect가 있는 턴 — 그런 턴에서 시작된 장시간 작업·루틴·결재 후속, 메신저에서 크루가 넘긴 턴. from과 달리 출처(turnSource)·프롬프트·공유 노트를
   //   바꾸지 않고 풀 오토만 끄는 표지다(통합본 재검수 LOW-5). 이 값은 커넥터 쓰기 게이트까지 그대로 넘어간다(callConnectorTool fullAuto).
   // 사장이 보낸 쪽지의 배달 턴은 scheduler가 from 없이 돌린다(fromRole 표지) — 사장 판정을 from 문자열로 하지 않는다(최종 재검수 MEDIUM-1)
-  const fullAuto = companyFullAuto === true && ownerDirect; // 손님·오피스에서 맡긴 턴 제외(msgr-handoff ownerDirectTurn 한 곳 — 활동 기록의 ownerDirect 표지와 같다)
+  // 에이전트별 권한(카드 permission:, 2026-12-08) — 'full'·'ask'가 회사 스위치를 대신하고, 빈 값이면 회사 스위치 그대로(permission-level.mjs).
+  //   주인 직접 턴 판정(ownerDirect)은 그 위에 그대로 AND — 'full'이어도 위임·쪽지·손님 턴과 메일발 턴은 풀 오토가 아니다. 커넥터 게이트도 같은 함수로 다시 판정한다.
+  const agentPermission = normalizeAgentPermission(meta.permission);
+  const subjectFullAuto = effectiveFullAuto({ companyFullAuto, agentPermission });
+  const fullAuto = subjectFullAuto && ownerDirect; // 손님·오피스에서 맡긴 턴 제외(msgr-handoff ownerDirectTurn 한 곳 — 활동 기록의 ownerDirect 표지와 같다)
   // 설정 바로 바꾸기(argo_settings) — 주인이 1:1로 직접 시킨 턴만(argo-self.mjs settingsDirectTurn). ownerSeat는 데스크톱 대화 라우트만 붙이는 서버 표지이고
   // 재시도 재귀만 이어 받는다(도구 결과 후속 턴은 받지 않는다 — 외부 결과가 담긴 턴이라 결재로 간다). 그 밖의 턴은 결재 카드.
   const settingsDirect = settingsDirectTurn({ ownerSeat, source, from, notOwnerDirect, hop, chain, mirrorCtx });
@@ -1684,16 +1700,18 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   // 원격 카탈로그 오버레이(불변식 D) — alias(폐기 id→현행)를 먼저 적용하고, 유효 목록은 코드+오버레이로 판정.
   // 갱신은 fire-and-forget(TTL 20분) — 턴을 원격 fetch에 묶지 않는다(첫 호출도 디스크 캐시로 즉시 채워진다).
   loadRemoteCatalog().catch(() => null);
-  const wantModel = normalizeModelId(runner, modelOverride || meta.model);
-  const knownHere = !!(wantModel && effectiveModels(runner).some((m) => m.id === wantModel));
-  const effModel = resolved.fellBack ? '' : (knownHere ? wantModel : '');
+  // 모델 판정은 한 곳(resolveTurnModel) — 카드 모델(또는 이 턴의 지정)이 우선, 없으면 회사 기본 모델(실제로 도는 러너가 회사 기본 러너일 때만).
+  // 게이트 모델 강등 재시도(__downgradedFrom)는 회사 기본을 다시 고르지 않는다(같은 게이트 모델로 되돌아가지 않게).
+  const turnModel = resolveTurnModel(runner, { explicit: modelOverride || meta.model, fellBack: !!resolved.fellBack, defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '', noCompany: !!__downgradedFrom });
+  const wantModel = turnModel.want;
+  const effModel = turnModel.eff;
   // 모델 강등 고지 — 지정 모델이 이 러너 목록에 없으면 종전엔 **조용히** 기본 모델로 돌았다("모델 바꾸면
   // 오류/무시"의 뿌리). 실행은 그대로 기본 모델로 살리고(턴을 죽이지 않는다), 사실을 fellBackInfo와 같은
   // 통로로 표면에 싣는다 — 스레드(thread.mjs)·UI(chat.modelFallback)가 그린다.
-  const modelFallbackInfo = (!resolved.fellBack && wantModel && !knownHere) ? { modelFallback: { wanted: wantModel, runner } } : {};
+  const modelFallbackInfo = turnModel.modelFallback ? { modelFallback: turnModel.modelFallback } : {}; // 회사 기본 모델에서 온 고지는 source:'company'(고칠 곳 = 설정)
   // 대체표로 옮겨진 카드(gpt-5.5 → 5.6 Sol)의 빈 강도는 옛 모델의 서버 기본으로 — 옮기기만 하면 대체 모델의 더 낮은 서버 기본(low)으로
   // 말없이 내려간다(분리 검수 MEDIUM, 2026-10-09). 실제로 옮긴 모델로 돌 때만(러너 대체·목록 밖 강등·게이트 강등 턴은 카드 값 그대로).
-  const turnEffort = effModel ? retiredModelEffort(runner, modelOverride || meta.model, meta.effort) : (meta.effort ?? '');
+  const turnEffort = effModel ? retiredModelEffort(runner, turnModel.raw, meta.effort) : (meta.effort ?? '');
   // 러너 대체 고지 — 조용한 폴백은 사용자가 "왜 딴 모델 말투/비용?"을 겪게 한다(신뢰 훼손). 크루가
   // 스스로 한 줄 알리게 지시한다(UI 변경 없이 chat·회의실·경쟁·위임·메신저 전 경로에 자연 반영).
   const rn = (id) => RUNNERS[id]?.name ?? id;
@@ -2256,7 +2274,9 @@ ${lang === 'en'
   const fileAtt = attachments.filter((a) => !a.isImage);
   // 이어 가는 세션은 SDK가 첫 턴의 시스템 프롬프트를 그대로 쓴다(실측) — 첫 턴이 풀 오토였으면 이 턴이 풀 오토가 아니어도 그 문구가 남는다.
   // 그래서 글 앞에 바로잡는 줄을 둔다(세션 메시지 턴은 글에 이미 있다). 실제 강제는 커넥터 쓰기 게이트(fullAuto 전달)다.
-  const faNote = resumeId && companyFullAuto === true && (from || notOwnerDirect) && source !== 'session' // 표지가 켜진 턴에만 — 메신저 손님·오피스 턴의 글은 바꾸지 않는다(LOW-6)
+  // 에이전트 권한을 'ask'로 바꾼 뒤 이어 가는 주인 직접 턴도 같은 줄을 받는다 — 첫 턴이 풀 오토였으면 그 문구가 세션에 남아 있다(강제는 게이트).
+  const faNote = resumeId && source !== 'session' && (((companyFullAuto === true || subjectFullAuto) && (from || notOwnerDirect)) // 표지가 켜진 턴에만 — 메신저 손님·오피스 턴의 글은 바꾸지 않는다(LOW-6)
+    || (ownerDirect && !fullAuto && (agentPermission === 'ask' || fullAutoSessions.has(`${wsId}/${resumeId}`)))) // 'ask'로 바꿨거나, 이 세션이 앞서 풀 오토로 돌았던 주인 직접 턴(검수 LOW — 'full' → '' 되돌림)
     ? (lang === 'en' ? '(Even if this company has full auto mode on, it does not apply to this turn — file request_approval before any action that leaves the company.)\n\n'
       : '(이 회사에 풀 오토 모드가 켜져 있어도 이 턴에는 적용되지 않는다 — 회사 밖으로 나가는 행동은 request_approval로 결재를 먼저 올려라.)\n\n')
     : '';
@@ -2362,7 +2382,7 @@ ${lang === 'en'
     + (browserBridge ? browserMcpDirective(lang) : '')
     + messengerNote
     + fallbackDirective;
-  const sdkModel = runner === 'glm' ? (effModel || GLM_DEFAULT_MODEL) : runner === 'kimi' ? (effModel || KIMI_DEFAULT_MODEL) : runner === 'openrouter' ? (effModel || openrouterFallbackModel(wantModel)) : runner === 'grok' ? (effModel || GROK_DEFAULT_MODEL) : runner === 'gemini' ? (effModel || GEMINI_DEFAULT_MODEL) : runner === 'codex' ? (effModel || CODEX_DEFAULT_MODEL) : (effModel || null);
+  const sdkModel = runner === 'glm' ? (effModel || GLM_DEFAULT_MODEL) : runner === 'kimi' ? (effModel || KIMI_DEFAULT_MODEL) : runner === 'deepseek' ? (effModel || DEEPSEEK_DEFAULT_MODEL) : runner === 'openrouter' ? (effModel || openrouterFallbackModel(wantModel)) : runner === 'grok' ? (effModel || GROK_DEFAULT_MODEL) : runner === 'gemini' ? (effModel || GEMINI_DEFAULT_MODEL) : runner === 'codex' ? (effModel || CODEX_DEFAULT_MODEL) : (effModel || null);
   __turnControl.check();
   const sdkGate = makePermissionGate(wsId, agentSlug, p.root, chain.length ? chain[chain.length - 1] : notOwnerDirect, lang, workRoots, { guest, msgr: gateMsgr }); // SDK 경로 — canUseTool과 PreToolUse 훅이 같은 판정
   const sdkStderr = (d) => { stderrTail = (stderrTail + d).slice(-2000); };
@@ -2724,5 +2744,6 @@ ${lang === 'en'
   if (Number.isFinite(ctxCostUsd) && runner !== 'openrouter' && await isBilledRunner(wsId, runner)) costUsd = (Number.isFinite(costUsd) ? costUsd : 0) + ctxCostUsd;
   // trace — 메신저 답글에 붙는 궤적(사고 과정·도구 단계·경과·실사용 모델). 다른 소비자(gateway·room·routine)는 무시해도 무해한 추가 필드.
   const trace = { steps: stepsNow(), thought: String(thought ?? '').slice(-1500), ms: Date.now() - t0, model: actualModel || null, costUsd };
+  if (fullAuto && !sessionless) markFullAutoSession(wsId, sid); // 이 세션은 풀 오토 문구를 시스템 프롬프트에 품었다 — 뒤에 풀 오토가 아닌 턴이 이어 가면 faNote
   return { reply, sessionId: sessionless ? null : sid, ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), handover, costUsd, trace, artifacts: capLatest(artAfter, [...artifacts].filter(servableArtifact)), ...fellBackInfo, ...modelFallbackInfo }; // 합집합도 최신 우선 12(알파벳 컷이 최신을 떨구던 것 — 검수 LOW-2)
 }

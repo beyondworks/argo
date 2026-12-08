@@ -20,6 +20,10 @@ import { writeJsonAtomic } from '../jsonstore.mjs';
 import { DEFAULT_CONTEXT_TOKENS } from '../engine/compact.mjs';
 
 export const SCHEMA = 1;
+/** 원격 카탈로그에 칸을 실어도 되는 러너 — v0.1.129까지의 앱이 아는 러너만. 그 판들의 validateOverlay는 모르는 러너 칸이 하나라도 있으면 오버레이
+    전체를 버린다(폐기 별칭이 옛 앱에서 모두 사라진다). 생성(scripts/gen-model-catalog.mjs)과 발행 관문(scripts/release-assets.mjs)이 같이 쓴다.
+    새 러너(deepseek, 2026-12-08)는 넣지 않는다 — 별칭이 필요해지면 그 판들이 충분히 사라진 뒤 더한다. */
+export const OVERLAY_RUNNERS_V1 = Object.freeze(['claude', 'codex', 'gemini', 'antigravity', 'kimi', 'openrouter', 'grok', 'glm']);
 export const CATALOG_TTL_MS = 20 * 60_000; // Hermes DEFAULT_TTL_MINUTES = 20과 같은 값
 export const REMOTE_CATALOG_URL = 'https://github.com/beyondworks/argo-agent/releases/latest/download/model-catalog.json';
 export const cacheFile = () => join(process.env.ARGO_CACHE_DIR || join(homedir(), '.argo', 'cache'), 'model-catalog.json');
@@ -34,7 +38,10 @@ export function validateOverlay(o) {
   if (!o || typeof o !== 'object' || o.schema !== SCHEMA || !o.runners || typeof o.runners !== 'object') return null;
   const runners = {};
   for (const [rid, spec] of Object.entries(o.runners)) {
-    if (!RUNNERS[rid] || !spec || typeof spec !== 'object') return null;
+    // 이 판이 모르는 러너 칸은 건너뛴다(앞으로 붙는 러너 대비). 예전엔 오버레이 전체를 버려, 새 러너(deepseek, 2026-12-08)를 실은 카탈로그를 받은
+    // 옛 앱이 다른 러너의 폐기 별칭까지 잃었다. 아는 러너의 칸 모양이 틀리면 그대로 전체 거절(부분 수용 없음).
+    if (!Object.hasOwn(RUNNERS, rid)) continue;
+    if (!spec || typeof spec !== 'object') return null;
     const add = Array.isArray(spec.add) ? spec.add : [];
     const retire = Array.isArray(spec.retire) ? spec.retire : [];
     const alias = spec.alias && typeof spec.alias === 'object' ? spec.alias : {};
@@ -103,6 +110,37 @@ export function openrouterFallbackModel(wanted, overlay = mem.overlay) {
   const fb = normalizeModelId('openrouter', base, overlay);
   if (isKnownModel('openrouter', fb, overlay) && fb !== '') return fb;
   return effectiveModels('openrouter', overlay).find((m) => m.id !== '' && (free ? m.free : !m.free))?.id ?? base;
+}
+
+/** 턴이 실제로 보낼 모델(순수) — 크루 턴(chat.mjs)·원샷(oneshot.mjs)이 같은 판정을 쓰는 한 곳. 러너별 기본값(sdkModel 등)은 호출부가 eff가 빈 값일 때 채운다.
+    explicit = 카드 모델 또는 이 턴만의 지정(modelOverride) — 있으면 항상 이것(회사 기본보다 우선).
+    회사 기본 모델(company.defaultModel, 설정 → 기본 러너·모델, 2026-12-08 유건 "설정쪽에서 기본 러너와 모델 선택해놓는 기능 넣어줘")은
+    지정이 없고, 러너를 바꿔 돌지 않았고(fellBack 아님), **실제로 도는 러너가 회사 기본 러너와 같을 때만** 쓴다 — 기본 러너가 미연결이라 다른 러너로
+    돌면 그 러너에 남의 모델 id가 가지 않게. noCompany = 게이트 모델 강등 재시도처럼 회사 기본을 다시 고르면 안 되는 턴.
+    저장 뒤 단종·제거된 값도 카드 모델과 같은 길(alias → 유효 목록 → 아니면 러너 기본 + modelFallback 고지)을 지난다.
+    반환 { raw(정규화 전 원래 값), want(alias 적용), eff(보낼 모델, ''=러너 기본), modelFallback(고지 | null), source('agent'|'company'|'') } */
+export function resolveTurnModel(runner, { explicit = '', fellBack = false, defaultRunner = null, defaultModel = '', noCompany = false } = {}, overlay = mem.overlay) {
+  const ex = typeof explicit === 'string' ? explicit.trim() : '';
+  const co = !ex && !fellBack && !noCompany && typeof defaultRunner === 'string' && defaultRunner && runner === defaultRunner && typeof defaultModel === 'string' ? defaultModel.trim() : '';
+  const raw = ex || co;
+  const want = normalizeModelId(runner, raw, overlay);
+  const known = !!(want && effectiveModels(runner, overlay).some((m) => m.id === want));
+  const eff = fellBack ? '' : (known ? want : '');
+  const modelFallback = (!fellBack && want && !known) ? { wanted: want, runner, ...(co ? { source: 'company' } : {}) } : null;
+  return { raw, want, eff, modelFallback, source: ex ? 'agent' : co ? 'company' : '' };
+}
+
+/** 회사 기본 모델 저장 검증(순수) — PUT /api/companies/:ws가 쓴다. runner = 이번 요청의 defaultRunner(보냈으면) 또는 저장된 값.
+    '' = 러너 기본(항상 통과). 단종 id는 대체 id로 저장, 모르는 id·기본 러너 없음은 거절. 반환 { ok:true, model } | { ok:false, code } */
+export function validateCompanyDefaultModel(runner, model, overlay = mem.overlay) {
+  if (model === null || model === '') return { ok: true, model: '' };
+  if (typeof model !== 'string' || model.length > 200) return { ok: false, code: 'company_default_model_invalid' };
+  const s = model.trim();
+  if (!s) return { ok: true, model: '' };
+  if (typeof runner !== 'string' || !runner) return { ok: false, code: 'company_default_model_no_runner' };
+  const n = normalizeModelId(runner, s, overlay);
+  if (!n || !effectiveModels(runner, overlay).some((m) => m.id === n)) return { ok: false, code: 'company_default_model_invalid' };
+  return { ok: true, model: n };
 }
 
 /** 이 id가 그 러너에서 유효한가(순수) — ''(기본)은 항상 유효. alias 적용 후 판정. */

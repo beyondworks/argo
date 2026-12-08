@@ -98,11 +98,9 @@ export const RUNNERS = {
       // 옛 2.5 id를 고른 카드는 원격 카탈로그 alias(scripts/gen-model-catalog.mjs LEGACY)가 3.8 Flash로 옮기고, 원격이 없으면 목록 밖 모델 → 기본(3.8 Flash) + '모델 대체' 안내.
       { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', ctx: 1_048_576 }, // ctx 출처 https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash (확인 2026-10-14)
       { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', gated: true, ctx: 1_048_576 }, // ctx 출처 https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview (확인 2026-10-05)
-      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', gated: true, ctx: 1_048_576 }, // ctx 출처 https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash (확인 2026-10-05)
-      // 3.6·3.7 Flash — ai.google.dev 모델 문서(2026-09-01 확인) stable. 같은 3.x 계정 게이트라 gated
+      // 3.6 Flash — ai.google.dev 모델 문서(2026-09-01 확인) stable(3.5·3.7 Flash는 2026-12-08 단종 정리로 뺐다 — RETIRED_MODEL_ALIASES). 같은 3.x 계정 게이트라 gated
       // (이 기기 계정은 라이선스 차단이라 실턴 미검증 — 게이트 모델의 런타임 강등 가드가 안전망).
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', gated: true, ctx: 1_048_576 }, // ctx 출처 https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash (확인 2026-10-05)
-      { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', gated: true, ctx: 1_048_576 }, // ctx 출처 https://ai.google.dev/gemini-api/docs/models/gemini-3.7-flash (확인 2026-10-05)
     ],
   },
   antigravity: {
@@ -142,10 +140,20 @@ export const RUNNERS = {
   kimi: {
     name: 'Kimi', kind: 'sdk-compat',
     models: [
-      // platform.kimi.ai 모델 문서(2026-07 확인) — K3가 플래그십(1M 컨텍스트), K2.7-code는 코딩 특화
+      // platform.kimi.ai 모델 문서(2026-07 확인) — K3가 플래그십(1M 컨텍스트). K2.6·K2.7 Code는 2026-12-08 단종 정리로 뺐다(RETIRED_MODEL_ALIASES → K3)
       { id: 'kimi-k3', label: 'Kimi K3', ctx: 1_048_576 }, // ctx 출처 https://platform.kimi.ai/docs/pricing/chat (확인 2026-10-05)
-      { id: 'kimi-k2.7-code', label: 'Kimi K2.7 Code', ctx: 262_144 }, // ctx 출처 https://platform.kimi.ai/docs/pricing/chat (확인 2026-10-05)
-      { id: 'kimi-k2.6', label: 'Kimi K2.6', ctx: 262_144 }, // ctx 출처 https://platform.kimi.ai/docs/pricing/chat (확인 2026-10-05)
+    ],
+  },
+  deepseek: {
+    // 2026-12-08 유건 "딥시크 API 연결 추가". Kimi·GLM과 같은 Anthropic 호환 배관(api.deepseek.com/anthropic) — 본보기는 Aimee
+    // runner-providers.ts ANTHROPIC_COMPAT(Claude Code를 같은 주소에 붙여 유건 계정 실사용 확인 2026-11-02 "에이미에서 딥식은 잘 돌아가").
+    // 네이티브 엔진 기본 목록(native-flags)에는 넣지 않는다 — Aimee에서 검증된 SDK 경로로 돌고, 네이티브는 실벤더 실증 뒤 승격(벤더·발행 노트 2).
+    name: 'DeepSeek', kind: 'sdk-compat',
+    models: [
+      // api-docs.deepseek.com(2026-12-08 확인): Anthropic 호환 주소가 받는 모델은 두 개. 첫 항목(러너 전환 기본값)은 값싼 Flash —
+      // Aimee가 같은 주소에 이 id로 실사용(유건 확인 2026-11-02). deepseek-v4-flash·deepseek-chat·deepseek-reasoner는 벤더가 종료했다(문서 updates).
+      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash', ctx: 1_000_000 }, // ctx 출처 https://api-docs.deepseek.com/quick_start/pricing (확인 2026-12-08)
+      { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro', ctx: 1_000_000 }, // ctx 출처 https://api-docs.deepseek.com/quick_start/pricing (확인 2026-12-08)
     ],
   },
   openrouter: {
@@ -171,9 +179,8 @@ export const RUNNERS = {
       //    상수는 그대로 벤더로 나간다(oneshot은 alias 목적지가 카탈로그에 없으면 첫 무료 모델로 폴백). 코드 카탈로그·상수는 다음 발행에.
       //    scripts/gen-model-catalog.mjs의 LEGACY에도 같은 retire/alias를 적어야 발행이 핫픽스를 덮어쓰지 않는다(분리 검수 H-1).
       { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning (Free)', free: true, ctx: 1_000_000 }, // ctx 출처 https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-lightning:free/endpoints (확인 2026-10-05)
-      //  · 2026-11-16: nemotron-3-super-120b-a12b:free가 공개 목록(/api/v1/models)에서 사라졌다(유료판만 남음). 원격 오버레이로 먼저 막는다(LEGACY retire+alias →
-      //    3.5 Lightning). 코드 목록은 대체 무료 모델이 스모크를 통과할 때 바꾼다 — 무료 풀 2종 전제(test/openrouter-runner·native-oneshot)를 지키려고 지금은 남긴다.
-      { id: 'nvidia/nemotron-3-super-120b-a12b:free', label: 'Nemotron 3 Super 120B', free: true, ctx: 262_144 }, // ctx 출처 https://openrouter.ai/api/v1/models/nvidia/nemotron-3-super-120b-a12b:free/endpoints (확인 2026-10-05)
+      //  · 2026-11-16: nemotron-3-super-120b-a12b:free가 공개 목록(/api/v1/models)에서 사라졌다(유료판만 남음). 원격 오버레이로 먼저 막았고(LEGACY retire+alias →
+      //    3.5 Lightning), 2026-12-08 단종 정리에서 코드 목록에서도 뺐다(RETIRED_MODEL_ALIASES — 원격 없는 첫 실행도 같은 목적지). 무료 풀은 1종이다.
       // ── 유료 — 잔액이 있는 사용자가 명시 선택(품질·속도 우위)
       { id: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5', ctx: 200_000 }, // ctx 출처 https://openrouter.ai/api/v1/models/anthropic/claude-haiku-4.5/endpoints (확인 2026-10-05)
       { id: 'openai/gpt-5.5', label: 'GPT-5.5', ctx: 1_050_000 }, // ctx 출처 https://openrouter.ai/api/v1/models/openai/gpt-5.5/endpoints (확인 2026-10-05)
@@ -264,6 +271,13 @@ export const CODEX_UNSET_MODEL = 'gpt-6-astra';
     5.6 Sol = low(같은 파일 default_reasoning_level, 2026-10-09 확인). */
 export const RETIRED_MODEL_ALIASES = {
   codex: { 'gpt-5.5': { to: 'gpt-5.6-sol', effort: 'medium' } },
+  // 2026-12-08 단종 정리(유건 "네이티브에서 단종되었거나 사용 중단한 모델 정리해"). 목적지 = 벤더가 그 id를 자동으로 보내는 모델(Gemini)·같은 계열 현행(Kimi·OpenRouter).
+  // Gemini 3.5·3.7 Flash: AI Studio에서 빠지고 API는 3.6·3.8 Flash로 자동 연결(https://aistudio.google.com/docs/deprecations, 확인 2026-12-08).
+  gemini: { 'gemini-3.5-flash': { to: 'gemini-3.6-flash' }, 'gemini-3.7-flash': { to: 'gemini-3.8-flash' } },
+  // Kimi K2.6·K2.7 Code: 11-01 이후 가입자에게 막혔고 12월 말 종료 예정(https://platform.kimi.ai/docs/models, 확인 2026-12-08). 대체 = K3.
+  kimi: { 'kimi-k2.6': { to: 'kimi-k3' }, 'kimi-k2.7-code': { to: 'kimi-k3' } },
+  // Nemotron 3 Super 무료판: 공개 목록에서 사라졌다(2026-11-16, 2026-12-08 /api/v1/models 재확인). 무료↔유료 티어를 넘지 않게 무료 3.5 Lightning으로.
+  openrouter: { 'nvidia/nemotron-3-super-120b-a12b:free': { to: 'nvidia/nemotron-3.5-lightning:free' } },
 };
 
 /** 크루가 effort를 고르지 않았을 때 claude 러너에 보낼 기본값. Opus 5.5는 API 기본이 medium(Opus 5는 high)이라
@@ -363,6 +377,8 @@ export const OPENROUTER_DEFAULT_MODEL = 'anthropic/claude-haiku-4.5';
 export const OPENROUTER_ONBOARD_MODEL = 'nvidia/nemotron-3.5-lightning:free';
 // 카탈로그 밖 OpenRouter 모델의 강등 목적지는 catalog-remote.mjs openrouterFallbackModel(오버레이 반영) 한 곳 — chat·oneshot 공용.
 export const KIMI_DEFAULT_MODEL = 'kimi-k3';
+/** 딥시크 기본 모델 — 모델 없는 카드·원샷·연결 확인 프로브의 목적지. RUNNERS.deepseek.models[0]과 같게 둔다(test/deepseek-runner). */
+export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash';
 /** Grok 기본 모델 — 카탈로그 첫 항목과 같아야 한다(러너 전환·모델 미지정의 기본값). */
 export const GROK_DEFAULT_MODEL = 'grok-4.6';
 
@@ -428,6 +444,7 @@ export const RUNNER_AUTH = {
   gemini: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, webConnect: false, hostUsable: false, keyUrl: 'https://aistudio.google.com/apikey' }, // 신규 연결은 API 키만(2026-09-06) — 기존 oauth·host 자격은 runnerStatus가 '재연결 필요(제공되지 않는 방식)'로 표시(2R MEDIUM-1)
   glm: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, keyUrl: 'https://z.ai/manage-apikey/apikey-list' },
   kimi: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, keyUrl: 'https://platform.moonshot.ai/console/api-keys' }, // 접두사 무차단(GLM 관례) — 리전·미래 키 형식 변화에 저장이 막히지 않게, 판정은 verifyRunnerCred가
+  deepseek: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, keyUrl: 'https://platform.deepseek.com/api_keys' }, // 접두사 무차단(GLM·Kimi 관례), 판정은 verifyRunnerCred(/user/balance)
   openrouter: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, keyUrl: 'https://openrouter.ai/keys' }, // BYOK 단일(설계 2026-07-27) — OAuth·크레딧 대행 안 함
   // Grok — BYOK(키)와 BYOA(계정 로그인) 둘 다. 계정 로그인은 **기기 코드**라 콜백 리스너가 없다:
   // 상주(launchd 백그라운드)·헤드리스 VPS·포트 선점 환경에서 루프백 도달성 문제 자체가 안 생긴다

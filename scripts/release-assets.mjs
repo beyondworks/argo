@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { validateOverlay } from '../src/runners/catalog-remote.mjs';
+import { validateOverlay, OVERLAY_RUNNERS_V1 } from '../src/runners/catalog-remote.mjs';
 
 export function releaseManifest(dir, product, version, target) {
   assert(['argo', 'argo-messenger'].includes(product), 'Unknown release product');
@@ -44,6 +44,8 @@ export function releaseManifest(dir, product, version, target) {
     nonempty('install.ps1');
     const catalog = JSON.parse(readFileSync(join(dir, nonempty('model-catalog.json')), 'utf8'));
     assert(!Array.isArray(catalog?.runners) && validateOverlay(catalog), 'Invalid model-catalog.json schema');
+    // 새 앱은 모르는 러너 칸을 건너뛰지만 v0.1.129까지의 앱은 오버레이 전체를 버린다 — 그 판들이 아는 러너만 싣는다
+    assert(Object.keys(catalog.runners).every((r) => OVERLAY_RUNNERS_V1.includes(r)), 'model-catalog.json has a runner old apps reject');
   }
   return { version, pub_date: new Date().toISOString(), platforms };
 }
