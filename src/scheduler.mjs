@@ -13,7 +13,7 @@ const briefingCtx = async (...a) => (await import('./gateway.mjs')).briefingCtx(
 import { readAgentCard } from './persona.mjs';
 import { resolveRunner, isCliTurn, runnerCredType } from './runners.mjs';
 import { appendTurn } from './thread.mjs';
-import { DELEGATION_LIMITS, getTree, isRelaxedStored } from './delegation-limits.mjs'; // 풀린 쪽지의 합계 예산·시작 대화방 스위치(배달 직전 재판정)
+import { DELEGATION_LIMITS, getTree } from './delegation-limits.mjs'; // 풀린 쪽지의 합계 예산(배달 직전 재판정)
 import { consolidateBacklog, rollupJournals } from './consolidate.mjs';
 import { runHealthChecks } from './runner-health.mjs';
 import { runFailureDigest } from './failure-digest.mjs';
@@ -227,15 +227,6 @@ export function tickFailureDigest(cid, { runFn = runFailureDigest, now = Date.no
   return true;
 }
 
-/** 풀린 쪽지의 시작 대화방이 지금도 풀려 있는가 — 읽기 실패·모르는 시작점은 false(제한). origin은 합계 예산이 들고 있다({kind:'chat', slug} | {kind:'room'}). */
-async function treeOriginRelaxed(cid, origin) {
-  try {
-    if (origin?.kind === 'room') { const { loadRoom } = await import('./room.mjs'); return isRelaxedStored(await loadRoom(cid)); }
-    if (origin?.kind === 'chat' && origin.slug) { const { getDelegationLimit } = await import('./thread.mjs'); return !(await getDelegationLimit(cid, origin.slug)); }
-  } catch { /* 읽기 실패 — 제한으로 */ }
-  return false;
-}
-
 /** 쪽지 배달 턴 한 통 — 스케줄러가 deliverCrewMail에 넘기는 실행기. 메신저발이면 그 채널 문맥, 메신저 밖이면 배달 브리핑의 목적지 범위(briefingCtx)로 돈다.
     (export: 목적지 기준 붙여넣기 행동 테스트 — test/shared-dest-context.test.mjs) */
 export async function crewmailTurn(cid, slug, msg, opts) {
@@ -253,11 +244,11 @@ export async function crewmailTurn(cid, slug, msg, opts) {
     const resolved = await resolveRunner(cid, (meta.runner ?? '').toLowerCase() || null);
     hasTools = !isCliTurn(resolved.runner, await runnerCredType(cid, resolved.runner)); // gemini API 키(네이티브)는 도구 있음
   } catch { /* 크루 카드·러너 상태 읽기 실패 — 기본값 유지, 실행은 chat()이 판단 */ }
-  // 풀린 쪽지 — 배달 **직전에** 다시 판정한다: ① 합계 예산(tree)을 이 프로세스가 아는가(모르면 제한 — fail-closed) ② 이 풀림을 켠 대화방(시작 대화·회의)이
-  // 아직 풀려 있는가(사용자가 그 사이 다시 걸었으면 이미 쌓인 풀린 쪽지도 제한 상태로 배달한다 — 유건 2026-10-01). 메신저발은 스위치 밖.
+  // 풀린 쪽지 — 배달 **직전에** 합계 예산(tree)을 이 프로세스가 아는지 다시 판정한다(모르면 제한 — fail-closed). 메신저발은 밖.
+  // 시작 대화방의 스위치는 더 읽지 않는다(2026-12-08 스위치 없앰 — 합계 예산이 유일한 폭주 방지).
   const tree = msg.relaxed === true && !msg.msgr ? getTree(msg.tree) : null;
-  const relaxed = !!tree && await treeOriginRelaxed(cid, tree.origin);
-  // 풀린 쪽지가 재판정에서 제한으로 떨어졌다면(다시 걸었거나 예산 id를 모름) 켜짐 규칙으로 도는데, hop 1·2 쪽지는 켜짐에서도 위임·쪽지 도구가 남아
+  const relaxed = !!tree;
+  // 풀린 쪽지가 재판정에서 제한으로 떨어졌다면(예산 id를 모름 — 다른 프로세스·만료) 켜짐 규칙으로 도는데, hop 1·2 쪽지는 켜짐에서도 위임·쪽지 도구가 남아
   // 합계 예산 밖에서 턴을 더 만든다(재검수 2026-10-01 LOW-1: 최대 12턴). 그래서 켜짐 단계 상한까지 hop을 올려 배달한다 — 도구 없음·회신 안내 없음, 더 퍼지지 않는다.
   if (msg.relaxed === true && !msg.msgr && !relaxed) {
     const hop = Math.max(opts.hop ?? msg.hop ?? 0, DELEGATION_LIMITS.on.hop);

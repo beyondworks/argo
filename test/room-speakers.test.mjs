@@ -112,14 +112,13 @@ test('릴레이에서 발언자 실패로 루프가 끊기면 차례가 오지 �
   } finally { stub.state.reply = ok; }
 });
 
-test('릴레이 4단은 연쇄 상한(3명)으로 잘리고 제외자를 밝힌다 + 릴레이에도 인원 안내가 붙는다(검수 LOW-1·LOW-2)', async () => {
+test('릴레이 4단은 데스크톱 회의 상한(6명) 안이라 전원 이어받고, 릴레이에도 인원 안내가 붙는다(검수 LOW-2) — 상한 초과 제외 안내는 delegation-limits.test.mjs', async () => {
   await seed('rs-relay');
   await runRoomTurn('rs-relay', '@비스트 > @울프 > @슈리 > @에드나 이어서 완성');
-  assert.deepEqual(stub.state.calls.map((c) => c.slug), ['beast', 'wolf', 'shuri'], `릴레이 상한 HOP_MAX+1=${HOP_MAX + 1}`);
+  assert.deepEqual(stub.state.calls.map((c) => c.slug), ['beast', 'wolf', 'shuri', 'edna'], `데스크톱 회의는 스위치 없이 6명까지(메신저 회의방 HOP_MAX+1=${HOP_MAX + 1}과 별개)`);
   const msgs = (await loadRoom('rs-relay')).messages;
-  assert.deepEqual(msgs.map((m) => m.kind ?? m.who), ['user', 'relay', 'speakers', 'beast', 'wolf', 'shuri']);
-  assert.equal(msgs[1].text, `이어받기는 ${HOP_MAX + 1}명까지 — 제외: 에드나`, '잘린 사람을 이름으로 — cc의 제외 안내와 같은 규칙');
-  assert.equal(msgs[2].text, '3명 발언 — 비스트, 울프, 슈리 순', '릴레이 경로에도 인원 안내(!isRelay 변이가 초록이던 구멍)');
+  assert.deepEqual(msgs.map((m) => m.kind ?? m.who), ['user', 'speakers', 'beast', 'wolf', 'shuri', 'edna']);
+  assert.equal(msgs[1].text, '4명 발언 — 비스트, 울프, 슈리, 에드나 순', '릴레이 경로에도 인원 안내(!isRelay 변이가 초록이던 구멍)');
 });
 
 test('cc가 함께 있으면 참조 안내가 먼저, 인원 안내가 그다음 — 발언 시작 전 순서 고정(검수 LOW-3)', async () => {

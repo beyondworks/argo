@@ -3,7 +3,7 @@ import { interruptTurn } from '../../../../../src/turn-abort.mjs';
 import { relative } from 'node:path';
 import { chat } from '../../../../../src/chat.mjs';
 import { paths, loadCompany } from '../../../../../src/workspace.mjs';
-import { threadMtime, loadThread, appendTurn, beginTurn, resetThread, getDelegationLimit } from '../../../../../src/thread.mjs';
+import { threadMtime, loadThread, appendTurn, beginTurn, resetThread } from '../../../../../src/thread.mjs';
 import { getTurnStatus } from '../../../../../src/turn-status.mjs';
 import { pickLiveTrace, traceSummaries } from '../../../../../src/turn-trace.mjs';
 import { nudgeSync } from '../../../../../src/sync.mjs';
@@ -40,7 +40,8 @@ export async function GET(req, { params }) {
   const [thread, status] = await Promise.all([loadThread(ws, slug), getTurnStatus(ws, slug)]);
   // traces — 이 기기에 저장된 작업 과정 요약({id: {n, ms, ok}}). 다른 기기에서 온 줄의 traceId는 여기 없어 답만 보인다.
   const traces = await traceSummaries(ws, slug, (thread.messages ?? []).map((m) => m.traceId)).catch(() => ({}));
-  return Response.json({ ...thread, status: withTrace(ws, slug, status, tr, rev), mtime, traces });
+  // delegationLimit: false — 위임 제한 스위치는 없어졌다(2026-12-08). 옛 화면이 저장된 옛 값(켜짐)을 보고 「위임 제한 2회」를 그리지 않게 늘 풀림으로 답한다.
+  return Response.json({ ...thread, delegationLimit: false, status: withTrace(ws, slug, status, tr, rev), mtime, traces });
 }
 
 export async function POST(req, { params }) {
@@ -70,11 +71,10 @@ export async function POST(req, { params }) {
           ? (interrupted ? 'Stopping the current execution.' : 'There is no active execution to stop.')
           : (interrupted ? '현재 실행을 중단하고 있습니다.' : '중단할 실행 중인 작업이 없습니다.'), sessionId: sessionId || null };
       } else {
-        // 위임 제한 스위치 — 이 대화(스레드)에서 사용자가 푼 상태를 서버가 저장값에서 읽는다(화면이 보내는 값을 믿지 않는다 — 켜짐이 기본이고 fail-closed).
-        const relaxed = !(await getDelegationLimit(ws, slug));
+        // 위임 상한 — 사용자가 켜고 끄는 스위치는 없다(2026-12-08 유건 「'위임 제한' 두지말고」). 1:1 턴은 늘 크루 대화 상한(안전 정지까지)으로 돈다 — 옛 스레드의 delegationLimit 값은 읽지 않는다.
         // ownerSeat — 이 라우트(데스크톱 1:1 대화, guardCompany가 회사 주인만 통과)에서 온 턴이라는 서버 표지. 에이전트가 설정을 바로 바꿀 수 있는 턴의 판정 재료다
         // (msgr-handoff settingsDirectTurn). 요청 본문에서 받지 않는다 — 화면이 보내는 값이 아니다.
-        t = await chat(ws, slug, message.trim(), sessionId || null, { attachments, ownerSeat: 'desktop', ...(relaxed ? { delegationRelaxed: true } : {}), ...(turnId ? { abortTag: turnId } : {}) }); // abortTag — 바로 보내기(chat/steer)가 정확히 이 턴을 고른다
+        t = await chat(ws, slug, message.trim(), sessionId || null, { attachments, ownerSeat: 'desktop', delegationRelaxed: true, ...(turnId ? { abortTag: turnId } : {}) }); // abortTag — 바로 보내기(chat/steer)가 정확히 이 턴을 고른다
       }
     } catch (e) {
       // 실패·중단 턴도 스레드에 남긴다 — 성공 뒤에만 저장하면 지시문이 새로고침에 증발하고 비용만

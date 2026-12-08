@@ -22,7 +22,7 @@ export async function GET(_req, { params }) {
   const denied = await guardCompany(ws); if (denied) return denied;
   // turn — 진행 중 마커(화면이 페이지 복귀 때 '회의 중' 표시를 복원). 없으면 null.
   const [room, turn] = await Promise.all([loadRoom(ws), getRoomTurn(ws)]);
-  return Response.json({ ...room, turn, traces: await roomTraces(ws, room.messages) });
+  return Response.json({ ...room, delegationLimit: false, turn, traces: await roomTraces(ws, room.messages) }); // 위임 제한 스위치 없음(2026-12-08) — 옛 화면이 옛 저장값으로 「위임 제한」을 그리지 않게 늘 풀림
 }
 
 /** 회의 마치기 — 회의록을 vault 일지로 적재하고 방을 비운다(대화는 chats/.archive/에 보관).
