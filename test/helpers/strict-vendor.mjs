@@ -95,14 +95,39 @@ export const CONTEXT_REJECT = {
 /** 요청 본문(날것 JSON)의 벤더 토큰 근사 — 정비사 실측(OpenRouter x-ai/grok-4.6, 2026-10-08): 한글 0.74, 그 밖 0.26 토큰/글자. 엔진 추정(utf-8 바이트/3)과 다르게 센다. */
 export const vendorTokens = (raw) => { let h = 0; for (const ch of raw) if (ch >= '\uac00' && ch <= '\ud7a3') h += 1; return Math.ceil(h * 0.74 + (raw.length - h) * 0.26); };
 
+/** Messages 응답 하나 → Anthropic 스트리밍 이벤트 글(SSE). message_start(입력 토큰) → 블록마다 start·delta·stop → message_delta(멈춘 이유·출력 토큰) → message_stop. */
+function sseOf(out) {
+  const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  const { content = [], usage = {}, stop_reason: stop = 'end_turn', ...head } = out;
+  let s = ev('message_start', { message: { ...head, content: [], stop_reason: null, usage: { ...usage, output_tokens: 0 } } });
+  content.forEach((b, index) => {
+    if (b.type === 'text') {
+      s += ev('content_block_start', { index, content_block: { type: 'text', text: '' } });
+      s += ev('content_block_delta', { index, delta: { type: 'text_delta', text: b.text } });
+    } else if (b.type === 'tool_use') {
+      s += ev('content_block_start', { index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } });
+      s += ev('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input ?? {}) } });
+    } else if (b.type === 'thinking') {
+      s += ev('content_block_start', { index, content_block: { type: 'thinking', thinking: '', signature: '' } });
+      s += ev('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: b.thinking } });
+      s += ev('content_block_delta', { index, delta: { type: 'signature_delta', signature: b.signature ?? 'sig' } });
+    }
+    s += ev('content_block_stop', { index });
+  });
+  s += ev('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: usage.output_tokens ?? 0 } });
+  return s + ev('message_stop', {});
+}
+
 /** Messages API 최상위 필드(공식 레퍼런스) — 이 밖은 벤더가 거절할 수 있는 필드로 본다. */
 const ANTHROPIC_TOP = new Set(['model', 'max_tokens', 'messages', 'system', 'tools', 'tool_choice', 'metadata', 'stop_sequences', 'stream', 'temperature', 'top_p', 'top_k', 'thinking', 'service_tier']);
 
 /** 엄격 가짜 벤더를 띄운다 — vendor 규칙 전부 통과하면 reply(body)로 응답(기본: 텍스트 'ok'), 위반하면 400 + Anthropic 오류 모양. 경로는 /v1/messages만(404), 인증 헤더(x-api-key 또는 authorization) 없으면 401.
     vendor 'gemini'·'responses'는 그 와이어의 경로·인증·응답 모양(위 OTHER_WIRES)으로 받는다 — 그 와이어의 reply(body, n)는 { status, type, body(문자열) }를 돌려준다.
     contextLimit = 요청 토큰 한도(countTokens로 센다, 기본 vendorTokens) 또는 (호출 번호 n) → 한도 — 넘으면 그 벤더의 길이 초과 거절(CONTEXT_REJECT). calls[].tokens에 셈을 남긴다.
-    countTokens = 요청 본문(날것 JSON) → 벤더 토큰 — 해시·압축 JSON처럼 벤더가 엔진 추정(바이트/3)보다 많이 세는 내용을 흉내 낼 때 바꾼다. */
-export async function startStrictVendor({ vendor = 'xai', reply = null, contextLimit = null, countTokens = vendorTokens } = {}) {
+    countTokens = 요청 본문(날것 JSON) → 벤더 토큰 — 해시·압축 JSON처럼 벤더가 엔진 추정(바이트/3)보다 많이 세는 내용을 흉내 낼 때 바꾼다.
+    sse = true면 stream:true 요청에 같은 답을 Anthropic 스트리밍 이벤트(SSE)로 보낸다(옵트인 — 기본은 종전대로 JSON 한 덩어리). Agent SDK는 먼저 스트리밍으로 묻고,
+    JSON이 오면 비스트리밍으로 다시 물어 토큰 수(usage)를 0으로 남긴다(2026-12-08 실측) — 토큰 수를 보는 시험만 켠다. */
+export async function startStrictVendor({ vendor = 'xai', reply = null, contextLimit = null, countTokens = vendorTokens, sse = false } = {}) {
   const rules = [...(VENDOR_RULES[vendor] ?? []), ...(vendor !== 'anthropic' ? VENDOR_RULES.anthropic.filter((r) => !(r === UNKNOWN_TOP && LENIENT_TOP.has(vendor))) : [])];
   const calls = [];
   const other = OTHER_WIRES[vendor];
@@ -130,6 +155,7 @@ export async function startStrictVendor({ vendor = 'xai', reply = null, contextL
       if (over) { res.writeHead(over.status, { 'content-type': 'application/json' }); return res.end(JSON.stringify(over.json)); }
       for (const rule of rules) { const bad = rule(body); if (bad) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: bad } })); } }
       const out = typeof reply === 'function' ? reply(body, calls.length) : (reply ?? { id: `msg_${calls.length}`, type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } });
+      if (sse && body.stream === true && !other) { res.writeHead(200, { 'content-type': 'text/event-stream' }); return res.end(sseOf(out)); }
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
     });
   });
