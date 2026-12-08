@@ -34,7 +34,10 @@ export function validateOverlay(o) {
   if (!o || typeof o !== 'object' || o.schema !== SCHEMA || !o.runners || typeof o.runners !== 'object') return null;
   const runners = {};
   for (const [rid, spec] of Object.entries(o.runners)) {
-    if (!RUNNERS[rid] || !spec || typeof spec !== 'object') return null;
+    // 이 판이 모르는 러너 칸은 건너뛴다(앞으로 붙는 러너 대비). 예전엔 오버레이 전체를 버려, 새 러너(deepseek, 2026-12-08)를 실은 카탈로그를 받은
+    // 옛 앱이 다른 러너의 폐기 별칭까지 잃었다. 아는 러너의 칸 모양이 틀리면 그대로 전체 거절(부분 수용 없음).
+    if (!Object.hasOwn(RUNNERS, rid)) continue;
+    if (!spec || typeof spec !== 'object') return null;
     const add = Array.isArray(spec.add) ? spec.add : [];
     const retire = Array.isArray(spec.retire) ? spec.retire : [];
     const alias = spec.alias && typeof spec.alias === 'object' ? spec.alias : {};
