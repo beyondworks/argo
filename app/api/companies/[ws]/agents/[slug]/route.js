@@ -1,6 +1,7 @@
 import { readAgentCard, saveAgentCard, removeAgentCard, updateAgentMeta, setAgentRules, setAgentSection } from '../../../../../../src/persona.mjs';
-import { guardCompany, requestLang } from '../../../../../auth.mjs';
+import { guardCompany, requestLang, csrfDenied } from '../../../../../auth.mjs';
 import { API_MSG, apiError, apiErrorFrom } from '../../../../../apimsg.mjs';
+import { normalizeAgentPermission } from '../../../../../../src/permission-level.mjs'; // 에이전트별 권한('' = 회사 풀 오토 따름 · 'ask' · 'full')
 
 /** 카드 열람 — 카드가 곧 시스템 프롬프트(투명성) + 최근 업무·적용 스킬(크루 프로필). */
 export async function GET(_req, { params }) {
@@ -21,7 +22,7 @@ export async function GET(_req, { params }) {
     const skills = await listInstalledSkills(ws).catch(() => []);
     const mcp = Object.keys((await loadMcp(ws).catch(() => ({ servers: {} }))).servers ?? {}); // 설치 MCP 이름 — 크루별 범위 편집 UI용
     const stats = await agentStats(ws, slug).catch(() => null);
-    return Response.json({ md, meta, recent, skills, mcp, stats });
+    return Response.json({ md, meta, permission: normalizeAgentPermission(meta.permission), recent, skills, mcp, stats }); // permission = 정규화 값(카드 손편집 오타는 '')
   } catch (e) {
     // 원인을 가려서 돌려준다. 예전엔 catch가 통째로 삼켜서, 카드는 멀쩡한데 이벤트·스킬 읽기가
     // 실패해도 화면엔 "크루를 찾을 수 없습니다"가 떴다 — 사용자도 우리도 진짜 원인을 못 봤다
@@ -34,6 +35,8 @@ export async function GET(_req, { params }) {
 }
 
 export async function PUT(req, { params }) {
+  // 카드 통째 저장은 permission:(결재 없이 실행하는 권한)까지 바꿀 수 있다 — 회사 풀 오토 스위치(PUT /api/companies/[ws])와 같은 csrf 검사를 먼저 건다
+  const csrf = csrfDenied(req); if (csrf) return csrf;
   try {
     const { ws, slug } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
@@ -46,17 +49,19 @@ export async function PUT(req, { params }) {
   }
 }
 
-/** 신원·범위 수정 — 이름·역할·팀·모델·러너 + 능력 범위(skills/mcp — 빈 값=전체, 'none'=없음, csv=지정만).
+/** 신원·범위 수정 — 이름·역할·팀·모델·러너·권한(permission) + 능력 범위(skills/mcp — 빈 값=전체, 'none'=없음, csv=지정만).
     카드 본문 편집(유건 지시 2026-09-07 "자유도"): rules(배열 = "일하는 방식" 통째 교체) · section+body(한 섹션 교체, 빈 body = 삭제). */
 export async function PATCH(req, { params }) {
+  const csrf = csrfDenied(req); if (csrf) return csrf; // permission:'full'은 회사 풀 오토와 같은 무게의 권한이다 — 회사 설정 PUT과 같은 순서(csrf → guardCompany)
   try {
     const { ws, slug } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
-    const { name, role, team, model, runner, effort, skills, mcp, rules, section, body } = await req.json();
+    const { name, role, team, model, runner, effort, skills, mcp, permission, rules, section, body } = await req.json();
     if (Array.isArray(rules)) { const meta = await setAgentRules(ws, slug, rules); return Response.json({ meta }); }
     if (section !== undefined) { const meta = await setAgentSection(ws, slug, section, body); return Response.json({ meta }); }
-    const meta = await updateAgentMeta(ws, slug, { name, role, team, model, runner, effort, skills, mcp });
-    return Response.json({ meta });
+    // permission — 'ask'·'full'·''(회사 설정 따름). 그 밖의 값은 저장하지 않는다(응답 permission이 실제 저장값). 다음 턴부터 적용된다(턴 시작에 카드를 읽는다)
+    const meta = await updateAgentMeta(ws, slug, { name, role, team, model, runner, effort, skills, mcp, permission });
+    return Response.json({ meta, permission: normalizeAgentPermission(meta.permission) });
   } catch (e) {
     return apiErrorFrom(e, await requestLang(), 400); // 코드 달린 엔진 오류(없는 크루 등)는 화면 언어 문구(F11), 그 밖은 종전 원문
   }
