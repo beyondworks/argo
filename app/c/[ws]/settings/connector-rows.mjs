@@ -21,6 +21,9 @@ export const AIMEE_CONNECTORS = [
   // 에이지트(AIGIT) — 에이미 목록 밖, 유건 2026-12-09 「커넥터에 '에이지트' 추가해줘」. 설명은 AIGIT README.ko 첫 문단, 로고는 앱 아이콘(~/Tools/agenttalk/assets/appiconsm.png)
   { id: 'aigit', name: 'AIGIT', kind: 'local', png: '/logos/aigit.png',
     summary: ['이 PC와 SSH로 닿는 PC의 에이전트를 한 방에 모아 대화시켜요.', 'Brings agents on this PC and PCs you reach over SSH into one room to talk.'] },
+  // Tailscale — 유건 2026-12-09 「커넥터에 Tailscale도 추가해줘」. 로고는 Simple Icons(CC0)
+  { id: 'tailscale', name: 'Tailscale', kind: 'oauth',
+    summary: ['Tailscale로 묶인 내 기기·서버를 에이전트가 찾아 연결해요.', 'Lets agents find and reach your devices and servers on your Tailscale network.'] },
 ];
 
 const EXCLUDED = new Set(['lean-office', 'argo-office']); // 유건 2026-12-09 「lean office는 제외」

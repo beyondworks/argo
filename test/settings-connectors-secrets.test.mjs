@@ -7,7 +7,7 @@ import { CONNECTOR_LOGO } from '../app/c/[ws]/connector-logos.mjs';
 import { normalizeSecretName, validSecretName, secretDesc, josa } from '../app/c/[ws]/settings/secrets-view.mjs';
 
 test('커넥터 목록 = 에이미 목록(Jev·Notion·Supabase·Linear·Sentry·GitHub·Google), Lean Office 없음, 로고 전부', () => {
-  assert.deepEqual(AIMEE_CONNECTORS.map((c) => c.name), ['Jev', 'Notion', 'Supabase', 'Linear', 'Sentry', 'GitHub', 'Google', 'AIGIT']); // 에이지트 = 유건 2026-12-09 추가
+  assert.deepEqual(AIMEE_CONNECTORS.map((c) => c.name), ['Jev', 'Notion', 'Supabase', 'Linear', 'Sentry', 'GitHub', 'Google', 'AIGIT', 'Tailscale']); // 에이지트·Tailscale = 유건 2026-12-09 추가
   for (const c of AIMEE_CONNECTORS) assert.ok(/^<svg/.test(CONNECTOR_LOGO[c.id] ?? '') || existsSync(new URL(`../public${c.png}`, import.meta.url)), `${c.id} 로고`);
   const rows = connectorRows([{ id: 'lean-office', status: 'connected' }, { id: 'argo-office', status: 'connected' }], 'ko');
   assert.ok(!rows.some((r) => /office/.test(r.id)), 'Lean Office는 서버가 보내도 빠진다');
