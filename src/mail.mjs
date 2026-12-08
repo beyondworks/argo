@@ -1,0 +1,430 @@
+// 메일(Gmail) — 좌측 레일 「메일」 화면의 서버 몫. 사내 그룹웨어 메일 서버 함수(api/mail/[op].js·server/gmail.js)의 동작을 Argo 계정 층(google-account.mjs) 위로 옮겼다.
+// 요청 원문(2026-12-09)은 PR 본문과 test/mail-api.test.mjs 머리에 둔다.
+//
+// 계약(화면 app/c/[ws]/email/api.mjs 머리 주석과 같은 op 이름·모양):
+//  - 사람 화면 전용 경로다(라우트가 guardCompany + CSRF, 서버 전역 agent-peer 가드가 에이전트 프로세스의 직접 호출을 막는다).
+//    에이전트의 메일 쓰기는 커넥터(google-rest.mjs — 보내기 없음)와 결재 게이트(connectors.mjs)로만 간다. 이 모듈은 커넥터 도구 목록에 들어가지 않는다.
+//  - 메일 본문은 저장하지 않는다 — 볼 때 Gmail에서 읽는다. 목록 머리(envelope)만 이 프로세스 메모리에 잠시 둔다(회사 폴더에 쓰면 동기화로
+//    클라우드 저장소에 올라간다 — 메일 내용이 기기 밖으로 나가지 않게). 변경 번호(historyId)는 화면이 들고 있다(서버 쓰기 0).
+//  - 오류: GoogleError { code, status, retryAfter? } — expired·rate_limited·not_configured·scope_needed·not_found·server(+ input·too_big).
+//  - 보내기·초안 쓰기는 자동으로 다시 보내지 않는다(두 번 나가지 않게). 읽기·라벨 바꾸기만 짧은 요청 제한(≤2초)에서 한 번 다시.
+//  - 부하: 화면이 보이는 동안 30초마다 sync 1회(계정 수와 무관하게 요청 하나) → 계정마다 history.list 1회(+ 바뀐 메일 수만큼 머리 읽기, 30통 넘으면 reset).
+import { googleCaller, googleEndpoint, SCOPE, GoogleError, accountAddress, startGoogleConnect, disconnectGoogleAccount, listGoogleAccounts, googleClient } from './google-account.mjs';
+
+const fail = (code, status, extra) => new GoogleError(code, status, extra);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PAGE = 30;
+const META_HEADERS = ['From', 'To', 'Cc', 'Subject', 'Date'];
+const META = new URLSearchParams([['format', 'metadata'], ...META_HEADERS.map((h) => ['metadataHeaders', h])]);
+const SMALL_RAW = 3 * 1024 * 1024;       // 이보다 큰 메시지는 Gmail 올리기 주소(multipart)로
+const ATTACH_MAX = 20 * 1024 * 1024;     // 화면이 싣는 첨부 + 다시 싣는 원문 첨부 합계(Gmail 25MB 한도 안)
+export const VIEWS = ['inbox', 'unread', 'starred', 'drafts', 'sent', 'archive', 'trash'];
+/** Gmail id 모양만 — 경로 조각에 들어가므로 다른 자원으로 새지 않게 */
+const gid = (v) => { const s = String(v ?? ''); if (!/^[A-Za-z0-9_-]{1,200}$/.test(s)) throw fail('input', 400); return s; };
+
+/* ─── 메시지 모양(순수) — 그룹웨어 server/gmail.js와 같다 ─── */
+/** RFC 2047 인코딩 단어 풀기 */
+export function decodeWords(s) {
+  return String(s ?? '').replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=(\s+(?==\?))?/g, (_, cs, enc, text) => {
+    const bytes = enc.toUpperCase() === 'B' ? Buffer.from(text, 'base64')
+      : Buffer.from(text.replace(/_/g, ' ').replace(/=([0-9A-Fa-f]{2})/g, (__, h) => String.fromCharCode(parseInt(h, 16))), 'latin1');
+    try { return new TextDecoder(cs).decode(bytes); } catch { return bytes.toString('utf8'); }
+  });
+}
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const codePoint = (n, m) => (Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m);
+const entities = (s) => String(s ?? '').replace(/&(#\d{1,8}|#x[0-9a-f]{1,8}|\w{1,32});/gi, (m, e) => (e[0] === '#' ? codePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1), m) : ENT[e.toLowerCase()] ?? m));
+const tidy = (s) => String(s ?? '').replace(/[͏­​-‏⁠﻿]/g, '').replace(/\s+/g, ' ').trim();
+const HEADER_CAP = 2_000;
+/** 'Kim <kim@x.com>' → { name, addr } — 문자열 찾기로 선형(ReDoS 없음) */
+export function parseAddress(v) {
+  const s = decodeWords(String(v ?? '').slice(0, HEADER_CAP)).trim();
+  const lt = s.endsWith('>') ? s.lastIndexOf('<') : -1;
+  if (lt < 0 || lt >= s.length - 2) return { name: s, addr: s };
+  const addr = s.slice(lt + 1, -1).trim();
+  const name = s.slice(0, lt).trim().replace(/^"|"$/g, '').trim();
+  return { name: name || addr, addr };
+}
+const header = (msg, name) => (msg?.payload?.headers ?? []).find((h) => String(h?.name).toLowerCase() === name.toLowerCase())?.value ?? '';
+/** 라벨 → 메일함 하나(초안 > 받은편지함 > 보낸편지함 > 보관함, 휴지통·스팸은 따로) */
+export function folderOf(labels = []) {
+  if (labels.includes('TRASH')) return 'trash';
+  if (labels.includes('SPAM')) return 'spam';
+  if (labels.includes('DRAFT')) return 'drafts';
+  if (labels.includes('INBOX')) return 'inbox';
+  if (labels.includes('SENT')) return 'sent';
+  return 'archive';
+}
+/** 목록 한 줄(format=metadata) — 화면 계약의 메일 한 통 */
+export function envelope(msg, account) {
+  const from = parseAddress(header(msg, 'From'));
+  const labels = msg?.labelIds ?? [];
+  return {
+    id: `${account}.${msg.id}`, gid: msg.id, account, threadId: msg.threadId,
+    from: from.name, addr: from.addr, to: decodeWords(header(msg, 'To')), subject: decodeWords(header(msg, 'Subject')),
+    snippet: tidy(entities(msg.snippet)), at: new Date(Number(msg.internalDate) || Date.parse(header(msg, 'Date')) || 0).toISOString(),
+    unread: labels.includes('UNREAD'), starred: labels.includes('STARRED'), folder: folderOf(labels), labels,
+    ...(msg?.payload?.mimeType === 'multipart/mixed' ? { hasAttach: true } : {}), // 머리만 받은 목록에서 첨부 여부는 최상위 형식으로 가늠한다
+  };
+}
+/** history.list → 바뀐 id와 지워진 id(초안 제외, 추가 뒤 지운 것은 지운 쪽만) */
+export function historyChanges(res) {
+  const touched = new Set(), gone = new Set();
+  for (const h of res?.history ?? []) {
+    for (const x of h.messagesAdded ?? []) if (x.message?.id && !(x.message.labelIds ?? []).includes('DRAFT')) touched.add(x.message.id);
+    for (const x of [...(h.labelsAdded ?? []), ...(h.labelsRemoved ?? [])]) if (x.message?.id && !(x.message.labelIds ?? []).includes('DRAFT')) touched.add(x.message.id);
+    for (const x of h.messagesDeleted ?? []) if (x.message?.id) gone.add(x.message.id);
+  }
+  for (const id of gone) touched.delete(id);
+  return { touched: [...touched], gone: [...gone] };
+}
+export async function mapLimit(items, n, fn) {
+  const list = [...items], out = new Array(list.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (i < list.length) { const k = i++; out[k] = await fn(list[k], k); }
+  }));
+  return out;
+}
+const b64 = (d) => Buffer.from(String(d ?? ''), 'base64url').toString('utf8');
+/** 본문(format=full) — html·text, 첨부는 이름·크기만, 본문 속 그림(cid) 따로 */
+export function content(msg) {
+  let html = null, text = null;
+  const attachments = [], inline = [];
+  const walk = (p) => {
+    if (!p) return;
+    const cid = (p.headers ?? []).find((h) => String(h.name).toLowerCase() === 'content-id')?.value?.replace(/^<|>$/g, '');
+    if (cid && /^image\//.test(p.mimeType) && (p.body?.attachmentId || p.body?.data)) inline.push({ cid, type: p.mimeType, id: p.body.attachmentId ?? null, data: p.body.data ?? null, size: p.body.size ?? 0 });
+    else if (p.filename && p.body?.attachmentId) attachments.push({ id: p.body.attachmentId, name: decodeWords(p.filename), type: p.mimeType, size: p.body.size ?? 0 });
+    else if (p.mimeType === 'text/html' && html === null && p.body?.data) html = b64(p.body.data);
+    else if (p.mimeType === 'text/plain' && text === null && p.body?.data) text = b64(p.body.data);
+    (p.parts ?? []).forEach(walk);
+  };
+  walk(msg?.payload);
+  return {
+    html, text, attachments, inline,
+    cc: decodeWords(header(msg, 'Cc')), to: decodeWords(header(msg, 'To')), messageId: header(msg, 'Message-ID') || header(msg, 'Message-Id'),
+    references: header(msg, 'References'), inReplyTo: header(msg, 'In-Reply-To'),
+  };
+}
+/** 본문 속 그림(cid:) → data: 주소 */
+export function inlineImages(html, images) {
+  if (!html) return html;
+  return html.replace(/(["'(])cid:([^"')\s>]+)/gi, (m, q, cid) => {
+    let key = cid; try { key = images[cid] ? cid : decodeURIComponent(cid); } catch { /* 그대로 */ }
+    const i = images[key];
+    return i && /^image\/[\w.+-]+$/.test(i.type) ? `${q}data:${i.type};base64,${Buffer.from(i.data, 'base64url').toString('base64')}` : m;
+  });
+}
+/** 원문 첨부 싣기 — keep(이름·크기)에 든 것만, keep이 없으면 전부 */
+export function pickCarry(attachments = [], keep) {
+  if (!Array.isArray(keep)) return attachments;
+  const want = keep.map((k) => `${k?.name}\u0000${Number(k?.size) || 0}`);
+  return attachments.filter((a) => want.includes(`${a.name}\u0000${Number(a.size) || 0}`));
+}
+
+/* ─── 보내기 MIME ─── */
+const clean = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim(); // 헤더 주입 차단
+const word = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`);
+const wrap = (buf) => buf.toString('base64').replace(/.{76}(?=.)/g, '$&\r\n');
+/** RFC 5322 메시지 바이트. attachments: [{ name, type, data(base64) | bytes(Buffer) }] */
+export function buildMime({ from, to, cc, subject, text, html, inReplyTo, references, attachments = [] }, boundary = `argo-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`) {
+  const head = [
+    from && `From: ${clean(from)}`, `To: ${clean(to)}`, cc && clean(cc) && `Cc: ${clean(cc)}`, `Subject: ${word(clean(subject))}`,
+    inReplyTo && `In-Reply-To: ${clean(inReplyTo)}`, (references || inReplyTo) && `References: ${clean([references, inReplyTo].filter(Boolean).join(' '))}`,
+    'MIME-Version: 1.0',
+  ].filter(Boolean);
+  const plain = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(Buffer.from(String(text ?? ''), 'utf8'))];
+  const alt = `${boundary}-alt`;
+  const textPart = typeof html === 'string' && html ? [`Content-Type: multipart/alternative; boundary="${alt}"`, '', `--${alt}`, ...plain,
+    `--${alt}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(Buffer.from(html, 'utf8')), `--${alt}--`] : plain;
+  const lines = !attachments.length ? [...head, ...textPart] : [
+    ...head, `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
+    `--${boundary}`, ...textPart,
+    ...attachments.flatMap((a) => {
+      const name = clean(a.name) || 'file';
+      const type = /^[\w.+-]+\/[\w.+-]+$/.test(clean(a.type)) ? clean(a.type) : 'application/octet-stream';
+      return [`--${boundary}`, `Content-Type: ${type}; name="${word(name).replace(/"/g, '')}"`, 'Content-Transfer-Encoding: base64',
+        `Content-Disposition: attachment; filename="${word(name).replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(name)}`, '', wrap(Buffer.isBuffer(a.bytes) ? a.bytes : Buffer.from(String(a.data ?? ''), 'base64'))];
+    }),
+    `--${boundary}--`,
+  ];
+  return Buffer.from(lines.join('\r\n'));
+}
+
+/** 폴더 → Gmail 조회 조건(그룹웨어와 같다). 임시 보관함은 drafts.list(초안 id가 있어야 고치고 보낸다) */
+export const FOLDER_QUERY = {
+  inbox: { labelIds: 'INBOX' }, sent: { labelIds: 'SENT' }, drafts: { labelIds: 'DRAFT' },
+  archive: { q: '-in:inbox -in:sent -in:drafts -in:spam -in:trash -in:chats' },
+  unread: { q: 'in:inbox is:unread' }, starred: { q: 'is:starred' }, trash: { labelIds: 'TRASH', includeSpamTrash: 'true' },
+};
+// 첨부를 새 탭에서 바로 열어도 되는 형식 — 앱 출처에서 스크립트가 돌 수 있는 html·svg·xml은 빼고 내려받기로(그룹웨어 viewable.js와 같다)
+export const VIEWABLE = /^(application\/pdf|image\/(png|jpe?g|gif|webp|avif|bmp)|text\/plain|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
+
+/* ─── 목록 머리 메모리 캐시 — 계정·메일 id별, 바뀌면(sync·쓰기) 지운다. 프로세스 재시작이면 비어 다시 받는다 ─── */
+const ENV_CAP = 5_000;
+const envCache = new Map(); // `${ws}:${account}:${gid}` → 메일 한 통
+const ck = (ws, account, g) => `${ws}:${account}:${g}`;
+const cachePut = (ws, account, m) => { envCache.delete(ck(ws, account, m.gid)); envCache.set(ck(ws, account, m.gid), m); if (envCache.size > ENV_CAP) envCache.delete(envCache.keys().next().value); };
+const cacheDrop = (ws, account, g) => envCache.delete(ck(ws, account, g));
+export function _mailCacheClear() { envCache.clear(); }
+
+/* ─── Gmail 호출 ─── */
+async function gmailFor(ws, account, scope = SCOPE.mail) {
+  const call = await googleCaller(ws, account, scope);
+  const G = googleEndpoint('gmail');
+  /** retry: 같은 요청을 다시 보내도 결과가 같은 것(읽기·라벨)만 — 요청 제한이 2초 이하면 한 번 쉬고 다시 */
+  return async (method, path, { body, retry = method === 'GET', raw = false, headers } = {}) => {
+    for (let attempt = 0; ; attempt++) {
+      try { return await call(method, `${G}${path}`, { body, raw, headers }); } catch (e) {
+        if (e.code !== 'rate_limited' || !retry || attempt > 0 || (e.retryAfter ?? 1) > 2) throw e;
+        await sleep(Math.max(0.2, e.retryAfter ?? 1) * 1000);
+      }
+    }
+  };
+}
+async function uploadMessage(ws, account, { method, path, meta = {}, wrapBody }, mime) {
+  const gm = await gmailFor(ws, account);
+  if (mime.length <= SMALL_RAW) return gm(method, path, { body: wrapBody({ ...meta, raw: mime.toString('base64url') }) });
+  const call = await googleCaller(ws, account, SCOPE.mail);
+  const b = `argo-up-${Math.random().toString(36).slice(2, 12)}`;
+  const body = Buffer.concat([Buffer.from(`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(wrapBody(meta))}\r\n--${b}\r\nContent-Type: message/rfc822\r\n\r\n`), mime, Buffer.from(`\r\n--${b}--\r\n`)]);
+  return call(method, `${googleEndpoint('gmailUpload')}${path}?uploadType=multipart`, { body, headers: { 'content-type': `multipart/related; boundary=${b}` } });
+}
+
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+function partsOf(list) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list) || list.length > 20) throw fail('input', 400);
+  let total = 0;
+  const out = list.map((a) => {
+    const data = typeof a?.data === 'string' ? a.data : '';
+    if (!/^[A-Za-z0-9+/=\s]*$/.test(data)) throw fail('input', 400);
+    total += Math.floor(data.length * 3 / 4);
+    return { name: str(a?.name, 200), type: str(a?.type, 200), data };
+  });
+  if (total > ATTACH_MAX) throw fail('too_big', 413);
+  return out;
+}
+async function carried(gm, carry, keep) {
+  if (!carry || typeof carry !== 'object') return [];
+  const id = gid(carry.id);
+  const msg = carry.from === 'draft' ? (await gm('GET', `/drafts/${id}?format=full`))?.message : await gm('GET', `/messages/${id}?format=full`);
+  if (!msg) return [];
+  const list = pickCarry(content(msg).attachments, keep).slice(0, 20);
+  if (list.reduce((n, a) => n + (Number(a.size) || 0), 0) > ATTACH_MAX) throw fail('too_big', 413);
+  return mapLimit(list, 3, async (a) => ({ name: a.name, type: a.type, bytes: Buffer.from((await gm('GET', `/messages/${encodeURIComponent(msg.id)}/attachments/${encodeURIComponent(a.id)}`)).data ?? '', 'base64url') }));
+}
+/** 화면이 보낸 메시지 칸만 — From은 화면 값을 쓰지 않고 그 계정 주소로 고정한다(다른 주소를 사칭하지 않게) */
+async function messageOf(ws, gm, m) {
+  const address = await accountAddress(ws, m.account);
+  if (!address) throw fail('not_found', 404);
+  const extra = await carried(gm, m.carry, m.keep);
+  const attachments = [...partsOf(m.attachments), ...extra];
+  return {
+    from: address, to: str(m.to, 5000), cc: str(m.cc, 5000), subject: str(m.subject, 1000), text: str(m.text, 2_000_000),
+    html: typeof m.html === 'string' && m.html ? m.html.slice(0, 5_000_000) : undefined,
+    inReplyTo: str(m.inReplyTo, 1000), references: str(m.references, 5000), attachments,
+  };
+}
+
+/** 변경분 받기(계정 하나) — since 없으면 지금 변경 번호만(primed), 기록 만료(404)·너무 많이 바뀜이면 reset */
+async function syncOne(ws, account, since) {
+  const gm = await gmailFor(ws, account);
+  const profile = async (extra) => ({ historyId: String((await gm('GET', '/profile')).historyId ?? ''), ...extra });
+  if (!/^\d{1,20}$/.test(String(since ?? ''))) return profile({ changed: [], gone: [], primed: true });
+  const q = new URLSearchParams([['startHistoryId', String(since)], ['maxResults', '100'], ...['messageAdded', 'messageDeleted', 'labelAdded', 'labelRemoved'].map((x) => ['historyTypes', x])]);
+  let h;
+  try { h = await gm('GET', `/history?${q}`); } catch (e) { if (e.code === 'not_found') return profile({ changed: [], gone: [], reset: true }); throw e; }
+  const historyId = String(h?.historyId ?? since);
+  if (h?.nextPageToken) return { historyId, changed: [], gone: [], reset: true };
+  const { touched, gone } = historyChanges(h);
+  for (const g of [...touched, ...gone]) cacheDrop(ws, account, g);
+  if (touched.length > 30) return { historyId, changed: [], gone: [], reset: true };
+  const missing = [];
+  const changed = (await mapLimit(touched, 4, (id) => gm('GET', `/messages/${encodeURIComponent(id)}?${META}`).then((x) => { const e = envelope(x, account); cachePut(ws, account, e); return e; },
+    (e) => { if (e.code === 'not_found') { missing.push(id); return null; } throw e; }))).filter(Boolean);
+  return { historyId, changed, gone: [...gone, ...missing] };
+}
+
+/* ─── 동작 — 화면 계약 그대로. 인자는 라우트가 넘긴 요청 값(쿼리·본문) ─── */
+export const MAIL_OPS = {
+  async config() {
+    const c = await googleClient();
+    return { google: c ? { clientId: c.client_id, scopes: [SCOPE.mail] } : null };
+  },
+  async accounts(ws) {
+    return { accounts: await listGoogleAccounts(ws) };
+  },
+  /** 목록 — 메일함 또는 검색어(q). page = 다음 쪽 토큰. known = 화면이 이미 가진 gid(머리를 다시 받지 않는다 — ids로 순서만) */
+  async list(ws, { account, folder = 'inbox', page, q, known } = {}) {
+    if (!VIEWS.includes(folder)) throw fail('input', 400);
+    const gm = await gmailFor(ws, account);
+    const search = typeof q === 'string' && q.trim() ? q.trim().slice(0, 300) : null;
+    const more = typeof page === 'string' && page ? { pageToken: page.slice(0, 300) } : {};
+    const have = new Set(Array.isArray(known) ? known.slice(0, 2000).map(String) : []);
+    const meta = (id, extra) => {
+      if (have.has(id)) return null;
+      const hit = envCache.get(ck(ws, account, id));
+      if (hit && !extra) return hit;
+      return gm('GET', `/messages/${encodeURIComponent(id)}?${META}`).then((x) => { const e = { ...envelope(x, account), ...extra }; cachePut(ws, account, e); return e; },
+        (e) => { if (e.code === 'rate_limited' || e.code === 'expired' || e.code === 'scope_needed') throw e; return null; }); // 지워진 메일 하나는 건너뛴다
+    };
+    if (folder === 'drafts' && !search) {
+      const res = await gm('GET', `/drafts?${new URLSearchParams({ maxResults: String(PAGE), ...more })}`);
+      const list = (res.drafts ?? []).filter((d) => d.message?.id);
+      const items = await mapLimit(list, 5, (d) => meta(d.message.id, { draftId: d.id }));
+      return { items: items.filter(Boolean), ids: list.map((d) => d.message.id), next: res.nextPageToken ?? null };
+    }
+    const res = await gm('GET', `/messages?${new URLSearchParams({ maxResults: String(PAGE), ...(search ? { q: search } : FOLDER_QUERY[folder]), ...more })}`);
+    const ids = (res.messages ?? []).map((m) => m.id).filter((x) => /^[A-Za-z0-9_-]{1,200}$/.test(String(x)));
+    const items = await mapLimit(ids, 5, (id) => meta(id));
+    return { items: items.filter(Boolean), ids, next: res.nextPageToken ?? null };
+  },
+  /** 바뀐 것만 — accounts 최대 10개, 계정마다 결과·오류를 따로(한 계정의 만료가 다른 계정을 막지 않게) */
+  async sync(ws, { accounts } = {}) {
+    if (!Array.isArray(accounts) || !accounts.length || accounts.length > 10) throw fail('input', 400);
+    const results = await mapLimit(accounts, 2, async (entry) => {
+      const account = String(entry?.account ?? '');
+      try { return { account, ...(await syncOne(ws, account, entry?.since)) }; } catch (e) {
+        if (!(e instanceof GoogleError)) throw e;
+        return { account, error: e.code, ...(e.retryAfter ? { retryAfter: e.retryAfter } : {}) };
+      }
+    });
+    return { results };
+  },
+  async read(ws, { account, id } = {}) {
+    const g = gid(id);
+    const gm = await gmailFor(ws, account);
+    const msg = await gm('GET', `/messages/${g}?format=full`);
+    const c = content(msg);
+    // 본문 속 그림은 함께 받아 넣는다(합쳐 8MB까지)
+    let budget = 8 * 1024 * 1024;
+    const want = c.inline.filter((i) => i.data || (budget -= i.size) >= 0).slice(0, 40);
+    const got = await mapLimit(want, 4, (i) => (i.data ? i : gm('GET', `/messages/${g}/attachments/${encodeURIComponent(gid(i.id))}`).then((a) => ({ ...i, data: a.data }), () => null)));
+    const images = Object.fromEntries(got.filter(Boolean).map((i) => [i.cid, i]));
+    const { inline, ...rest } = c;
+    return { ...envelope(msg, account), ...rest, html: inlineImages(c.html, images) };
+  },
+  /** 첨부 파일 — { buf, type, disposition } (라우트가 파일로 내려준다) */
+  async attachment(ws, { account, id, att, name, type } = {}) {
+    const gm = await gmailFor(ws, account);
+    const a = await gm('GET', `/messages/${gid(id)}/attachments/${encodeURIComponent(gid(att))}`);
+    const t = String(type ?? '');
+    const view = VIEWABLE.test(t);
+    return { buf: Buffer.from(String(a.data ?? ''), 'base64url'), type: view ? t : 'application/octet-stream', inline: view, name: String(name || 'file').slice(0, 200) };
+  },
+  /** 읽음·안 읽음·보관·받은편지함으로 — 라벨 UNREAD·INBOX만 바꾼다 */
+  async flag(ws, { account, gid: g, patch } = {}) {
+    const id = gid(g);
+    if (!patch || typeof patch !== 'object') throw fail('input', 400);
+    const add = [], remove = [];
+    if (patch.unread === true) add.push('UNREAD'); else if (patch.unread === false) remove.push('UNREAD');
+    if (patch.folder === 'inbox') add.push('INBOX');
+    else if (['archive', 'sent', 'drafts'].includes(patch.folder)) remove.push('INBOX'); // 되돌리기(보관 취소)가 원래 메일함을 넘긴다 — 받은편지함 밖이면 INBOX만 뗀다
+    else if (patch.folder !== undefined) throw fail('input', 400);
+    if (!add.length && !remove.length) throw fail('input', 400);
+    const gm = await gmailFor(ws, account);
+    await gm('POST', `/messages/${id}/modify`, { body: { addLabelIds: add, removeLabelIds: remove }, retry: true });
+    cacheDrop(ws, account, id);
+    return { ok: true };
+  },
+  async star(ws, { account, gid: g, on } = {}) {
+    const id = gid(g);
+    if (typeof on !== 'boolean') throw fail('input', 400);
+    const gm = await gmailFor(ws, account);
+    await gm('POST', `/messages/${id}/modify`, { body: on ? { addLabelIds: ['STARRED'], removeLabelIds: [] } : { addLabelIds: [], removeLabelIds: ['STARRED'] }, retry: true });
+    cacheDrop(ws, account, id);
+    return { ok: true };
+  },
+  /** 휴지통으로 옮기기·꺼내기(Gmail trash/untrash) — 영구 삭제가 아니다(30일 뒤 Gmail이 지운다). 이미 없는 메일을 휴지통으로 = 성공 */
+  async trash(ws, { account, gid: g, on } = {}) {
+    const id = gid(g);
+    if (typeof on !== 'boolean') throw fail('input', 400);
+    const gm = await gmailFor(ws, account);
+    try { await gm('POST', `/messages/${id}/${on ? 'trash' : 'untrash'}`, { retry: true }); } catch (e) { if (!(on && e.code === 'not_found')) throw e; }
+    cacheDrop(ws, account, id);
+    return { ok: true };
+  },
+  async trashCount(ws, { account } = {}) {
+    const gm = await gmailFor(ws, account);
+    return { total: Number((await gm('GET', '/labels/TRASH'))?.messagesTotal ?? 0) };
+  },
+  /**
+   * 영구 삭제 — 되돌릴 수 없다. 화면 확인 창을 거친 요청(confirm: 'purge')만, Gmail 휴지통에 지금 있는 메일만 지운다.
+   * 전권(mail.google.com) 범위가 없으면 아무것도 하지 않고 scope_needed. ids 없으면 휴지통 전체를 500통씩 최대 10쪽(5천 통), 남으면 more.
+   * keep = 화면에서 꺼냈지만 untrash가 아직 안 나간 메일(지우지 않는다).
+   */
+  async purge(ws, { account, ids, keep, confirm } = {}) {
+    if (confirm !== 'purge') throw fail('input', 400);
+    const set = (v) => { if (!Array.isArray(v) || v.length > 1000) throw fail('input', 400); return new Set(v.map(gid)); };
+    if (ids !== undefined && !(Array.isArray(ids) && ids.length)) throw fail('input', 400);
+    const want = ids === undefined ? null : set(ids), skip = keep === undefined ? new Set() : set(keep);
+    const gm = await gmailFor(ws, account, SCOPE.purge); // 범위 없으면 여기서 scope_needed — 지우기 전에 멈춘다
+    let deleted = 0;
+    const del = async (batch) => {
+      try { await gm('POST', '/messages/batchDelete', { body: { ids: batch } }); } catch (e) { throw Object.assign(e, { deleted }); }
+      deleted += batch.length;
+      for (const id of batch) cacheDrop(ws, account, id);
+    };
+    if (want) {
+      const now = await mapLimit([...want].filter((id) => !skip.has(id)), 5, (id) => gm('GET', `/messages/${id}?format=minimal`)
+        .then((m) => (m?.labelIds?.includes('TRASH') ? id : null), (e) => { if (e.code === 'not_found') return null; throw e; }));
+      const doomed = now.filter(Boolean);
+      for (let i = 0; i < doomed.length; i += 500) await del(doomed.slice(i, i + 500));
+      return { deleted, ids: doomed, more: false };
+    }
+    const gone = new Set();
+    let pageToken = null;
+    for (let round = 0; round < 10; round++) {
+      const res = await gm('GET', `/messages?${new URLSearchParams({ labelIds: 'TRASH', includeSpamTrash: 'true', maxResults: '500', ...(pageToken ? { pageToken } : {}) })}`);
+      const batch = (res?.messages ?? []).map((m) => String(m.id)).filter((id) => /^[A-Za-z0-9_-]{1,200}$/.test(id) && !skip.has(id) && !gone.has(id));
+      if (!batch.length) { if ((pageToken = res?.nextPageToken ?? null)) continue; return { deleted, ids: [...gone], more: false }; }
+      pageToken = null;
+      await del(batch);
+      batch.forEach((id) => gone.add(id));
+    }
+    return { deleted, ids: [...gone], more: true };
+  },
+  /** 계정 추가·다시 연결 — 동의 주소. full=true면 영구 삭제 범위까지(휴지통 비우기에서 scope_needed를 받은 뒤) */
+  async start(ws, { hint, full } = {}) {
+    const { url } = await startGoogleConnect(ws, { scopes: [SCOPE.mail, ...(full === true ? [SCOPE.purge] : [])], hint: typeof hint === 'string' ? hint : null });
+    return { url };
+  },
+  async disconnect(ws, { account } = {}) {
+    const r = await disconnectGoogleAccount(ws, String(account ?? ''));
+    for (const k of envCache.keys()) if (k.startsWith(`${ws}:${account}:`)) envCache.delete(k);
+    return r;
+  },
+  /** 초안 만들기·고치기 — draftId가 있으면 그 초안을 바꾼다 */
+  async draft(ws, body = {}) {
+    const gm = await gmailFor(ws, body.account);
+    const mime = buildMime(await messageOf(ws, gm, body));
+    const meta = body.threadId ? { threadId: gid(body.threadId) } : {};
+    const d = body.draftId
+      ? await uploadMessage(ws, body.account, { method: 'PUT', path: `/drafts/${gid(body.draftId)}`, meta, wrapBody: (x) => ({ id: body.draftId, message: x }) }, mime)
+      : await uploadMessage(ws, body.account, { method: 'POST', path: '/drafts', meta, wrapBody: (x) => ({ message: x }) }, mime);
+    return { draftId: d.id, gid: d.message?.id ?? null };
+  },
+  /** 보내기(사람이 화면에서 누른 것만 — 라우트 가드). 자동 재시도 없음. draftId가 있으면 보낸 뒤 그 초안을 지운다 */
+  async send(ws, body = {}) {
+    if (!String(body.to ?? '').trim()) throw fail('input', 400);
+    const gm = await gmailFor(ws, body.account);
+    const mime = buildMime(await messageOf(ws, gm, body));
+    const sent = await uploadMessage(ws, body.account, { method: 'POST', path: '/messages/send', meta: body.threadId ? { threadId: gid(body.threadId) } : {}, wrapBody: (x) => x }, mime);
+    if (body.draftId) await gm('DELETE', `/drafts/${gid(body.draftId)}`).catch(() => {});
+    return { id: sent?.id ?? null };
+  },
+  async draftSend(ws, { account, draftId } = {}) {
+    const gm = await gmailFor(ws, account);
+    const sent = await gm('POST', '/drafts/send', { body: { id: gid(draftId) } });
+    return { id: sent?.id ?? null };
+  },
+  async draftDelete(ws, { account, draftId } = {}) {
+    const gm = await gmailFor(ws, account);
+    try { await gm('DELETE', `/drafts/${gid(draftId)}`); } catch (e) { if (e.code !== 'not_found') throw e; }
+    return { ok: true };
+  },
+};
+export const MAIL_GET_OPS = new Set(['config', 'accounts', 'read', 'attachment']);
+export const MAIL_POST_OPS = new Set(['list', 'sync', 'flag', 'star', 'trash', 'trashCount', 'purge', 'start', 'disconnect', 'draft', 'send', 'draftSend', 'draftDelete']);
