@@ -267,6 +267,7 @@ const WS_DOT_FILES = new Set([
   '.sync-conflicts', // 새 시작 합치기에서 진 쪽 사본(회사 루트 직속, sync.mjs SYNC_CONFLICTS_DIR) — 기기 로컬 보관본이라 크루가 지우거나 고치면 그 사본이 사라진다
   '.plan-seen.json', // 마지막 확정 요금제(WS_ROOT 직속, sync.mjs resolvePlan) — 크루가 'free'로 고치면 Pro 기기의 동기화·리스가 멈추고, 'pro'로 고치면 무료 기기가 클라우드를 부른다
   '.msgr-cc', // scoped messenger CC receipts are runtime metadata, not crew-editable shared memory
+  '.task-acks.jsonl', // 업무 현황 확인 표시(task-board.mjs) — 사장이 누른 「확인」 기록. 크루가 셸로 고치면 끝난 작업 카드를 숨기거나 되살릴 수 있다
   '.gw-queue-', '.gw-offset', // 게이트웨이 큐·오프셋(접두 — 채널 접미를 함께 덮는다)
   // 게이트웨이 상태·락은 **실제 파일 형태로만** 좁힌다(.gateway-{kind}.json / .gateway.lock).
   // 무경계 `.gateway`는 이 파일이 chats/에서 이미 고친 오차단을 재도입한다 — 분리 검수 실측:

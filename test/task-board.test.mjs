@@ -213,6 +213,13 @@ test(`속성(시드 ${SEED + 1}, 600 연산): 무작위 추가·시간 흐름·�
   }
 });
 
+test('크루 셸 방어 — 셸 명령이 `.task-acks.jsonl`을 건드리면 걸리고, 비슷한 평범한 이름은 통과', async () => {
+  const { shellNamesGuarded } = await import('../src/permission-gate.mjs');
+  assert.equal(shellNamesGuarded('cat .task-acks.jsonl'), true);
+  assert.equal(shellNamesGuarded('echo x > ../ws/.task-acks.jsonl'), true);
+  assert.equal(shellNamesGuarded('cat notes/task-acks.md'), false);
+});
+
 test('동기화와 같은 잠금 — sync가 `<회사>/.task-acks.jsonl` 잠금을 쥔 동안 확인 추가는 기다렸다가 sync가 쓴 내용 위에 더한다', async () => {
   assert.equal(isFileLockedRel(ACK_FILE), true, 'sync guarded()가 이 파일을 잠그고 재확인한다');
   const ws = await company();
