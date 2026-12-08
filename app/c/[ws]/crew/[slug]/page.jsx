@@ -1932,13 +1932,14 @@ function ScopeGroup({ label, items, value, onToggle, t, onReset }) {
       <span className="microlabel">
         {label} · {on.size}/{items.length}{cur === null ? ` — ${t('chat.card.scopeAll')}` : on.size === 0 ? ` — ${t('chat.card.scopeNone')}` : ` — ${t('chat.card.scopePartialHint')}`}
       </span>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+      {/* 알약 대신 목록 + 스크롤(유건 2026-12-09 「스킬은 알약 형태가 아닌 리스트 + 스크롤 형태로 변경」). 줄 = 이름 · 오른쪽 켬/끔 스위치, 누르면 즉시 저장 */}
+      <div className="scope-list" role="list">
         {items.map((it) => {
           const active = on.has(it.id);
           return (
-            <button key={it.id} type="button" className="chip" onClick={() => onToggle(it.id, ids)} aria-pressed={active}
-              style={{ cursor: 'pointer', ...(active ? { color: 'var(--ok)', borderColor: 'currentColor' } : { opacity: 0.5 }) }}>
-              {active && <span className="dot" />}{it.title}
+            <button key={it.id} type="button" role="switch" className="scope-row" onClick={() => onToggle(it.id, ids)} aria-checked={active}>
+              <span className="scope-row-name">{it.title}</span>
+              <span className={`scope-switch${active ? ' on' : ''}`} aria-hidden="true" />
             </button>
           );
         })}
@@ -2140,6 +2141,8 @@ function CardPanel({ ws, slug, agent, agentName, runners, autoRunnerId, sel, onR
           <span className="rule" />
           <button className="btn sm" onClick={onClose}>{t('common.close')}<span className="kbd-hint"> ESC</span></button>
         </div>
+        {/* 구획 메뉴는 왼쪽 세로 줄, 본문은 오른쪽(유건 2026-12-09 「팝업 좌측에 메뉴 정렬 방식으로 개선」). 좁은 화면은 위 가로 줄(CSS) */}
+        <div className="crew-card-main">
         <Tabs label={t('chat.card.tab.label')} value={tab} onChange={setTab} className="crew-card-tabs" tabs={[
           { id: 'overview', label: t('chat.card.tab.overview') },
           { id: 'ability', label: t('chat.card.tab.ability'), count: profile.skills.length + profile.mcp.length || undefined },
@@ -2329,6 +2332,7 @@ function CardPanel({ ws, slug, agent, agentName, runners, autoRunnerId, sel, onR
           </div>)}
         </div>
         {/* 푸터 — 탭과 무관하게 항상 보인다: 원문 저장·정보 편집·해고 */}
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 20px 14px', borderTop: '1px solid var(--border-soft)', flex: 'none', flexWrap: 'wrap' }}>
           {/* 원문(md) 저장 — 규칙·기억 카드·범위는 즉시 저장이라, 이 버튼은 연결·원문 탭의 textarea 편집만 담는다(검수: 라벨로 대상 명시) */}
           {/* 원문 textarea가 있는 연결 탭에서만 — 개요·능력·방식 탭에서 검은 주 버튼이 "저장할 게 있다"로 읽혔다(UX-A12) */}

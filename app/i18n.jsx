@@ -629,7 +629,7 @@ const DICT = {
   'settings.tab.secrets': ['비밀 값', 'Secrets'],
   'settings.tab.label': ['설정 구획', 'Settings sections'],
   'chat.card.tab.overview': ['개요', 'Overview'],
-  'chat.card.tab.ability': ['능력', 'Abilities'],
+  'chat.card.tab.ability': ['스킬', 'Skills'], // 유건 2026-12-09 「능력 > 스킬로 이름 변경」
   'chat.card.tab.style': ['방식', 'Working style'],
   'chat.card.tab.link': ['연결·원문', 'Links & raw'],
   'chat.card.tab.label': ['에이전트 카드 구획', 'Agent card sections'],
@@ -1966,10 +1966,10 @@ const DICT = {
   'chat.tg.placeholder': ['123456:ABC-… (BotFather 토큰)', '123456:ABC-… (BotFather token)'],
   'chat.noRecentWork': ['아직 기록된 업무가 없습니다.', 'No work recorded yet.'],
   'chat.editInfo': ['정보 수정', 'Edit info'],
-  'chat.fire': ['해고', 'Fire'],
-  'chat.fireTitle': ['에이전트 해고', 'Fire Agent'],
+  'chat.fire': ['삭제', 'Delete'], // 유건 2026-12-09 「해고 > 삭제로 이름 변경」
+  'chat.fireTitle': ['에이전트 삭제', 'Delete agent'],
   'chat.fireDesc': ['카드는 보관함으로 이동하고(복구 가능), 이 에이전트가 남긴 기억은 회사에 그대로 남습니다.', 'The card moves to archive (recoverable); memories this agent left stay with the company.'],
-  'chat.fireConfirm': ['해고', 'Fire'],
+  'chat.fireConfirm': ['삭제', 'Delete'],
   'chat.attach': ['파일 첨부', 'Attach files'],
   'chat.workFolder.open': ['작업 폴더 열기', 'Open work folder'],
   // 고정 = '지금 일할 곳'(해제 전까지 매 턴 주입). 등록 목록은 '가도 되는 곳'이라 다른 개념이다.

@@ -101,7 +101,8 @@ test('크루 카드 — 구간 11개가 탭 4개에 정확히 한 번(하트비�
   const lastPaneClose = src.lastIndexOf('</div>)}', footer);
   assert.ok(lastPaneClose !== -1 && lastPaneClose < footer, '푸터는 pane 밖');
   assert.match(src, /overflowY: 'auto' \}\}>\n\s*\{tab === 'overview'/, '본문 스크롤 컨테이너 안에 pane');
-  assert.match(src, /\{ id: 'ability', label: t\('chat\.card\.tab\.ability'\), count: profile\.skills\.length \+ profile\.mcp\.length \|\| undefined \}/, '능력 탭 개수');
+  assert.match(src, /\{ id: 'ability', label: t\('chat\.card\.tab\.ability'\), count: profile\.skills\.length \+ profile\.mcp\.length \|\| undefined \}/, '스킬 탭 개수(옛 능력, 유건 2026-12-09 이름 변경)');
+  assert.match(src, /<div className="crew-card-main">\n\s*<Tabs label=\{t\('chat\.card\.tab\.label'\)\}/, '구획 메뉴는 본문 왼쪽(유건 2026-12-09 「팝업 좌측에 메뉴 정렬 방식으로 개선」)');
 });
 
 test('공용 Tabs — ui.jsx 정의·크루 서랍과 같은 룩의 CSS·다단 배치·i18n ko/en', async () => {
