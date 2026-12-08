@@ -4,6 +4,8 @@ workspaces/
 .next/
 workspaces/.*.lock
 artifacts/
+# 아티팩트 화면(라우트 폴더)은 추적한다 — 위 줄은 시험 산출물 폴더용(2026-12-08)
+!app/c/\[ws\]/artifacts/
 
 # macOS / 로컬 도구 상태
 .DS_Store
