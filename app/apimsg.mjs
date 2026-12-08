@@ -76,6 +76,10 @@ export const API_MSG = {
   // 회사 기본 모델(PUT defaultModel, 2026-12-08) — 기본 러너의 모델 목록 밖 id·기본 러너 없이 모델만 고른 경우
   company_default_model_invalid: { status: 400, ko: '기본 러너에서 쓸 수 없는 모델입니다 — 목록에서 다시 골라 주세요', en: 'That model is not available on the default runner — pick one from the list' },
   company_default_model_no_runner: { status: 400, ko: '기본 모델을 고르려면 먼저 기본 러너를 골라 주세요', en: 'Pick a default runner before choosing a default model' },
+  // 잠자기(POST /api/companies/[ws]/sleep, src/sleep.mjs parseSleepBody)
+  sleep_invalid: { status: 400, ko: 'sleeping은 true 또는 false여야 합니다', en: 'sleeping must be true or false' },
+  sleep_until_invalid: { status: 400, ko: '깨울 시각은 지금 이후 30일 안이어야 합니다', en: 'The wake time must be in the future and within 30 days' },
+  suggestion_dismiss_invalid: { status: 400, ko: '숨길 제안 id가 올바르지 않습니다', en: 'Invalid suggestion id to dismiss' },
   vault_bad_request: { status: 400, ko: 'rel·content가 필요합니다', en: 'rel and content are required' },
   vault_note_only: { status: 400, ko: '주제 노트만 수정할 수 있습니다', en: 'Only topic notes can be edited' },
   vault_doc_not_found: { status: 404, ko: '문서를 찾을 수 없습니다', en: 'Document not found' },
