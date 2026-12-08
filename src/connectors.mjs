@@ -36,6 +36,21 @@ import { effectiveFullAuto } from './permission-level.mjs'; // 에이전트별 �
    러너 자격(.secrets.json)과 분리하는 이유: 러너 자격은 봉투 동기화 대상이지만 커넥터 토큰은
    기기 로컬이라 수명 규칙이 다르다 — 한 파일에 섞으면 sync 경계가 파일 단위로 갈라지지 않는다. */
 export const CONNECTOR_SECRETS_BASE = '.connector-secrets.json';
+/** API 키 커넥터(Jev·Tailscale) — 원격 MCP가 아니라 connector-extras.mjs KEY_CONNECTORS가 실행한다. callConnectorTool·listConnectorTools·connectorBriefing이 이 id들만 갈라 보낸다. */
+export const KEY_CONNECTOR_IDS = Object.freeze(['jev', 'tailscale']);
+const isKeyConnector = (id) => KEY_CONNECTOR_IDS.includes(id);
+/** 커넥터별 비밀이 아닌 설정(예: Tailscale tailnet 이름) — 커넥터 저장소의 settings 칸(기기·회사 스코프). */
+export async function connectorSetting(wsId, id) {
+  return (await loadStore(wsId).catch(() => ({ servers: {} }))).settings?.[id] ?? null;
+}
+export async function setConnectorSetting(wsId, id, value) {
+  return lockStore(wsId, async () => {
+    const s = await loadStore(wsId);
+    s.settings = { ...(s.settings ?? {}) };
+    if (value == null) delete s.settings[id]; else s.settings[id] = value;
+    await writeJsonAtomic(storeFile(wsId), s);
+  });
+}
 const storeFile = (wsId) => join(paths(wsId).root, CONNECTOR_SECRETS_BASE);
 const lockStore = (wsId, fn) => withLock(`connector:${wsId}`, fn, { file: storeFile(wsId) }); // OAuth 토큰 회전 저장 — 프로세스 간 잠금 포함(M-b)
 
@@ -553,6 +568,12 @@ export async function callConnectorTool(wsId, serverId, tool, args = {}, { lang 
       // 러너 무관 단일 지점(설계서 §1) — SDK use_connector·CLI 지시 블록이 전부 여기로 모인다. approved(결재 완결 재진입)여도 막지 않는다:
       // 손님 턴이 만든 커넥터 결재는 없다(위 문구가 결재를 '주인에게' 올리라고 하고, 그 결재 완결은 주인의 컨텍스트에서 돈다).
       result = fail('guest_blocked', connectorMessage('guest_blocked', lang, serverId));
+    } else if (isKeyConnector(serverId)) {
+      // API 키 커넥터(Jev·Tailscale, connector-extras.mjs) — 원격 MCP 기록이 없다. 도구는 전부 읽기다(Jev 판정·Tailscale 기기 조회 — 결재 없음).
+      // 키는 설정 › 비밀 값의 커넥터 전용 칸에서 그 요청 머리에만 붙는다. 손님 게이트는 위 갈래가 이미 지났다.
+      const { KEY_CONNECTORS } = await import('./connector-extras.mjs');
+      result = (await KEY_CONNECTORS[serverId].run(wsId, tool, args, { lang }))
+        ?? fail('call_failed', connectorMessage('call_failed', lang, `${serverId}/${tool}`, 'unknown tool'));
     } else if (!rec?.url || rec.status === 'connecting') {
       result = fail('not_connected', connectorMessage('not_connected', lang, serverId));
     } else if (liveStatus(rec) === 'reauth') { // 토큰 없는 connected(옛 기록)도 여기 — 토큰 없이 서버로 나가지 않는다
@@ -618,6 +639,11 @@ export async function callConnectorTool(wsId, serverId, tool, args = {}, { lang 
 /** 연결된 서버의 도구 목록(tools/list 캐시 경유 — annotations 포함). 후속 스토리(SDK 표면 설명 주입·
     결재 분류)의 원료. 실패는 { ok:false, error }로 정직 반환. */
 export async function listConnectorTools(wsId, serverId) {
+  if (isKeyConnector(serverId)) {
+    const [{ hasSecret }, { KEY_CONNECTORS }] = await Promise.all([import('./agent-secrets.mjs'), import('./connector-extras.mjs')]);
+    const k = KEY_CONNECTORS[serverId];
+    return (await hasSecret(wsId, k.secret).catch(() => false)) ? { ok: true, tools: [...k.tools] } : { ok: false, error: 'not_connected', tools: [] };
+  }
   const rec = (await loadStore(wsId).catch(() => ({ servers: {} }))).servers[serverId];
   if (!rec?.url || liveStatus(rec) !== 'connected') return { ok: false, error: 'not_connected', tools: [] };
   const restKind = googleRestKind(rec.url);
@@ -668,6 +694,39 @@ export async function disconnectConnector(wsId, serverId) {
   return { ok: true, removed: existed };
 }
 
+/* ─── 사용자가 더한 원격 MCP 서버(설정 › 커넥터 › MCP 서버 추가) ───
+   목록은 커넥터 저장소의 custom 칸(기기·회사 스코프 — 토큰과 같은 파일, 동기화 제외)에 둔다. 주소 검사(SSRF)는 connector-extras.mjs checkCustomConnectorUrl.
+   카드 줄·연결은 카탈로그 항목과 같은 모양({ id, name, url, note })으로 만들어 같은 startConnect 경로를 탄다. */
+const CUSTOM_CAP = 20;
+export async function listCustomConnectors(wsId) {
+  const s = await loadStore(wsId).catch(() => ({ servers: {} }));
+  return Object.entries(s.custom ?? {}).map(([id, c]) => ({ id, name: String(c?.name ?? id), url: String(c?.url ?? ''), custom: true, note: '' }))
+    .filter((c) => /^custom-[a-z0-9-]{1,25}$/.test(c.id) && isTlsOrLoopback(c.url));
+}
+export async function addCustomConnector(wsId, { id, name, url }) {
+  return lockStore(wsId, async () => {
+    const s = await loadStore(wsId);
+    const custom = { ...(s.custom ?? {}) };
+    if (!Object.hasOwn(custom, id) && Object.keys(custom).length >= CUSTOM_CAP) throw Object.assign(new Error('custom_cap'), { code: 'custom_cap' });
+    custom[id] = { name, url, addedAt: new Date().toISOString() };
+    s.custom = custom;
+    await writeJsonAtomic(storeFile(wsId), s);
+    return { id, name, url };
+  });
+}
+/** 사용자 커넥터 지우기 — 목록에서 빼고 그 서버의 연결 기록(토큰)도 지운다(disconnectConnector와 같은 순서·풀 회수). */
+export async function removeCustomConnector(wsId, id) {
+  const had = await lockStore(wsId, async () => {
+    const s = await loadStore(wsId);
+    if (!s.custom || !Object.hasOwn(s.custom, id)) return false;
+    delete s.custom[id];
+    await writeJsonAtomic(storeFile(wsId), s);
+    return true;
+  });
+  await disconnectConnector(wsId, id);
+  return { ok: true, removed: had };
+}
+
 /** 회사의 커넥터 연결 상태 목록 — 시크릿 무노출(토큰·verifier 미포함). UI 폴링·상태 표시용.
     opts.lang: 표시 언어. 저장된 error 원문은 저장 시점 언어(역사적으로 ko 하드코딩 4곳)라 그대로 내리면
     en 카드에 한국어가 섞인다(검수 M1 실측 — reauth 상태에서 재현). errorCode가 있으면 크루 표면(423행,
@@ -715,6 +774,11 @@ export const BRIEF_TOOL_CAP = 12;
  */
 export async function connectorBriefing(wsId, { cap = BRIEF_TOOL_CAP, deadlineMs = BRIEF_DEADLINE_MS } = {}) {
   const live = (await listConnections(wsId)).filter((c) => c.status === 'connected' || c.status === 'reauth');
+  // API 키 커넥터(Jev·Tailscale) — 키가 저장돼 있으면 연결된 것이다(원격 MCP 기록 없음). 도구는 정적 정의(네트워크 없음).
+  const [{ hasSecret }, { KEY_CONNECTORS }] = await Promise.all([import('./agent-secrets.mjs'), import('./connector-extras.mjs')]);
+  for (const id of KEY_CONNECTOR_IDS) {
+    if (!live.some((c) => c.id === id) && await hasSecret(wsId, KEY_CONNECTORS[id].secret).catch(() => false)) live.push({ id, status: 'connected' });
+  }
   return Promise.all(live.map(async (c) => {
     // reauth는 조회해도 같은 실패라 왕복을 아낀다 — 상태 자체가 이미 정직한 신호다.
     const names = c.status === 'connected' ? await toolNamesWithin(wsId, c.id, deadlineMs) : [];
