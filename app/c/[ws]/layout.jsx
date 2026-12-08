@@ -610,7 +610,7 @@ function Shell({ children, params }) {
                       활성 행 배경이 골드(--primary)라 골드 핀이 묻힌다 — 활성이면 온-골드 전경색(--primary-fg)으로 대비 확보(세션 레일과 동일 규칙, 실사용 신고 2026-07-21). */}
                   {/* 옆에 열기 — 보조 패널에 이 크루 DM. 지금 보는 크루는 비활성(주 화면과 같은 크루를 두 번 열 이유가 없다) */}
                   <button type="button" className="crew-side" disabled={active || !splitAlive}
-                    title={active ? t('split.current') : t('split.open')} aria-label={active ? t('split.current') : t('split.open')}
+                    title={active ? t('split.current') : t('split.dual')} aria-label={active ? t('split.current') : t('split.dual')}
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSide({ type: 'crew', key: a.slug }); }}
                     style={{ position: 'absolute', right: 28, top: '50%', transform: 'translateY(-50%)', display: 'grid', placeItems: 'center', width: 22, height: 22, border: 0, background: 'transparent', color: active ? 'var(--primary-fg-dim)' : 'var(--fg-3)', cursor: 'pointer', borderRadius: 6 }}>
                     <Icon name="split" size={12} />

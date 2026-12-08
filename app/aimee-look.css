@@ -643,8 +643,10 @@
 
 /* 작업·파일 서랍 — 화면 끝에 붙어 입력창을 덮던 것: 본문 패널 안 오른쪽 떠 있는 면 + 본문이 그만큼 비켜 준다 */
 @media (min-width: 901px) {
-  :root[data-theme^='aimee'] .crew-drawer { top: 72px !important; right: 20px !important; bottom: 20px !important; width: 360px; border-radius: 18px !important; border: 0 !important; overflow: hidden; }
-  :root[data-theme^='aimee'] .content-row:has(~ .crew-drawer), :root[data-theme^='aimee'] .shell:has(.crew-drawer) .content-row > .content { padding-right: 392px; }
+  /* 유건 2026-12-09 「'패널' 눌러서 뜰 때 굳이 채팅창 좌측으로 밀 필요 없이 그 자리에서 나타나게 하고 상단에 빈 부분까지 채워」 —
+     채팅을 비켜 주던 padding-right 392 규칙을 지웠다. 서랍의 기준 상자는 본문 패널(머리 줄 바로 아래)이라 top 12 = 머리 줄 밑 12px */
+  /* 아래 끝은 입력창 위에서 멈춘다 — 채팅을 밀지 않으니 끝까지 내리면 보내기 단추·모델 선택을 덮었다(1512×982 실측: 입력창 위 856, 서랍 아래 844) */
+  :root[data-theme^='aimee'] .crew-drawer { top: 12px !important; right: 12px !important; bottom: 128px !important; width: 360px; border-radius: 18px !important; border: 0 !important; overflow: hidden; }
 }
 :root[data-theme^='aimee'] .crew-drawer-tabs { border-bottom: 0; padding: 10px 12px 4px; }
 :root[data-theme^='aimee'] .crew-drawer-tabs button { height: 30px; padding: 0 12px; border-radius: 999px; border: 0; font-size: 13px; }
@@ -1646,3 +1648,8 @@
 /* 결재 대기·업무 현황 두 줄은 한 묶음 — 사이 2px(다른 메뉴 줄과 같은 간격), 묶음 아래만 6px */
 :root[data-theme^='aimee'] .side .side-pending { margin-bottom: 0; } /* 패널 자체 간격 2px만 남긴다 */
 :root[data-theme^='aimee'] .side .side-pending:not(:has(+ .side-pending)) { margin-bottom: 6px; }
+
+/* 에이전트 카드 자리 — 세로 가운데면 아래 입력창에 붙어 보였다(유건 2026-12-09 「카드 위치 너무 낮아 좀 올려」). 머리 줄(62) 아래 일정한 자리에서 연다 */
+:root[data-theme^='aimee'] .shell div[style*="position: fixed"]:has(> .crew-card-modal) { place-items: start center !important; padding-top: 18px !important; }
+/* 카드 크기 = 머리 줄 아래 18px부터 입력창 위 42px까지(유건 2026-12-09 「카드 크기 파란 상자만큼으로 바꿔」, 1512×982에서 높이 734). 구획을 바꿔도 이 크기 그대로 */
+:root[data-theme^='aimee'] .crew-card-modal { height: max(520px, calc(100vh / var(--z, 1) - 248px)) !important; }

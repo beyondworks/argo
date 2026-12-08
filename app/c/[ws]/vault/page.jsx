@@ -4,6 +4,7 @@
 // 좌: 파일 트리(풀블리드). 우: **탭이 있는 창(pane)** — 그래프 뷰도 한 탭, 문서도 각각 한 탭.
 // 창은 최대 2개를 가로로 나란히(옆에 열기). 창 안에서는 한 번에 한 탭만 보인다(중첩 없음).
 // 페이지는 뷰포트 높이에 고정되고 스크롤은 각 패널 안에서만 일어난다.
+import { prefersDark, onDarkChange } from '../../../prefers.mjs';
 import { Suspense, use, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -187,9 +188,9 @@ function Vault({ params }) {
   const [wide, setWide] = useState(false);
   const [dark, setDark] = useState(false);
   useEffect(() => {
-    const read = () => { const th = document.documentElement.dataset.theme || ''; setDark(th === 'aimee-dark' || (th === 'aimee' && window.matchMedia('(prefers-color-scheme: dark)').matches)); };
-    read(); const mq = window.matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', read); window.addEventListener('argo:theme', read);
-    return () => { mq.removeEventListener('change', read); window.removeEventListener('argo:theme', read); };
+    const read = () => { const th = document.documentElement.dataset.theme || ''; setDark(th === 'aimee-dark' || (th === 'aimee' && prefersDark())); };
+    read(); const off = onDarkChange(read); window.addEventListener('argo:theme', read);
+    return () => { off(); window.removeEventListener('argo:theme', read); };
   }, [theme]);
   const [pickedCluster, setPickedCluster] = useState(null);
   useEffect(() => { if (!glass) { setSlot(null); return; } let n = 0; const find = () => { const el = document.getElementById('argo-side-slot'); if (el) setSlot(el); else if (n++ < 20) setTimeout(find, 100); }; find(); }, [glass]);

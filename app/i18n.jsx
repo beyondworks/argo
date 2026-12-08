@@ -496,8 +496,9 @@ const DICT = {
   'nav.dragOrder': ['드래그로 순서 변경', 'Drag to reorder'],
   'nav.unpin': ['고정 해제', 'Unpin'],
   'split.open': ['옆에 열기', 'Open beside'],
+  'split.dual': ['듀얼 세션', 'Dual session'], // 에이전트 대화를 옆에 여는 단추(유건 2026-12-09 「'옆에 열기' > '듀얼 세션' 으로 이름 바꿔」). 기억 문서 행은 split.open 그대로
   'split.close': ['패널 닫기', 'Close panel'],
-  'split.openCrew': ['에이전트를 옆에 열기', 'Open an agent beside'],
+  'split.openCrew': ['에이전트를 듀얼 세션으로 열기', 'Open an agent as a dual session'],
   'split.current': ['지금 보는 에이전트', 'Currently viewing'],
   'split.openInVault': ['기억에서 열기', 'Open in memory'],
   'split.openFull': ['전체 화면으로', 'Open full'],

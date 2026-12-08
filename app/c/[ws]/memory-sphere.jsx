@@ -3,6 +3,7 @@
 // 원문 머리말: Memory graph: the particle sphere from leankim.xyz (aidu-web WikiGraph), adapted to Aimee.
 // 묶음(cluster)마다 빛나는 입자 무리, 허브끼리 뼈대, 허브에 올리거나 왼쪽 목록에 올리면 그 묶음이 제 색으로 빛난다.
 // 라이트 테마는 어두운 입자 + 보통 합성(더하기 합성은 어두운 바탕에서만 된다). 바뀐 것: 타입 제거, 글꼴 = 앱 --font, 이름표 문구는 label 인자.
+import { prefersReducedMotion } from '../../prefers.mjs';
 import { useEffect, useMemo, useRef } from 'react';
 
 export const MEMORY_HOVER = 'argo-memory-cluster';
@@ -128,7 +129,7 @@ export function MemorySphere({ clusters, selected = null, dark, inset = 0, onPic
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     const ink = dark ? { r: 236, g: 239, b: 240 } : { r: 38, g: 38, b: 42 };
     const paint = palette?.length ? palette : null;
     const fieldInk = dark ? { r: 210, g: 215, b: 218 } : { r: 92, g: 92, b: 98 };

@@ -1674,7 +1674,7 @@ function SideOpenMenu({ crews, onPick }) {
   return (
     <div ref={boxRef} style={{ position: 'relative', flex: 'none' }}>
       <button type="button" className="btn sm" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" title={t('split.openCrew')}>
-        <Icon name="split" size={12} /> {t('split.open')} <span aria-hidden style={{ display: 'inline-flex' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
+        <Icon name="split" size={12} /> {t('split.dual')} <span aria-hidden style={{ display: 'inline-flex' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
       </button>
       {open && (
         <div ref={panelRef} className="card card-float" role="menu" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: clamp.shift, zIndex: 40, minWidth: 200, maxWidth: clamp.maxW || undefined, maxHeight: 320, overflowY: 'auto', padding: 6, boxShadow: 'var(--shadow-float)' }}>
