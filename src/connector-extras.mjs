@@ -8,7 +8,7 @@
 //   등록하는 것(에이지트 플러그인이 Claude Code에 하는 것과 같은 방식, ~/.claude/plugins/marketplaces/aigit/.mcp.json). 호스팅 모드에서는 임의 명령 MCP 금지라 쓸 수 없다.
 // 사용자 원격 MCP — https 주소(또는 이 컴퓨터의 http loopback)만. 사설망·링크 로컬·메타데이터 주소는 IP·DNS 둘 다 거른다(SSRF).
 import { existsSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, posix, win32 } from 'node:path';
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { lookup as dnsLookup } from 'node:dns/promises';
@@ -118,9 +118,9 @@ export const aigitPort = () => { const n = Number(process.env.AGENTTALK_PORT || 
 /** 이 PC의 AIGIT 서버가 답하나 — { ok, dir?, version?, why? }. 고정 loopback 포트만 본다(사용자 입력 주소 없음). */
 /** 에이지트 설치 자리(순수) — 앱 자리(~/Tools/agenttalk)와 Claude Code 플러그인 자리(~/.claude/plugins/marketplaces/aigit, ~/.claude/plugins/cache/aigit/aigit/<판>). '..'은 받지 않는다. */
 export function aigitDirAllowed(dir, home = homedir()) {
-  const d = String(dir ?? '').replace(/\/+$/, '');
-  if (!isAbsolute(d) || d.split(/[\\/]/).includes('..')) return false;
-  const h = String(home).replace(/\/+$/, '');
+  const d = String(dir ?? '').replace(/\\/g, '/').replace(/\/+$/, ''); // 윈도우 경로는 / 로 맞춰 비교한다
+  if (!(posix.isAbsolute(String(dir ?? '')) || win32.isAbsolute(String(dir ?? ''))) || d.split('/').includes('..')) return false;
+  const h = String(home).replace(/\\/g, '/').replace(/\/+$/, '');
   return d === `${h}/Tools/agenttalk` || d === `${h}/.claude/plugins/marketplaces/aigit` || new RegExp(`^${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/\\.claude/plugins/cache/aigit/aigit/[A-Za-z0-9._-]+$`).test(d);
 }
 export async function aigitProbe({ fetchImpl = fetch, port = aigitPort(), exists = existsSync, home = homedir() } = {}) {

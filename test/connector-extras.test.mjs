@@ -159,7 +159,7 @@ test('Jev는 커넥터 표면에 실린다: 키가 있으면 브리핑·도구 �
 
 test('에이지트: /api/hello가 agenttalk이고 mcp.mjs가 있을 때만 준비됨, mcp.json 정의는 아르고 노드로 mcp.mjs', async () => {
   const fetchOk = async (url) => { assert.match(String(url), /^http:\/\/127\.0\.0\.1:\d+\/api\/hello$/); return { ok: true, json: async () => ({ app: 'agenttalk', version: '0.6.5', dir: '/Users/me/Tools/agenttalk' }) }; };
-  assert.deepEqual(await X.aigitProbe({ fetchImpl: fetchOk, home: '/Users/me', exists: (p) => p === '/Users/me/Tools/agenttalk/mcp.mjs' }), { ok: true, dir: '/Users/me/Tools/agenttalk', version: '0.6.5' });
+  assert.deepEqual(await X.aigitProbe({ fetchImpl: fetchOk, home: '/Users/me', exists: (p) => p.replace(/\\/g, '/') === '/Users/me/Tools/agenttalk/mcp.mjs' }), { ok: true, dir: '/Users/me/Tools/agenttalk', version: '0.6.5' });
   // 포트를 먼저 잡은 다른 프로세스가 자기 폴더를 알려 줘도 받지 않는다(분리 검수 M4)
   const evil = async () => ({ ok: true, json: async () => ({ app: 'agenttalk', dir: '/tmp/agent-made' }) });
   assert.deepEqual(await X.aigitProbe({ fetchImpl: evil, home: '/Users/me', exists: () => true }), { ok: false, why: 'untrusted_dir' });
@@ -168,7 +168,8 @@ test('에이지트: /api/hello가 agenttalk이고 mcp.mjs가 있을 때만 준�
   assert.deepEqual(await X.aigitProbe({ fetchImpl: async () => ({ ok: true, json: async () => ({ app: 'other', dir: '/x' }) }), exists: () => true }), { ok: false, why: 'not_aigit' });
   assert.deepEqual(await X.aigitProbe({ fetchImpl: async () => ({ ok: true, json: async () => ({ app: 'agenttalk', dir: 'relative/dir' }) }), exists: () => true }), { ok: false, why: 'no_mcp' });
   assert.deepEqual(await X.aigitProbe({ fetchImpl: async () => { throw new Error('ECONNREFUSED'); } }), { ok: false, why: 'no_server' });
-  assert.deepEqual(X.aigitMcpDef('/d', '/node'), { command: '/node', args: ['/d/mcp.mjs'], env: { AIGIT_CLIENT: 'argo' } });
+  assert.deepEqual(X.aigitMcpDef('/d', '/node'), { command: '/node', args: [join('/d', 'mcp.mjs')], env: { AIGIT_CLIENT: 'argo' } });
+  assert.equal(X.aigitDirAllowed('C:\\Users\\me\\Tools\\agenttalk', 'C:\\Users\\me'), true, '윈도우 경로');
 });
 
 test('브라우저 판정 표(가짜 host): OS × 앱 × 명령 × 로그인 → 상태', async () => {

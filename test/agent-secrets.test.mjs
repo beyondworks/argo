@@ -66,8 +66,10 @@ test('저장: 파일에는 암호문만(평문 0), 열쇠는 회사 폴더 밖 0
   assert.equal(raw.includes(VALUE), false, '평문이 파일에 있다');
   assert.equal(raw.includes('abcdefgh'), false);
   const keyPath = join(WS_ROOT, S.AGENT_SECRETS_KEY_BASE);
-  assert.equal(((await stat(keyPath)).mode & 0o777).toString(8), '600');
-  assert.equal(((await stat(join(paths(ws).root, S.AGENT_SECRETS_BASE))).mode & 0o777).toString(8), '600');
+  if (process.platform !== 'win32') { // 윈도우에는 POSIX 파일 모드가 없다(늘 666으로 보인다)
+    assert.equal(((await stat(keyPath)).mode & 0o777).toString(8), '600');
+    assert.equal(((await stat(join(paths(ws).root, S.AGENT_SECRETS_BASE))).mode & 0o777).toString(8), '600');
+  }
   assert.ok(!keyPath.startsWith(paths(ws).root), '열쇠는 회사 폴더 밖');
   const list = await S.listSecrets(ws);
   assert.equal(JSON.stringify(list).includes(VALUE), false);
