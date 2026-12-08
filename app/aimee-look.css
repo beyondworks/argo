@@ -1638,3 +1638,11 @@
 :root[data-theme^='aimee'] .ws-page .insight-empty { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); font-size: 13px; color: var(--fg-3); }
 /* 결재 화면은 큰 제목이 이미 「결재 대기」 — 카드 묶음 제목을 겹쳐 달지 않는다 */
 :root[data-theme^='aimee'] .approvals-page .insight-title { display: none; }
+
+/* 왼쪽 패널 줄 — 호버와 활성이 같은 모양(유건 2026-12-09 「마우스 호버 시랑 활성화 시랑 모양이 다른 부분 고쳐」).
+   종전: 활성 = 높이 36·알약·좌우 14, 호버 = 높이 34~35·모서리 8·좌우 8. 이제 모든 줄이 활성과 같은 틀이고, 호버·활성은 색만 다르다 */
+:root[data-theme^='aimee'] .side .nav-item { min-height: 36px; padding-top: 0; padding-bottom: 0; padding-left: 14px; margin-left: 2px; margin-right: 2px; border-radius: 999px; }
+:root[data-theme^='aimee'] .side .side-pending { height: 36px; padding-right: 14px; }
+/* 결재 대기·업무 현황 두 줄은 한 묶음 — 사이 2px(다른 메뉴 줄과 같은 간격), 묶음 아래만 6px */
+:root[data-theme^='aimee'] .side .side-pending { margin-bottom: 0; } /* 패널 자체 간격 2px만 남긴다 */
+:root[data-theme^='aimee'] .side .side-pending:not(:has(+ .side-pending)) { margin-bottom: 6px; }
