@@ -11,9 +11,10 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { readdir, readFile, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { mkdtemp } from './helpers/tmp.mjs';
 import { startFakeGoogle } from './helpers/fake-google.mjs';
 
@@ -361,8 +362,8 @@ test('⑤ 에이전트 표면 — 커넥터 도구 목록·실행 어디에도 �
   const { readdirSync } = await import('node:fs');
   // src/mail.mjs를 부르는 곳은 이 라우트뿐이다(크루 도구·게이트웨이·CLI 지시에 묶이지 않는다)
   const users = [];
-  const walk = async (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) { if (!['node_modules', '.next', 'test'].includes(e.name)) await walk(f); } else if (/\.(m?js|jsx)$/.test(e.name) && /['"](?:\.\.?\/)+(?:src\/)?mail\.mjs['"]/.test(await rf(f, 'utf8'))) users.push(f.replace(`${process.cwd()}/`, '')); } };
-  await walk(join(process.cwd(), 'src')); await walk(join(process.cwd(), 'app'));
+  const walk = async (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) { if (!['node_modules', '.next', 'test'].includes(e.name)) await walk(f); } else if (/\.(m?js|jsx)$/.test(e.name) && /['"](?:\.\.?\/)+(?:src\/)?mail\.mjs['"]/.test(await rf(f, 'utf8'))) users.push(relative(ROOT, f).split(sep).join('/')); } };
+  const ROOT = fileURLToPath(new URL('..', import.meta.url)); await walk(join(ROOT, 'src')); await walk(join(ROOT, 'app'));
   assert.deepEqual(users.sort(), ['app/api/companies/[ws]/email/[op]/route.js', 'src/calendar.mjs'].sort());
 });
 
@@ -425,7 +426,7 @@ test('⑥ 토큰 안전 — 파일(커넥터 금고 제외)·응답·로그에 �
       const f = join(dir, e.name);
       if (e.isDirectory()) { await walk(f); continue; }
       const txt = await readFile(f, 'latin1');
-      if (e.name === CONNECTOR_SECRETS_BASE) { assert.equal((await stat(f)).mode & 0o777, 0o600, `${f} 권한`); continue; }
+      if (e.name === CONNECTOR_SECRETS_BASE) { if (process.platform !== 'win32') assert.equal((await stat(f)).mode & 0o777, 0o600, `${f} 권한`); continue; }
       for (const t of planted) if (txt.includes(t)) hits.push(`${f}: ${t.slice(0, 8)}…`);
     }
   };
