@@ -24,6 +24,12 @@ test('일하는 중·확인 필요·기다림이 겹치지 않고, 요약 숫자
   assert.equal(b.conclusions.length, 1); assert.equal(b.conclusions[0].name, '세온');
 });
 
+test('결론 본문은 답 요약(answer) 우선, 서버가 확인한 것(acked)은 빠진다', () => {
+  const tasks = { running: [], recent: [{ ts: '2026-12-08T20:00:00Z', slug: 'doyun', gist: '지시', answer: '답 요약' }, { ts: '2026-12-08T21:00:00Z', slug: 'seon', gist: '다른 일', acked: true }] };
+  const b = buildBoard(tasks, [], agents, { now: NOW });
+  assert.deepEqual(b.conclusions.map((c) => c.body), ['답 요약']);
+});
+
 test('결론은 24시간 안의 끝난 일만, 확인한 것은 빠진다', () => {
   const tasks = { running: [], recent: [{ ts: '2026-12-07T00:00:00Z', slug: 'seon', gist: '옛 일' }, { ts: '2026-12-08T20:00:00Z', slug: 'doyun', gist: '새 일' }] };
   const b = buildBoard(tasks, [], agents, { now: NOW });

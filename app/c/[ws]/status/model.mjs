@@ -60,8 +60,9 @@ export function buildBoard(tasks, approvals, agents, { now = Date.now(), acked =
   // 회신하지 않은 결론 = 최근 끝난 일(24시간 안) 중 아직 확인하지 않은 것
   const conclusions = (tasks?.recent ?? [])
     .filter((e) => e.slug && e.ts && now - new Date(e.ts).getTime() < DAY)
-    .map((e) => ({ id: `${e.slug}:${e.ts}`, ts: e.ts, slug: e.slug, name: nameOf(e.slug), body: e.gist ?? '', ok: e.ok !== false, place: placeKey(e.source), type: e.type }))
-    .filter((c) => !acked.has(c.id));
+    // 본문 = 에이전트 답 요약(answer, 서버 #1235) — 없으면 지시 앞부분(gist). 확인은 서버 표지(acked)와 이 기기 기억을 함께 본다
+    .map((e) => ({ id: `${e.slug}:${e.ts}`, ts: e.ts, slug: e.slug, name: nameOf(e.slug), body: e.answer || e.gist || '', ok: e.ok !== false, place: placeKey(e.source), type: e.type, acked: e.acked === true }))
+    .filter((c) => !c.acked && !acked.has(c.id));
   const busy = new Set([...running.map((r) => r.slug), ...waitingSlugs]);
   const lastSeen = new Map();
   for (const e of tasks?.recent ?? []) if (e.slug) lastSeen.set(e.slug, Math.max(lastSeen.get(e.slug) ?? 0, new Date(e.ts).getTime()));

@@ -65,12 +65,18 @@ export default function StatusPage({ params }) {
 
   const board = useMemo(() => (tasks ? buildBoard(tasks, approvals, agents, { acked }) : null), [tasks, approvals, agents, acked]);
   const toggle = (id) => setOpened((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // 확인 — 바로 줄을 빼고, 6초 되돌리기 창이 지나면 서버에 한 번 쓴다(POST /tasks {ack}, 기기 사이 동기화). 서버가 없으면 이 기기 기억만
+  const flushAck = (ids) => { if (ids?.length) api(`/api/companies/${ws}/tasks`, { ack: ids.slice(0, 200) }).catch(() => {}); };
   const ack = (ids) => {
     const next = new Set(acked); ids.forEach((i) => next.add(i)); setAcked(next); writeAcked(ws, next);
     if (undo?.timer) clearTimeout(undo.timer);
-    const timer = setTimeout(() => setUndo(null), 6000);
-    setUndo({ ids: [...(undo?.ids ?? []), ...ids], timer });
+    const all = [...(undo?.ids ?? []), ...ids];
+    const timer = setTimeout(() => { setUndo(null); flushAck(all); }, 6000);
+    setUndo({ ids: all, timer });
   };
+  // 화면을 떠날 때 되돌리기 창이 남아 있으면 기다리지 않고 쓴다(오피스 work-status-ack와 같은 동작)
+  const undoRef = useRef(null); undoRef.current = undo;
+  useEffect(() => () => { const u = undoRef.current; if (u) { clearTimeout(u.timer); flushAck(u.ids); } }, [ws]);
   const undoAck = () => {
     if (!undo) return;
     const next = new Set(acked); undo.ids.forEach((i) => next.delete(i)); setAcked(next); writeAcked(ws, next);
