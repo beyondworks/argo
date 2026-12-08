@@ -1598,7 +1598,7 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   //   바꾸지 않고 풀 오토만 끄는 표지다(통합본 재검수 LOW-5). 이 값은 커넥터 쓰기 게이트까지 그대로 넘어간다(callConnectorTool fullAuto).
   // 사장이 보낸 쪽지의 배달 턴은 scheduler가 from 없이 돌린다(fromRole 표지) — 사장 판정을 from 문자열로 하지 않는다(최종 재검수 MEDIUM-1)
   // 에이전트별 권한(카드 permission:, 2026-12-08) — 'full'·'ask'가 회사 스위치를 대신하고, 빈 값이면 회사 스위치 그대로(permission-level.mjs).
-  //   주인 직접 턴 판정(ownerDirect)은 그 위에 그대로 AND — 'full'이어도 위임·쪽지·손님·오피스 턴은 풀 오토가 아니다. 커넥터 게이트도 같은 함수로 다시 판정한다.
+  //   주인 직접 턴 판정(ownerDirect)은 그 위에 그대로 AND — 'full'이어도 위임·쪽지·손님 턴과 메일발 턴은 풀 오토가 아니다. 커넥터 게이트도 같은 함수로 다시 판정한다.
   const agentPermission = normalizeAgentPermission(meta.permission);
   const subjectFullAuto = effectiveFullAuto({ companyFullAuto, agentPermission });
   const fullAuto = subjectFullAuto && ownerDirect; // 손님·오피스에서 맡긴 턴 제외(msgr-handoff ownerDirectTurn 한 곳 — 활동 기록의 ownerDirect 표지와 같다)
