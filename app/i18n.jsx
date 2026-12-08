@@ -2019,6 +2019,7 @@ const DICT = {
   'settings.defaultEngine.costNote': ['영입 카드·루틴 초안 같은 배경 작업도 이 모델을 써요. 비싼 모델을 고르면 배경 작업 비용도 올라요.', 'Background work such as hiring cards and routine drafts also uses this model, so a pricier model raises that cost too.'],
   'chat.modelFallbackCompany': ['회사 기본 모델 {wanted}은(는) {runner}에서 쓸 수 없어 기본 모델로 답했습니다. 설정에서 기본 모델을 다시 골라 주세요.', 'The company default model {wanted} is not available on {runner}, so the default model answered. Pick the default model again in Settings.'],
   'settings.defaultEngine.pickRunnerFirst': ['러너를 먼저 고르세요', 'Pick a runner first'],
+  'perm.title': ['권한 모드', 'Permission mode'],
   'perm.followCompany': ['회사 설정 따름', 'Follow company setting'],
   'perm.followCompany.desc': ['설정 > 풀 오토 모드 값을 따라요(지금: {state})', 'Uses Settings > Full auto (now: {state})'],
   'perm.companyShort': ['회사 설정', 'company'],

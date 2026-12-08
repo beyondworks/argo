@@ -137,8 +137,11 @@ export function PermissionSelect({ ws, slug, disabled }) {
   );
   return (
     <DropMenu label={label} disabled={disabled || perm === null} align="left" className={effFull ? 'ce-perm perm-full' : 'ce-perm'}>
+      {/* 에이미 권한 메뉴 결 — 구역 이름 · 항목마다 왼쪽 방패 아이콘(전체 권한은 주의색 느낌표 방패) · 제목 + 설명 두 줄 · 고른 것 오른쪽 체크 */}
+      <div className="ce-label">{t('perm.title')}</div>
       {[['', 'followCompany'], ['ask', 'ask'], ['full', 'full']].map(([v, k]) => (
-        <button key={k} type="button" role="menuitemradio" aria-checked={perm === v} data-close className="ce-item ce-item-2" onClick={() => save(v)}>
+        <button key={k} type="button" role="menuitemradio" aria-checked={perm === v} data-close className={`ce-item ce-item-2${v === 'full' ? ' tone-warn' : ''}`} onClick={() => save(v)}>
+          <span className="ce-item-icon"><Icon name={v === 'full' ? 'shield' : 'shieldPlain'} size={15} /></span>
           <span className="ce-item-main"><b>{t(`perm.${k}`)}</b><span>{t(`perm.${k}.desc`, { state: t(company ? 'perm.full' : 'perm.ask') })}</span></span>
           {perm === v && <Icon name="check" size={13} />}
         </button>

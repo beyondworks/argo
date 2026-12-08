@@ -1470,3 +1470,32 @@
 /* 「Hire an agent —」(Ask Argo보다 길다) — 큰 제목 글자가 입력 줄 폭에 맞춰 준다. 1512에서는 종전 44px, 좁은 창(1100)에서 잘리던 것(「Hire an ag」) 방지 */
 :root[data-theme^='aimee'] .deck-ask { container-type: inline-size; }
 :root[data-theme^='aimee'] .deck-ask .input-bar input { font-size: clamp(24px, 6.6cqi, 44px); }
+
+/* ==== 떠 있는 창은 뒤가 비치지 않게(유건 2026-12-08 「글래스모피즘에는 뒤가 안 비치게 어떻게 해야 하는지 에이미꺼랑 대조해서 고칠 부분들 고쳐줘」) ====
+   에이미 글래스: .popover = --bg-popover(라이트 rgba(246,247,250,.96) · 다크 rgba(24,24,24,.96)) + blur 20 · saturate 1.4, 1px 선(border-default) + shadow-3, 모서리 12.
+   종전 Argo는 58~62% 면이라 메뉴 아래 빨간 안내 글이 메뉴 글자와 겹쳐 읽혔다. 면은 96%로 올리고, 블러는 남은 4%에서만 결을 준다. */
+:root[data-theme^='aimee'] { --pop-face: rgb(246, 247, 250); --pop-edge: rgba(0, 0, 0, 0.11); --pop-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 8px 18px -4px rgba(0, 0, 0, 0.08); }
+:root[data-theme='aimee-dark'] { --pop-face: rgb(24, 24, 24); --pop-edge: rgba(255, 255, 255, 0.12); --pop-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 18px -4px rgba(0, 0, 0, 0.4); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --pop-face: rgb(24, 24, 24); --pop-edge: rgba(255, 255, 255, 0.12); --pop-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 18px -4px rgba(0, 0, 0, 0.4); } }
+:root[data-theme^='aimee'] :is(.ce-menu, .card-float, .board-menu, .tasks-panel, .crew-drawer) {
+  background: var(--pop-face) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.4) !important; backdrop-filter: blur(20px) saturate(1.4) !important;
+  box-shadow: 0 0 0 1px var(--pop-edge), var(--pop-shadow) !important;
+}
+:root[data-theme^='aimee'] .ce-menu { border-radius: 12px !important; padding: 4px !important; gap: 0 !important; }
+/* 권한 메뉴 — 에이미 .picker-pop 340 · .menu-label · .menu-item.tall · .menu-desc · .menu-note */
+:root[data-theme^='aimee'] .ce-menu.left { min-width: 0; width: 340px; max-width: min(340px, calc(100vw - 32px)); }
+:root[data-theme^='aimee'] .ce-label { height: 28px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--fg-3); }
+:root[data-theme^='aimee'] .ce-item-2 { align-items: flex-start; gap: 8px; padding: 8px !important; border-radius: 8px; }
+:root[data-theme^='aimee'] .ce-item-icon { flex: none; width: 16px; display: grid; place-items: center; margin-top: 1px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .ce-item-2.tone-warn .ce-item-icon { color: var(--warn); }
+:root[data-theme^='aimee'] .ce-item-2 .ce-item-main { gap: 2px; }
+:root[data-theme^='aimee'] .ce-item-2 .ce-item-main b { font-size: 13.5px; line-height: 18px; font-weight: 500; }
+:root[data-theme^='aimee'] .ce-item-2 .ce-item-main span { font-size: 11.5px; line-height: 16px; color: var(--fg-3); word-break: keep-all; }
+:root[data-theme^='aimee'] .ce-item-2 > svg:last-child { flex: none; margin-top: 2px; color: var(--fg); }
+:root[data-theme^='aimee'] .ce-item[aria-checked="true"] { background: rgba(0, 0, 0, 0.05); }
+:root[data-theme='aimee-dark'] .ce-item[aria-checked="true"] { background: rgba(255, 255, 255, 0.07); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .ce-item[aria-checked="true"] { background: rgba(255, 255, 255, 0.07); } }
+:root[data-theme^='aimee'] .ce-note { margin: 0; padding: 4px 8px 8px; font-size: 11px; line-height: 14px; color: var(--fg-3); word-break: keep-all; }
+/* 면을 96%가 아니라 불투명으로 — 메뉴가 입력창(블러가 걸린 유리) 안에 있으면 브라우저가 메뉴의 블러를 입력창 밖까지 넓히지 않아(backdrop root),
+   남은 4%로 뒤 대화 글자가 뭉개지지 않은 채 비쳤다(픽셀 실측 +5~7). 에이미는 블러가 그 4%를 뭉갠다. 어디에 놓이든 같게 보이도록 불투명 면을 쓴다 */
