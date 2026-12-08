@@ -299,6 +299,9 @@ export async function saveAgentCard(wsId, slug, md) {
       if (cur.skills && meta.skills === undefined) out = setFrontmatterKey(out, 'skills', cur.skills);
       if (cur.mcp && meta.mcp === undefined) out = setFrontmatterKey(out, 'mcp', cur.mcp);
       if (cur.effort && meta.effort === undefined) out = setFrontmatterKey(out, 'effort', cur.effort);
+      // 권한(permission:)은 PATCH만 바꾼다 — 통째 저장은 들어온 md에 그 키가 있든 없든 디스크 값을 그대로 둔다.
+      // 없을 때만 보존하면 stale md가 'ask'를 지워(→ 회사 풀 오토 켜짐이면 풀 오토로 승격), 있을 때 존중하면 stale 'full'이 'ask'를 덮는다(2026-12-08 분리 검수 MEDIUM).
+      out = setFrontmatterKey(out, 'permission', normalizeAgentPermission(cur.permission));
     } catch { /* 디스크 읽기 실패 시 들어온 md 그대로 저장 */ }
     await writeJsonAtomic(file, out);
     const saved = parseFrontmatter(out);

@@ -31,7 +31,7 @@ const srv = http.createServer((req, res) => {
     const system = typeof body.system === 'string' ? body.system : JSON.stringify(body.system ?? '');
     if (!(body.tools ?? []).length) return textReply(res, 'title');
     const who = (/페르소나-([A-Z])-마커/.exec(system)?.[1] ?? '?').toLowerCase();
-    reqs.push({ who, model: body.model });
+    reqs.push({ who, model: body.model, messages: JSON.stringify(body.messages ?? []) });
     const fire = plan[who] && !firedBy.has(who) ? plan[who] : null;
     if (fire) {
       firedBy.add(who);
@@ -61,7 +61,7 @@ await createCompany(ws, '권한 검수', 'owner', null, 'ko');
 const p = paths(ws);
 await mkdir(p.agents, { recursive: true });
 const card = (name, mark, extra = '') => `---\nname: ${name}\nrole: 검증\nrunner: claude\n${extra}---\n페르소나-${mark}-마커.\n`;
-for (const [slug, name, mark] of [['x', '엑스', 'X'], ['a', '알파', 'A'], ['m', '엠', 'M'], ['r', '알', 'R']]) await writeFile(join(p.agents, `${slug}.md`), card(name, mark));
+for (const [slug, name, mark] of [['x', '엑스', 'X'], ['a', '알파', 'A'], ['m', '엠', 'M'], ['r', '알', 'R'], ['f', '에프', 'F']]) await writeFile(join(p.agents, `${slug}.md`), card(name, mark));
 await saveRunnerCred(ws, 'claude', 'apikey', `sk-ant-api03-${'x'.repeat(80)}`); // 형식만 맞춘 가짜 — 요청은 로컬 가짜 엔드포인트로만 간다
 
 const s = await startOauthTestServer({ extraTools: [UPDATE_NOTE_DEMO] }); // send_mail_demo(발송 = 고위험)는 기본 도구
@@ -173,4 +173,33 @@ test('연결 안 된 러너 — 카드 러너(codex)가 연결돼 있지 않으�
   assert.equal(r.modelFallback, undefined, '러너 대체 턴은 모델 고지를 따로 싣지 않는다(종전 계약)');
   const models = reqs.filter((q) => q.who === 'r').map((q) => q.model);
   assert.ok(models.length >= 1 && models.every((m) => m && !/gpt/.test(m)), `다른 러너의 모델이 claude로 나갔다: ${models.join(',')}`);
+});
+
+// ── 이어 가는 세션의 바로잡는 줄(faNote) — 분리 검수 LOW(2026-12-08) ─────────────────────────
+const NOTE = '이 턴에는 적용되지 않는다';
+const lastMsgs = (who) => reqs.filter((q) => q.who === who).map((q) => q.messages).join('\n');
+test('이어 가는 세션 — "full"로 돈 세션을 ""(회사 꺼짐)로 되돌린 다음 턴에 바로잡는 줄이 붙고, 처음부터 ""인 세션(종전 기본)에는 붙지 않는다', async () => {
+  await updateCompany(ws, { fullAuto: false });
+  // 대조군 — 기본 카드·회사 꺼짐: 이어 가는 턴의 글이 종전 그대로(바로잡는 줄 없음)
+  await updateAgentMeta(ws, 'f', { permission: '' });
+  reset({});
+  const c1 = await chat(ws, 'f', '하나', null, {});
+  assert.ok(c1.sessionId, '전제: 세션이 남는다');
+  reset({});
+  await chat(ws, 'f', '둘', c1.sessionId, {});
+  assert.ok(!lastMsgs('f').includes(NOTE), '기본 세션에 바로잡는 줄이 붙었다(종전 동작 변경)');
+  // 'full'로 한 턴 → ''로 되돌림 → 같은 세션 이어 가기
+  await updateAgentMeta(ws, 'f', { permission: 'full' });
+  reset({});
+  const r1 = await chat(ws, 'f', '풀 오토 턴', c1.sessionId, {});
+  assert.ok(!lastMsgs('f').includes(NOTE), '풀 오토 턴에는 붙지 않는다');
+  await updateAgentMeta(ws, 'f', { permission: '' });
+  reset({});
+  await chat(ws, 'f', '되돌린 뒤', r1.sessionId, {});
+  assert.ok(lastMsgs('f').includes(NOTE), '"full" 세션을 되돌린 턴에 바로잡는 줄이 없다');
+  // 'ask'는 세션 기록 없이도(재시작 뒤 포함) 붙는다
+  await updateAgentMeta(ws, 'f', { permission: 'ask' });
+  reset({});
+  await chat(ws, 'f', '승인 받기', c1.sessionId, {});
+  assert.ok(lastMsgs('f').includes(NOTE), '"ask" 턴에 바로잡는 줄이 없다');
 });

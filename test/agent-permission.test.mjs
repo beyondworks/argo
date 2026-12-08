@@ -16,7 +16,7 @@ register(new URL('./helpers/next-esm-resolve.mjs', import.meta.url)); // 라우�
 process.env.ARGO_ROOT = await mkdtemp(join(tmpdir(), 'argo-agent-perm-'));
 const { effectiveFullAuto, normalizeAgentPermission, AGENT_PERMISSIONS } = await import('../src/permission-level.mjs');
 const { connectorAlwaysNeedsApproval, connectorToolNeedsApproval } = await import('../src/connectors.mjs');
-const { updateAgentMeta, readAgentCard } = await import('../src/persona.mjs');
+const { updateAgentMeta, readAgentCard, saveAgentCard } = await import('../src/persona.mjs');
 const { listAgents } = await import('../src/hub.mjs');
 const { paths } = await import('../src/workspace.mjs');
 
@@ -165,4 +165,20 @@ test('라우트 PATCH/GET /api/companies/[ws]/agents/[slug] — permission 저�
     const body = src.slice(src.indexOf(`export async function ${fn}(`));
     assert.ok(body.indexOf('csrfDenied(req)') >= 0 && body.indexOf('csrfDenied(req)') < body.indexOf('guardCompany('), `${fn}: csrf가 guardCompany보다 먼저`);
   }
+});
+
+test('saveAgentCard(PUT 통째 저장) — 권한은 디스크 값 그대로: stale md가 키를 빼도 "ask"가 남고, md에 다른 값이 있어도 덮지 않는다(분리 검수 MEDIUM)', async () => {
+  await seed();
+  await updateAgentMeta(ws, 'a', { permission: 'ask' });
+  const stale = CARD.replace('본문', '본문 고침'); // 권한을 고르기 전에 연 편집기의 md(키 없음)
+  await saveAgentCard(ws, 'a', stale);
+  let md = (await readAgentCard(ws, 'a')).md;
+  assert.match(md, /^permission: ask$/m, 'stale md 저장이 "ask"를 지웠다 — 회사 풀 오토가 켜져 있으면 풀 오토로 승격된다');
+  assert.match(md, /본문 고침/, '본문은 저장돼야 한다');
+  await saveAgentCard(ws, 'a', CARD.replace('runner: claude\n', 'runner: claude\npermission: full\n'));
+  assert.match((await readAgentCard(ws, 'a')).md, /^permission: ask$/m, '통째 저장이 권한을 "full"로 올렸다');
+  await updateAgentMeta(ws, 'a', { permission: '' });
+  await saveAgentCard(ws, 'a', CARD.replace('runner: claude\n', 'runner: claude\npermission: full\n'));
+  md = (await readAgentCard(ws, 'a')).md;
+  assert.doesNotMatch(md, /^permission:/m, '권한 없는 카드가 통째 저장으로 "full"이 됐다');
 });

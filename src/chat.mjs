@@ -1437,6 +1437,17 @@ export function cliSteerPrompt(prompt, reply, texts, lang = 'ko') {
     : `${prompt}\n\n## 너의 방금 답\n${reply || '(아직 없음)'}\n\n## 사용자가 작업 중에 보낸 새 메시지\n${body}\n\n(위 답에 이어서 새 메시지를 반영해 답하라. 이미 한 일은 반복하지 말라.)`;
 }
 
+// 풀 오토로 돈 적이 있는 SDK 세션(회사/세션 id) — 이어 가는 세션은 첫 턴의 시스템 프롬프트를 쓰므로, 그 뒤 풀 오토가 아닌 턴(권한을 '' · 'ask'로 되돌림,
+// 회사 스위치 끔)에 바로잡는 줄(faNote)을 붙이는 근거다. 이 프로세스 메모리만(재시작 뒤에는 'ask' 조건만 남는다 — 실제 강제는 커넥터 게이트). 상한 500.
+const fullAutoSessions = new Set();
+const FULL_AUTO_SESSIONS_CAP = 500;
+function markFullAutoSession(wsId, sid) {
+  if (!sid) return;
+  const k = `${wsId}/${sid}`;
+  fullAutoSessions.delete(k); fullAutoSessions.add(k);
+  while (fullAutoSessions.size > FULL_AUTO_SESSIONS_CAP) fullAutoSessions.delete(fullAutoSessions.values().next().value);
+}
+
 export async function chat(wsId, agentSlug, userMsg, sessionId = null, opts = {}) {
   // opts.abortTag: an id (e.g. a messenger source message id) that scopes interruptTurn() to this one execution —
   // without it, cancellation falls back to "the latest same-source turn" (crew stop 검수 2026-09-26 M-1).
@@ -2231,7 +2242,7 @@ ${lang === 'en'
   // 그래서 글 앞에 바로잡는 줄을 둔다(세션 메시지 턴은 글에 이미 있다). 실제 강제는 커넥터 쓰기 게이트(fullAuto 전달)다.
   // 에이전트 권한을 'ask'로 바꾼 뒤 이어 가는 주인 직접 턴도 같은 줄을 받는다 — 첫 턴이 풀 오토였으면 그 문구가 세션에 남아 있다(강제는 게이트).
   const faNote = resumeId && source !== 'session' && (((companyFullAuto === true || subjectFullAuto) && (from || notOwnerDirect)) // 표지가 켜진 턴에만 — 메신저 손님·오피스 턴의 글은 바꾸지 않는다(LOW-6)
-    || (ownerDirect && agentPermission === 'ask'))
+    || (ownerDirect && !fullAuto && (agentPermission === 'ask' || fullAutoSessions.has(`${wsId}/${resumeId}`)))) // 'ask'로 바꿨거나, 이 세션이 앞서 풀 오토로 돌았던 주인 직접 턴(검수 LOW — 'full' → '' 되돌림)
     ? (lang === 'en' ? '(Even if this company has full auto mode on, it does not apply to this turn — file request_approval before any action that leaves the company.)\n\n'
       : '(이 회사에 풀 오토 모드가 켜져 있어도 이 턴에는 적용되지 않는다 — 회사 밖으로 나가는 행동은 request_approval로 결재를 먼저 올려라.)\n\n')
     : '';
@@ -2698,5 +2709,6 @@ ${lang === 'en'
   if (Number.isFinite(ctxCostUsd) && runner !== 'openrouter' && await isBilledRunner(wsId, runner)) costUsd = (Number.isFinite(costUsd) ? costUsd : 0) + ctxCostUsd;
   // trace — 메신저 답글에 붙는 궤적(사고 과정·도구 단계·경과·실사용 모델). 다른 소비자(gateway·room·routine)는 무시해도 무해한 추가 필드.
   const trace = { steps: stepsNow(), thought: String(thought ?? '').slice(-1500), ms: Date.now() - t0, model: actualModel || null, costUsd };
+  if (fullAuto && !sessionless) markFullAutoSession(wsId, sid); // 이 세션은 풀 오토 문구를 시스템 프롬프트에 품었다 — 뒤에 풀 오토가 아닌 턴이 이어 가면 faNote
   return { reply, sessionId: sessionless ? null : sid, ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), handover, costUsd, trace, artifacts: capLatest(artAfter, [...artifacts].filter(servableArtifact)), ...fellBackInfo, ...modelFallbackInfo }; // 합집합도 최신 우선 12(알파벳 컷이 최신을 떨구던 것 — 검수 LOW-2)
 }
