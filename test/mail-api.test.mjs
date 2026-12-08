@@ -109,6 +109,23 @@ test('① 연결 — 동의 주소 모양(PKCE·offline·include_granted_scopes�
   assert.deepEqual(cfg.data, { google: { clientId: fake.clientId, scopes: [SCOPE_MAIL] } });
 });
 
+test('① 철회 — 커넥터·다른 회사가 없으면 구글에서 철회, 다른 회사가 같은 계정을 쓰면 하지 않는다, 같은 state 두 번째 콜백은 바로 답한다', async () => {
+  const ws = await company(), ws2 = await company();
+  const A = await connect(ws, 'solo@corp.com');
+  assert.deepEqual((await call(ws, 'disconnect', { account: A })).data, { ok: true, revoked: true });
+  assert.ok(fake.st.revoked.includes('solo@corp.com'));
+  const B = await connect(ws, 'shared@corp.com');
+  await connect(ws2, 'shared@corp.com');
+  assert.deepEqual((await call(ws, 'disconnect', { account: B })).data, { ok: true, revoked: false });
+  assert.ok(!fake.st.revoked.includes('shared@corp.com'));
+  assert.equal((await call(ws2, 'accounts')).data.accounts[0].status, 'ok');
+  const r = await call(ws, 'start', {});
+  const cb = fake.authorize(r.data.url, 'twice@corp.com');
+  assert.equal((await fetch(cb)).status, 200);
+  const second = await Promise.race([fetch(cb).then((x) => x.status, () => 'closed'), new Promise((res) => setTimeout(() => res('hang'), 3000))]);
+  assert.notEqual(second, 'hang', '두 번째 콜백이 걸려 있다');
+});
+
 test('① 저장 위치 — 계정 층은 커넥터 금고와 같은 파일(크루 파일 도구 차단·내보내기 제외·동기화 제외 계약을 그대로 받는다)', async () => {
   assert.equal(GA.GOOGLE_SECRETS_BASE, CONNECTOR_SECRETS_BASE);
   const { readFile: rf } = await import('node:fs/promises');
@@ -171,13 +188,19 @@ test('② 커넥터 토큰 재사용 — gmail 커넥터 연결자는 다시 묻
   assert.ok(!fake.st.revoked.includes('other@corp.com'), '커넥터가 쓰는 계정을 구글에서 철회했다');
   assert.equal((await call(ws, 'accounts')).data.accounts.length, 0, '끊은 커넥터 계정이 다시 붙었다');
   assert.equal((await storeOf(ws)).servers.gmail.status, 'connected');
+  // 끊은 뒤 메일 화면으로 다시 연결(own만) → 다시 끊기 — 이 회사에 커넥터 기록이 살아 있으니 여전히 철회하지 않는다
+  const again = await connect(ws, 'other@corp.com');
+  assert.deepEqual((await call(ws, 'disconnect', { account: again })).data, { ok: true, revoked: false });
+  assert.ok(!fake.st.revoked.includes('other@corp.com'));
 });
+
 
 test('③ op 경우 표 — 성공·만료 갱신·철회·429·범위·없음·격리', async () => {
   const ws = await company();
   const A = await connect(ws, 'alice@corp.com');
   const B = await connect(ws, 'bob@corp.com');
-  const ma = fake.addMessage('alice@corp.com', { subject: '앨리스 1', html: '<p>hi <img src="cid:pic1"></p>', attachments: [{ id: 'att1', name: '견적.pdf', type: 'application/pdf', data: Buffer.from('%PDF-1') }, { id: 'att2', name: 'x.html', type: 'text/html', data: Buffer.from('<script>alert(1)</script>') }] });
+  const LONG = `ANGjdJ${'x_-Y9'.repeat(80)}`; // 실제 attachmentId처럼 수백 자
+  const ma = fake.addMessage('alice@corp.com', { subject: '앨리스 1', html: '<p>hi <img src="cid:pic1"></p>', attachments: [{ id: LONG, name: '긴id.bin', type: 'application/octet-stream', data: Buffer.from('L') }, { id: 'att1', name: '견적.pdf', type: 'application/pdf', data: Buffer.from('%PDF-1') }, { id: 'att2', name: 'x.html', type: 'text/html', data: Buffer.from('<script>alert(1)</script>') }] });
   fake.addMessage('alice@corp.com', { subject: '앨리스 별표', labels: ['INBOX', 'STARRED'] });
   fake.addMessage('bob@corp.com', { subject: '밥 1' });
   // list(받은편지함) + 모양
@@ -207,7 +230,9 @@ test('③ op 경우 표 — 성공·만료 갱신·철회·429·범위·없음·
   const rd = await call(ws, 'read', undefined, { query: { account: A, id: ma.id } });
   assert.equal(rd.status, 200);
   assert.equal(rd.data.text, '본문'); assert.match(rd.data.html, /<p>hi/);
-  assert.deepEqual(rd.data.attachments.map((a) => a.name), ['견적.pdf', 'x.html']);
+  assert.deepEqual(rd.data.attachments.map((a) => a.name), ['긴id.bin', '견적.pdf', 'x.html']);
+  const lg = await call(ws, 'attachment', undefined, { query: { account: A, id: ma.id, att: LONG, name: '긴id.bin', type: 'application/octet-stream' } });
+  assert.equal(lg.status, 200); assert.equal(lg.data.toString(), 'L');
   for (const k of ['text', 'html', 'cc', 'to', 'messageId', 'references', 'inReplyTo', 'attachments']) assert.ok(k in rd.data, `read에 ${k} 없음`);
   // attachment — pdf는 inline, html은 내려받기(octet-stream), nosniff·sandbox
   const pdf = await call(ws, 'attachment', undefined, { query: { account: A, id: ma.id, att: 'att1', name: '견적.pdf', type: 'application/pdf' } });

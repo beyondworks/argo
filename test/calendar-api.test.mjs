@@ -272,6 +272,14 @@ test('③ 구글 쓰기 — 만들기·고치기·옮기기·이번만 수정·s
   assert.equal(r.status, 200);
   l = (await list(ws, '2026-12-01', '2027-01-01')).data;
   assert.deepEqual(l.events.filter((e) => e.title === '개인 일정').map((e) => e.calendar_id), ['local']);
+  // 반복 원본을 다른 캘린더로 옮기기는 거절(예외 회차를 잃지 않게)
+  await write(ws, 'save', row({ id: 'locr', title: '내 반복', starts_at: at('2026-12-16', '09:00'), ends_at: at('2026-12-16', '10:00'), rrule: 'FREQ=DAILY' }));
+  assert.equal((await write(ws, 'save', row({ id: 'locr', calendar_id: main, title: '내 반복', starts_at: at('2026-12-16', '09:00'), ends_at: at('2026-12-16', '10:00'), rrule: 'FREQ=DAILY' }))).data.errorCode, 'calendar_invalid');
+  const gw = l.events.find((e) => e.title === '주간 회의');
+  assert.equal((await write(ws, 'save', { ...gw, calendar_id: 'local' })).data.errorCode, 'calendar_invalid');
+  // 반복 일정의 제목만 고치면 구글 원래 규칙 줄(BYDAY)을 다시 쓰지 않는다
+  assert.equal((await write(ws, 'save', { ...gw, title: '주간 회의(이름만)' })).status, 200);
+  assert.equal(evs().get('weekly1').recurrence[0], 'RRULE:FREQ=WEEKLY;BYDAY=MO');
   // 읽기 전용 캘린더 — 만들기·지우기 forbidden, 구글에 쓰기 요청이 가지 않는다
   const n0 = fake.st.reqs.filter((q) => q.method !== 'GET').length;
   r = await write(ws, 'save', row({ id: 'h-new', calendar_id: hol, title: 'x', starts_at: at('2026-12-16', '09:00'), ends_at: at('2026-12-16', '10:00') }));

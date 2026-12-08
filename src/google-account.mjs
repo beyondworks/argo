@@ -413,11 +413,14 @@ export async function startGoogleConnect(wsId, { scopes = [], hint = null, timeo
   const verifier = randomBytes(32).toString('base64url');
   let settle;
   const arrived = new Promise((r) => { settle = r; });
+  const entry = { settled: false, close: () => {} };
   const cb = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (u.pathname !== '/callback') { res.writeHead(404).end(); return; }
     // state 불일치 = 위조·혼선 — 거절하되 진행 중 시도는 죽이지 않는다(커넥터와 같은 이유). 쿼리를 되비추지 않는다.
     if (u.searchParams.get('state') !== state) { res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('state mismatch'); return; }
+    if (entry.settled) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(DONE(true)); return; } // 새로 고침 등 두 번째 요청 — 걸어 두지 않는다
+    entry.settled = true;
     const code = u.searchParams.get('code');
     settle({ code, error: u.searchParams.get('error') ? 'denied' : (code ? null : 'no_code'), res });
   });
@@ -426,7 +429,7 @@ export async function startGoogleConnect(wsId, { scopes = [], hint = null, timeo
   if (bound?.address !== '127.0.0.1') { cb.close(); throw gerr('server', 500); } // loopback 밖에 열리면 중단(fail-closed)
   const redirectUri = `http://127.0.0.1:${bound.port}/callback`;
   const list = pending.get(wsId) ?? [];
-  const entry = { close: () => cb.close() };
+  entry.close = () => cb.close();
   list.push(entry);
   while (list.length > PENDING_MAX) list.shift().close();
   pending.set(wsId, list);
@@ -506,10 +509,12 @@ export async function disconnectGoogleAccount(wsId, acctId) {
     delete s.googleAccounts[acctId];
     const refs = (a.grants ?? []).filter((g) => g.kind === 'connector');
     for (const g of refs) s.googleDismissed[g.ref] = g.rt;
-    const liveConnectorSameUser = refs.some((g) => s.servers[g.ref]?.tokens);
-    return { tokens: (a.grants ?? []).filter((g) => g.kind !== 'connector').map((g) => g.tokens?.refresh_token || g.tokens?.access_token).filter(Boolean), keep: liveConnectorSameUser };
+    // 붙어 있지 않아도(끊은 뒤 다시 연결 등) 이 회사에 구글 커넥터 기록이 살아 있으면 같은 사용자일 수 있다 — 철회하면 그 연결까지 끊긴다(분리 검수 중간 4)
+    const liveConnectorSameUser = refs.some((g) => s.servers[g.ref]?.tokens) || Object.keys(CONNECTOR_REFS).some((ref) => s.servers[ref]?.tokens);
+    return { address: a.address, tokens: (a.grants ?? []).filter((g) => g.kind !== 'connector').map((g) => g.tokens?.refresh_token || g.tokens?.access_token).filter(Boolean), keep: liveConnectorSameUser };
   });
   if (!removed) return { ok: true, revoked: false };
+  if (!removed.keep && await sameAddressElsewhere(wsId, removed.address)) removed.keep = true; // 다른 회사가 같은 구글 계정을 쓰면 철회하지 않는다
   if (removed.keep || !removed.tokens.length) return { ok: true, revoked: false };
   let revoked = false;
   for (const t of removed.tokens) {
@@ -519,6 +524,20 @@ export async function disconnectGoogleAccount(wsId, acctId) {
     } catch { /* 철회 실패여도 이 기기에서는 끊는다 */ }
   }
   return { ok: true, revoked };
+}
+
+/** 다른 회사 금고에 같은 주소 계정이 있는가(철회 전 확인 — 같은 클라이언트의 철회는 그 사용자의 모든 연결을 끊는다) */
+async function sameAddressElsewhere(wsId, address) {
+  const { readdir } = await import('node:fs/promises');
+  const { WS_ROOT, WS_ID_RE } = await import('./workspace.mjs');
+  const ids = await readdir(WS_ROOT).catch(() => []);
+  for (const id of ids) {
+    if (id === wsId || !WS_ID_RE.test(id)) continue;
+    const s = await readJson(join(WS_ROOT, id, GOOGLE_SECRETS_BASE), {}).catch(() => ({}));
+    if (Object.values(s.googleAccounts ?? {}).some((a) => a?.address === address)) return true;
+    if (Object.keys(CONNECTOR_REFS).some((ref) => s.servers?.[ref]?.tokens)) return true; // 주소를 모르는 커넥터 기록 — 같은 사용자일 수 있다
+  }
+  return false;
 }
 
 /** 시험·정리용 — 열린 콜백 창구를 모두 닫는다 */

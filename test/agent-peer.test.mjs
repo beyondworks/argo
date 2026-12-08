@@ -158,6 +158,20 @@ test('Windows 옵트인 — win32 + 옵트인 없음 → 판정 안 함(통과),
   } finally { if (prev === undefined) delete process.env.ARGO_AGENT_PEER_CHECK; else process.env.ARGO_AGENT_PEER_CHECK = prev; }
 });
 
+test('메일·캘린더 화면 GET은 변경처럼 판정(fail-closed) — 판정 실패·에이전트면 거절, 다른 GET은 종전대로 통과', async () => {
+  const req = (url) => ({ ...fakeReq('GET'), url });
+  for (const url of ['/api/companies/w/email/read?account=g1&id=m1', '/api/companies/w/email/attachment?x=1', '/api/companies/w/email/accounts', '/api/companies/w/calendar/list?from=a&to=b']) {
+    const res = fakeRes();
+    assert.equal(await dap(req(url), res, { classify: boom }), true, url);
+    assert.equal(JSON.parse(res.body).errorCode, 'agent_check_failed');
+    const res2 = fakeRes();
+    assert.equal(await dap(req(url), res2, { classify: async () => ({ agent: true, pid: 9, reason: 'marked' }) }), true, url);
+    assert.equal(await dap(req(url), fakeRes(), { classify: async () => ({ agent: false }) }), false, `${url} 사람은 통과`);
+  }
+  // 다른 GET은 읽기 판정 그대로(판정 실패는 통과)
+  assert.equal(await dap(req('/api/companies/w/mail'), fakeRes(), { classify: boom, descendant: async () => { throw new Error('x'); } }), false);
+});
+
 test('OAuth 복귀 GET(/auth/callback·/auth/confirm)은 변경으로 판정(fail-closed) — 사람 브라우저(자손 아님)는 통과, 에이전트 자손은 거절', async () => {
   const human = async () => ({ agent: false, reason: 'human', pid: 9 });
   const agent = async () => ({ agent: true, reason: 'descendant', pid: 9 });

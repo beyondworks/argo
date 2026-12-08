@@ -375,10 +375,15 @@ async function saveGoogle(ws, row) {
     // 고치기 — 받아서 바꾼 칸만 얹어 통째로 쓴다(반복을 끄는 것도 이 길로: recurrence 칸이 비면 구글이 단일 일정으로 바꾼다)
     const prev = await t.call('GET', `${t.base}/${enc(mine.eventId)}`);
     const next = { ...prev, ...googleBody(row, { tz: prev.start?.timeZone ?? DEFAULT_TZ, prev }) };
+    const was = Array.isArray(prev.recurrence) && prev.recurrence.length ? fromGoogleRecurrence(prev.recurrence, kstDay(startMs(prev.start))) : null;
+    // 규칙·시작이 그대로면 구글 원래 RRULE 줄(BYDAY·WKST 등)을 지키고 EXDATE만 화면 값으로 바꾼다(분리 검수 낮음 8)
+    if (was && was.rrule === row.rrule && startMs(prev.start) === Date.parse(row.starts_at)) next.recurrence = [...prev.recurrence.filter((l) => !/^EXDATE/i.test(l)), ...next.recurrence.filter((l) => /^EXDATE/i.test(l))];
     if (!next.recurrence.length) delete next.recurrence;
     return done(await t.call('PUT', `${t.base}/${enc(mine.eventId)}?sendUpdates=none`, { body: next }));
   }
   // 새로 만들기(다른 캘린더·내 일정에서 옮긴 것 포함 — 옮긴 것은 만든 뒤 원래 것을 지운다)
+  // 반복 원본을 다른 캘린더로 옮기는 것은 거절한다 — 이번만 수정 회차를 잃는다(분리 검수 낮음 7)
+  if (row.rrule && (mine || (await loadLocal(ws)).events.some((r) => r.id === row.id))) throw invalid();
   const body = googleBody(row);
   if (!body.recurrence.length) delete body.recurrence;
   const created = await t.call('POST', `${t.base}?sendUpdates=none`, { body });
@@ -403,6 +408,7 @@ export async function writeCalendar(ws, { action, data } = {}) {
         const g = parseEventKey(row.id);
         if (row.parent_id && parseEventKey(row.parent_id)) throw invalid(); // 구글 원본의 회차를 내 일정에 둘 수 없다
         if (g) {
+          if (row.rrule) throw invalid(); // 반복 원본 옮기기 — 구글 예외 회차를 잃는다(분리 검수 낮음 7)
           // 구글에서 내 일정으로 옮김 — 내 일정에 새 id로 만들고 구글 것을 지운다
           const out = await mutateLocal(ws, (s) => localWrite(s, 'save', { ...row, id: randomUUID() }));
           await deleteGoogle(ws, g.key, g.eventId);

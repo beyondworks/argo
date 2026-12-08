@@ -21,6 +21,8 @@ const ATTACH_MAX = 20 * 1024 * 1024;     // 화면이 싣는 첨부 + 다시 싣
 export const VIEWS = ['inbox', 'unread', 'starred', 'drafts', 'sent', 'archive', 'trash'];
 /** Gmail id 모양만 — 경로 조각에 들어가므로 다른 자원으로 새지 않게 */
 const gid = (v) => { const s = String(v ?? ''); if (!/^[A-Za-z0-9_-]{1,200}$/.test(s)) throw fail('input', 400); return s; };
+/** 첨부 id — Gmail attachmentId는 수백 자가 흔하다(분리 검수 중간 1). 모양만 본다 */
+const attId = (v) => { const s = String(v ?? ''); if (!/^[A-Za-z0-9_-]{1,4096}$/.test(s)) throw fail('input', 400); return s; };
 
 /* ─── 메시지 모양(순수) — 그룹웨어 server/gmail.js와 같다 ─── */
 /** RFC 2047 인코딩 단어 풀기 */
@@ -301,7 +303,7 @@ export const MAIL_OPS = {
     // 본문 속 그림은 함께 받아 넣는다(합쳐 8MB까지)
     let budget = 8 * 1024 * 1024;
     const want = c.inline.filter((i) => i.data || (budget -= i.size) >= 0).slice(0, 40);
-    const got = await mapLimit(want, 4, (i) => (i.data ? i : gm('GET', `/messages/${g}/attachments/${encodeURIComponent(gid(i.id))}`).then((a) => ({ ...i, data: a.data }), () => null)));
+    const got = await mapLimit(want, 4, (i) => (i.data ? i : Promise.resolve().then(() => gm('GET', `/messages/${g}/attachments/${encodeURIComponent(attId(i.id))}`)).then((a) => ({ ...i, data: a.data }), () => null)));
     const images = Object.fromEntries(got.filter(Boolean).map((i) => [i.cid, i]));
     const { inline, ...rest } = c;
     return { ...envelope(msg, account), ...rest, html: inlineImages(c.html, images) };
@@ -309,7 +311,7 @@ export const MAIL_OPS = {
   /** 첨부 파일 — { buf, type, disposition } (라우트가 파일로 내려준다) */
   async attachment(ws, { account, id, att, name, type } = {}) {
     const gm = await gmailFor(ws, account);
-    const a = await gm('GET', `/messages/${gid(id)}/attachments/${encodeURIComponent(gid(att))}`);
+    const a = await gm('GET', `/messages/${gid(id)}/attachments/${encodeURIComponent(attId(att))}`);
     const t = String(type ?? '');
     const view = VIEWABLE.test(t);
     return { buf: Buffer.from(String(a.data ?? ''), 'base64url'), type: view ? t : 'application/octet-stream', inline: view, name: String(name || 'file').slice(0, 200) };
