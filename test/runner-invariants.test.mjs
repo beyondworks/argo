@@ -238,7 +238,7 @@ test('D3. 배선 핀 — chat.mjs가 modelFallback을 두 반환 경로에 싣�
   const thread = await readFile(join(ROOT, 'src', 'thread.mjs'), 'utf8');
   assert.equal((thread.match(/\.\.\.\(modelFallback \? \{ modelFallback \} : \{\}\)/g) ?? []).length, 2, '크루 메시지 두 push 지점');
   const route = await readFile(join(ROOT, 'app', 'api', 'companies', '[ws]', 'chat', 'route.js'), 'utf8');
-  assert.match(route, /failedCode, failedOrigin, aborted, cancellationIncomplete, attachments \}/, '실패 코드와 중단 확인 상태가 스레드에 기록');
+  assert.match(route, /failedCode, failedOrigin, aborted, cancellationIncomplete, attachments(, \.\.\.quoteRec)? \}/, '실패 코드와 중단 확인 상태가 스레드에 기록(인용이 있으면 quoteRec가 뒤에 붙는다 — #1226)');
   assert.match(route, /modelFallback: t\.modelFallback/, '강등 고지가 스레드에 기록');
 });
 
