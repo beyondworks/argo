@@ -30,11 +30,11 @@ function previewKind(rel) {
 }
 
 /** 미리보기 본문 — 형식별 렌더. 접힘이 기본이라 이 컴포넌트는 펼친 rel에만 마운트된다(불필요 fetch 없음). */
-function ArtifactPreview({ ws, rel, large = false }) {
+function ArtifactPreview({ ws, rel, large = false, fileUrl: customUrl = null }) {
   const { t } = useLang();
   const kind = previewKind(rel);
   const name = rel.split('/').pop();
-  const fileUrl = `/api/companies/${ws}/files?rel=${encodeURIComponent(rel)}`;
+  const fileUrl = customUrl || `/api/companies/${ws}/files?rel=${encodeURIComponent(rel)}`;
   const needsFetch = kind === 'md' || kind === 'text' || kind === 'svg';
   const [st, setSt] = useState({ status: needsFetch ? 'loading' : 'ready' });
   // 펼친 시각 — 그림은 지금 파일로(브라우저는 한 문서 안에서 같은 주소 그림을 다시 묻지 않고 재사용해, 같은 경로를 덮어쓴 뒤에도 옛 그림이었다 —
@@ -80,16 +80,17 @@ function ArtifactPreview({ ws, rel, large = false }) {
     })();
     return () => { alive = false; if (blobUrl) URL.revokeObjectURL(blobUrl); };
     // fileUrl은 ws·rel의 파생값 — 의존성은 원천(ws·rel)으로 충분
-  }, [ws, rel, kind, needsFetch]);
+  }, [ws, rel, kind, needsFetch, fileUrl]);
   const note = (msg) => (
     <div className="ap-note">
       <span style={{ minWidth: 0 }}>{msg}</span>
       <a className="btn sm" style={{ flex: 'none' }} href={`${fileUrl}&download=1`} download={name} onClick={artifactDownload(fileUrl, name)}>{t('vault.download')}</a>
     </div>
   );
+  const canFramePdf = fileUrl.startsWith(`/api/companies/${ws}/files?`); // next.config.mjs 프레임 예외는 /files 라우트뿐 — 그 밖의 PDF는 빈 프레임 대신 다운로드 안내
   if (st.status === 'loading') return <div className={`artifact-preview fade-up${large ? ' large' : ''}`}><div className="ap-note" style={{ justifyContent: 'flex-start' }}><Spinner size={13} />{t('chat.preview')}…</div></div>;
   if (st.status === 'error') return <div className={`artifact-preview fade-up${large ? ' large' : ''}`}>{note(t('chat.preview.error'))}</div>;
-  if (kind === 'none' || st.status === 'unsupported') return <div className={`artifact-preview fade-up${large ? ' large' : ''}`}>{note(t('chat.preview.unsupported'))}</div>;
+  if (kind === 'none' || st.status === 'unsupported' || (kind === 'pdf' && !canFramePdf)) return <div className={`artifact-preview fade-up${large ? ' large' : ''}`}>{note(t('chat.preview.unsupported'))}</div>;
   return (
     <div className={`artifact-preview fade-up${large ? ' large' : ''}`}>
       {/* 로드 실패는 조용한 빈 상자가 아니라 텍스트 경로와 같은 계약(오류 안내+다운로드)으로 —
@@ -109,13 +110,13 @@ function ArtifactPreview({ ws, rel, large = false }) {
 
 /** 파일 보기 창 — 칩을 누르면 미리볼 수 있는 파일은 앱 안에서 연다(유건 2026-09-17: "다운로드만 되고 열리지 않는다").
     닫기 버튼·ESC·바깥 클릭으로 닫고, 저장은 창 안 버튼으로. 창 전체를 파일로 항해시키지 않는다(같은 날 앱이 이미지에 갇힌 실사고). */
-export function ArtifactViewer({ ws, rel, onClose }) {
+export function ArtifactViewer({ ws, rel, onClose, fileUrl: customUrl = null }) {
   const { t } = useLang();
   useScrollLock();
   // ESC — 캡처 단계에서 받아 끝낸다(같은 ESC로 뒤의 패널·메뉴까지 닫히지 않게, 2차 검수 LOW). 보기 창이 겹치면 맨 위 창만(ui.jsx useEscapeClose)
   useEscapeClose(onClose);
   const name = rel.split('/').pop();
-  const fileUrl = `/api/companies/${ws}/files?rel=${encodeURIComponent(rel)}`;
+  const fileUrl = customUrl || `/api/companies/${ws}/files?rel=${encodeURIComponent(rel)}`;
   // body로 포털 — 유리 테마의 .card backdrop-filter가 fixed 기준 박스가 돼 창이 말풍선 안에 갇혔다(2차 검수 HIGH-1)
   return createPortal(
     <div className="artifact-viewer" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
@@ -126,7 +127,7 @@ export function ArtifactViewer({ ws, rel, onClose }) {
           <a className="btn sm" href={`${fileUrl}&download=1`} download={name} onClick={artifactDownload(fileUrl, name)}>{t('vault.download')}</a>
           <button type="button" className="btn sm" onClick={onClose} autoFocus>{t('common.close')} ESC</button>
         </div>
-        <ArtifactPreview ws={ws} rel={rel} large />
+        <ArtifactPreview ws={ws} rel={rel} large fileUrl={fileUrl} />
       </div>
     </div>,
     document.body,
