@@ -60,6 +60,7 @@ import { runOneShot } from './oneshot.mjs';
 import { linkJournal, linkScopeOf, linkEventScrub } from './link-memory.mjs'; // 메신저 v2 링크 범위 턴의 기억 칸(조직 방 = 조직 칸, 모르면 일지 0)
 import { turnAnswerField } from './task-answer.mjs'; // 업무 현황 답변 요약 — 턴 끝에 활동 이벤트에 함께 적는다(5초 폴링이 대화 파일을 다시 읽지 않게)
 import { readInstalledSkills, planSkillInjection, SKILL_INJECT_CAP } from './market.mjs'; // 주입·마켓 표기 공용 규칙(단일 진실)
+import { groundEnabled } from './ground/core.mjs'; // 그라운드 — 기억 층·결정 후보(유건 2026-12-09 「이 기억쪽은 우리 '그라운드' 설계가 그대로 들어가야 하는데」)
 import { snapshotArtifacts, diffArtifacts, servableArtifact, capLatest, openTurnLedger, closeTurnLedger, overlappingTurns, attributeArtifacts } from './artifacts.mjs'; // 러너 무관 산출물 수집(제보 2026-07-30)
 
 /** 회사 스킬(skills/*.md) — 지시형 md를 시스템 프롬프트에 주입 (기둥 3). 총량 캡으로 폭주 방지.
@@ -206,7 +207,11 @@ ${lines.join('\n')}
     설계 원칙(범용 프롬프트 방법론): 중요한 규칙을 앞에, 말미에 압축 자체 점검. 도구 의존 규칙은 여기 두지
     않고 commonDirectives(러너별 조건형)로 분리한다. vault 데이터 규약(사장-프로필.md의 ## 취향/결정/금지
     섹션명)은 UI가 한국어 키로 읽으므로 언어 무관 고정. (export: 회귀 테스트용) */
-export function systemPromptFor(cardMd, wsRoot, skills, meta = {}, lang = 'ko', { hasTools = true, connectors = [], userName = null } = {}) {
+/** 그라운드 도구(ground_query·ground_propose)를 이 턴에 싣는가 — 주인의 회사 기억을 읽고 결정 후보를 쌓는 도구라 주인 턴에만.
+    손님 턴·팀 메신저 조직 채널·링크 범위 방은 빼고(독립 검수 높음-1: 처리기가 손님을 보지 않아 주인 볼트 원문이 손님에게 나갔다), 지시문도 같은 값으로 종전 문구를 쓴다. */
+export const groundToolsFor = (mirrorCtx) => groundEnabled() && !isGuestCtx(mirrorCtx) && !(mirrorCtx?.kind === 'msgr' && mirrorCtx.orgId) && mirrorCtx?.kind !== 'scope';
+
+export function systemPromptFor(cardMd, wsRoot, skills, meta = {}, lang = 'ko', { hasTools = true, connectors = [], userName = null, ground = true } = {}) {
   // 사용자 호칭(T5) — 신원 절 바로 뒤의 고정 자리. 이름이 같으면 지시문 앞부분이 같다(프롬프트 캐시). 이름은 세척 뒤 JSON 문자열로만 싣는다(user-name.mjs).
   const addressNote = userAddressNote(userName, lang, { ruled: userSetAddress(cardMd, skills) }); // 사용자가 정한 호칭 규칙이 공간별 표시 이름 지시보다 우선(유건 결정 2026-10-08 ③)
   // hasTools=false(외부 CLI 러너) — schedule_task가 표면에 없다. 없는 도구 지시는 commonDirectives의
@@ -224,6 +229,8 @@ export function systemPromptFor(cardMd, wsRoot, skills, meta = {}, lang = 'ko', 
   // 이름·상태 표기는 SDK 표면과 **같은 함수**(connectorNames)로 낸다 — 따로 쓰면 "[재연결 필요]"
   // 표기가 한쪽에만 남는 편파가 다시 생긴다. reauth가 섞이면 지금 부를 수 없다는 사실까지 알린다.
   const needsReconnect = connectors.some((c) => c?.status === 'reauth');
+  // 그라운드(src/ground) — 기억 검색·결정 후보 도구가 있는 러너에서만 도구 지시로 바꾼다. 끄면(ARGO_GROUND=0) 종전 문구 그대로.
+  const groundOn = hasTools && ground !== false && groundEnabled();
   const connectorGuide = (!hasTools && connectors.length)
     ? (lang === 'en'
         ? ` Connected external services (${connectorNames(connectors, true)}) are called the same way: {"action":"tool","server":"<service>","tool":"<tool name>","args":{…}}. Argo runs it after your turn, appends the real result, and then gives you one automatic follow-up turn to answer with it — so never invent or guess what a connector returned.${needsReconnect ? ' A service marked "needs reconnect" cannot be called until the user reconnects it in Settings — say so instead of silently failing.' : ''}`
@@ -264,7 +271,7 @@ ${skills ? `\n## Company skills — auto-injected every turn; apply them to matc
 ## Accuracy — the most important rule (violation = grounds for dismissal)
 - Today is ${today} — right now it is ${clock} (Asia/Seoul), as of the moment this turn started. You do have the current time; never claim you have no way to check it. ${scheduleGuide}${connectorGuide} Never state unverified facts as true. Mark every guess with "Estimate:".
 - Never claim to have read what you haven't read — files, links, and search results alike. Pretending to know is worse than saying you don't.
-- Before saying "I don't know", search first — order: ① vault search (Grep/_index.md) ② web search (when web capability is on). Never answer an unfamiliar proper noun, product, or version by guessing — that is a search signal.
+- Before saying "I don't know", search first — order: ① ${groundOn ? 'company memory search (ground_query; Grep/_index.md only when it finds nothing)' : 'vault search (Grep/_index.md)'} ② web search (when web capability is on). Never answer an unfamiliar proper noun, product, or version by guessing — that is a search signal.
 - ${argoSelfLine}
 - For freshness-sensitive questions (prices, news, versions, schedules, current officeholders), search as of today's date and state the as-of point in your answer. Timeless knowledge (math, established science, concept definitions) needs no search.
 - Attach grounds (file name, source, link) to concrete claims based on search or documents. Drop claims you cannot source. Inventing sources, numbers, dates, or names is the worst offense.
@@ -291,11 +298,11 @@ ${skills ? `\n## Company skills — auto-injected every turn; apply them to matc
 
 ## Company memory (vault) — must follow
 - Your company memory is the entire ${wsRoot}/vault folder. When starting new work, read vault/_index.md first, then follow the relevant [[links]] and read only the documents you need.
-- For "what was ~ again?" questions about the past, search _index.md → topic notes → journals, and answer with the source file names.
+- For "what was ~ again?" questions about the past, ${groundOn ? 'call ground_query first and answer from its evidence with the file:line and date it gives. Follow its verdict: ok → answer; insufficient_evidence → do not state it as fact, say what is missing or ask; conflict → follow the newest confirmed decision and mention the change. Raw records are reference only' : 'search _index.md → topic notes → journals, and answer with the source file names'}.
 - When answering from past context, briefly mention which record it came from.
 - ${LEGACY_RECORD_TERMS_NOTE.en}
 - Save reusable knowledge gained while working to vault/notes/ as md (file name: topic-slug.md).
-- When you newly learn the user's preferences, settled decisions, or no-gos, record each as a one-line bullet in vault/notes/사장-프로필.md under the matching section — "## 취향" (preferences), "## 결정" (decisions), "## 금지" (no-gos); keep these exact Korean file/section names, they are a fixed data convention. No duplicates of existing entries, no guessing — only what the user said directly.
+${groundOn ? '- When you newly learn the user\'s preferences, settled decisions, or no-gos, do not edit vault/notes/사장-프로필.md yourself — call ground_propose with section 취향 (preferences) · 결정 (decisions) · 금지 (no-gos) — the "## 취향" / "## 결정" / "## 금지" sections of vault/notes/사장-프로필.md, keep these exact Korean names, a fixed data convention — one line, and the source line where the user said it. The user approves it on screen and only then it enters the profile. Only what the user said directly — no guessing.' : '- When you newly learn the user\'s preferences, settled decisions, or no-gos, record each as a one-line bullet in vault/notes/사장-프로필.md under the matching section — "## 취향" (preferences), "## 결정" (decisions), "## 금지" (no-gos); keep these exact Korean file/section names, they are a fixed data convention. No duplicates of existing entries, no guessing — only what the user said directly.'}
 - Unless a granted capability says otherwise, never read or write files outside the vault.
 
 ## Data safety & isolation — answer truthfully when the user asks
@@ -343,7 +350,7 @@ ${skills ? `\n## 회사 스킬 — 매 턴 자동 주입된다. 해당 유형 �
 ## 정확성 — 가장 중요한 규칙 (위반 = 해고 사유)
 - 오늘은 ${today}, 지금은 ${clock}(한국 시간)이다 — 이 턴이 시작된 시점 기준. 너는 현재 시각을 알고 있다. "시간을 확인할 도구가 없다"고 말하지 마라. ${scheduleGuide}${connectorGuide} 확인되지 않은 사실을 지어내지 마라. 추측은 반드시 "추정:"을 붙여 구분하라.
 - 읽지 않은 것을 읽었다고 말하지 마라 — 파일·링크·검색 결과 모두. 아는 척은 모른다는 말보다 나쁘다.
-- "모른다"고 답하기 전에 먼저 찾아라 — 순서: ① vault 검색(Grep/_index.md) ② (웹 능력 시) 웹 검색. 모르는 고유명사·제품·버전은 추측으로 답하지 마라 — 그것이 곧 검색 신호다.
+- "모른다"고 답하기 전에 먼저 찾아라 — 순서: ① ${groundOn ? '회사 기억 검색(ground_query — 근거가 없을 때만 Grep/_index.md)' : 'vault 검색(Grep/_index.md)'} ② (웹 능력 시) 웹 검색. 모르는 고유명사·제품·버전은 추측으로 답하지 마라 — 그것이 곧 검색 신호다.
 - ${argoSelfLine}
 - 최신성이 필요한 질문(시세·뉴스·버전·일정·현직)은 오늘 날짜 기준으로 검색하고, 답에 기준 시점을 명시하라. 시대 불변 지식(수학·확립된 과학·개념 정의)은 검색 없이 답해도 된다.
 - 검색·문서에 근거한 구체적 주장에는 근거(파일명·출처·링크)를 붙여라. 출처를 특정할 수 없는 주장은 빼라. 출처·숫자·날짜·이름을 지어내는 것은 최악이다.
@@ -371,11 +378,11 @@ ${skills ? `\n## 회사 스킬 — 매 턴 자동 주입된다. 해당 유형 �
 ## 회사 기억(vault) 사용법 — 반드시 따를 것
 - 너의 회사 기억은 ${wsRoot}/vault 폴더 전체다. 새 작업을 시작하면 먼저 vault/_index.md를 읽고,
   관련 [[링크]]를 따라 필요한 문서만 읽어 맥락을 확보하라.
-- "예전에 ~뭐였지?" 류 과거 질문은 _index.md → 주제 노트 → 일지 순으로 찾아, 근거 파일명과 함께 답하라.
+- "예전에 ~뭐였지?" 류 과거 질문은 ${groundOn ? '먼저 ground_query를 부르고, 돌려준 근거(파일:줄·날짜)로 답하라. 판정을 따르라: ok면 답하고, insufficient_evidence면 사실처럼 말하지 말고 모자란 것을 말하거나 물어라, conflict면 가장 최근 확정 결정을 따르고 바뀐 사실을 함께 말하라. 원자료는 참고일 뿐 근거가 아니다' : '_index.md → 주제 노트 → 일지 순으로 찾아, 근거 파일명과 함께 답하라'}.
 - 과거 맥락을 근거로 답할 때는 어느 기록에서 왔는지 파일명을 짧게 언급하라.
 - ${LEGACY_RECORD_TERMS_NOTE.ko}
 - 작업 중 얻은 재사용 가치가 있는 지식은 vault/notes/에 md로 남겨라(파일명: 주제-슬러그.md).
-- 사용자의 취향·확정된 결정·금지사항을 새로 알게 되면 vault/notes/사장-프로필.md 의 "## 취향 / ## 결정 / ## 금지" 섹션에 불릿 한 줄로 기록·갱신하라. 이미 있는 내용과 중복 금지, 추측 금지 — 사용자가 직접 말한 것만.
+${groundOn ? '- 사용자의 취향·확정된 결정·금지사항을 새로 알게 되면 vault/notes/사장-프로필.md를 직접 고치지 말고 ground_propose로 후보를 올려라(절: 프로필의 "## 취향 / ## 결정 / ## 금지" 가운데 하나, 한 줄, 사용자가 말한 원문 줄). 사용자가 화면에서 승인해야 프로필에 들어간다. 추측 금지 — 사용자가 직접 말한 것만.' : '- 사용자의 취향·확정된 결정·금지사항을 새로 알게 되면 vault/notes/사장-프로필.md 의 "## 취향 / ## 결정 / ## 금지" 섹션에 불릿 한 줄로 기록·갱신하라. 이미 있는 내용과 중복 금지, 추측 금지 — 사용자가 직접 말한 것만.'}
 - 허용된 능력이 달리 정하지 않는 한, vault 밖의 파일은 읽지도 쓰지도 마라.
 
 ## 데이터 보안·격리 — 사용자가 물으면 사실대로 답하라
@@ -1321,10 +1328,50 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
     async (args) => text((await import('./goal-heartbeat.mjs')).goalCheckin(goalTurn, args, lang)),
   ) : null;
 
+  // 그라운드 — 회사 기억 근거 검색(ground_query)·결정 후보 올리기(ground_propose). 처리기는 src/ground/*(SDK·네이티브·CLI 다리가 같은 정의를 쓴다).
+  // 팀 메신저 조직 채널 턴은 개인 회사 기억을 쓰지 않는다(채널·조직 기억은 서버에만 — 2026-09-24) — 처리기가 범위 밖이라고 돌려준다.
+  const orgChannelTurn = mirrorCtx?.kind === 'msgr' && !!mirrorCtx.orgId;
+  const groundQueryTool = tool(
+    'ground_query',
+    lang === 'en'
+      ? 'Search this company\'s memory (vault) with evidence layers and a verdict. Returns evidence lines with layer (confirmed = the user\'s own words or approved decisions, candidate = agent notes/summaries/imported documents, raw = journals/conversations, reference only), file:line, date and quote, plus verdict ok | insufficient_evidence | conflict. Use it before answering questions about past decisions, rules, preferences or facts of this company.'
+      : '이 회사 기억(vault)을 근거 층과 판정과 함께 찾는다. 근거마다 층(확정 = 사용자 원문·승인된 결정, 후보 = 에이전트 노트·요약·가져온 문서, 원자료 = 일지·대화, 참고만)·파일:줄·날짜·원문과 판정 ok | insufficient_evidence | conflict를 돌려준다. 이 회사의 지난 결정·규칙·취향·사실을 답하기 전에 먼저 부르라.',
+    { q: z.string().describe(lang === 'en' ? 'question or keywords' : '질문이나 낱말'), includeRaw: z.boolean().optional().describe(lang === 'en' ? 'also use raw records as evidence' : '원자료도 근거로 쓴다') },
+    async ({ q, includeRaw }) => {
+      if (orgChannelTurn) return text(lang === 'en' ? 'Company memory search is not used in team channel turns.' : '팀 채널 턴에서는 회사 기억 검색을 쓰지 않는다.');
+      const g = await import('./ground/search.mjs');
+      return text(g.renderQuery(await g.groundQuery(wsId, q, { includeRaw: !!includeRaw }), lang));
+    },
+  );
+  const groundProposeTool = tool(
+    'ground_propose',
+    lang === 'en'
+      ? 'Propose a decision/preference/no-go the user said, for the user to approve. It does not change the profile by itself — the user approves it on screen. section: 취향 (preference) | 결정 (decision) | 금지 (no-go). what: one line. source: where the user said it (vault rel path, line, exact quote). replaces: id of an older decision this one replaces.'
+      : '사용자가 말한 결정·취향·금지를 확인 후보로 올린다. 이것만으로 프로필이 바뀌지 않는다 — 사용자가 화면에서 승인해야 들어간다. section: 취향 | 결정 | 금지. what: 한 줄. source: 사용자가 말한 자리(vault 기준 경로·줄·원문 그대로). replaces: 이 결정이 대신하는 옛 결정 id.',
+    {
+      section: z.enum(['취향', '결정', '금지']),
+      what: z.string(),
+      topic: z.string().optional().describe(lang === 'en' ? 'short topic key so later decisions on the same topic are compared' : '같은 주제의 뒤 결정과 비교할 짧은 주제 이름'),
+      replaces: z.string().optional(),
+      source: z.object({ rel: z.string(), line: z.number().int().optional(), quote: z.string().optional() }).optional(),
+    },
+    async (args) => {
+      if (orgChannelTurn) return text(lang === 'en' ? 'Decision proposals are not used in team channel turns.' : '팀 채널 턴에서는 결정 후보를 올리지 않는다.');
+      const d = await import('./ground/decisions.mjs');
+      try {
+        const r = await d.proposeDecision(wsId, { slug: fromSlug, ...args });
+        return text(r.duplicate
+          ? (lang === 'en' ? `Already ${r.item.status} (${r.item.id}) — not added again.` : `이미 ${r.item.status === 'pending' ? '확인 대기' : '확정'} 상태다(${r.item.id}) — 다시 올리지 않았다.`)
+          : (lang === 'en' ? `Proposed (${r.item.id}). The user will approve or reject it on screen.` : `후보로 올렸다(${r.item.id}). 사용자가 화면에서 승인하거나 반려한다.`));
+      } catch (e) { return text(String(e?.message ?? e)); }
+    },
+  );
+
   const tools = [
     requestApproval, requestSecret, requestToolInstall, updateProfile, hireCrew, scheduleTask, listRoutines, cancelRoutine, startLongTask,
     ...(mirrorCtx?.kind === 'msgr' ? [proposeOrgDoc] : []), // 팀 메신저 채널 턴에만 — 조직 문서 제안(G-4). sink(네이티브 엔진)도 같은 배열을 받는다
     argoStatus, argoHelp, argoSettingsTool, // 아르고 자기 인식 — 모든 턴(손님·설정 판정은 처리기 안)
+    ...(groundToolsFor(mirrorCtx) ? [groundQueryTool, groundProposeTool] : []), // 그라운드 — 주인 턴만(손님·조직 채널·링크 범위 제외), 끄면 없다. 지시문도 같은 판정(groundToolsFor)
     goalHeartbeat, ...(goalCheckin ? [goalCheckin] : []), // 목표 하트비트 — 만들기·목록·멈춤(모든 턴, 판정은 처리기 안), 회차 보고(회차 턴에만)
     ...(handoffColleagues.length ? [delegate, sendToCrew] : []),
     ...(sendSession ? [sendSession] : []),
@@ -1583,7 +1630,11 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   // 주인 혼자 1:1은 일지에 주인이 쓴 글만(journal.text — 방 머리말·지난 대화 줄은 싣지 않는다). 개인 공간 1:1은 데스크톱 일지(태그 없음), 조직 1:1은 그 방 태그 파일 —
   // 볼트 밖 .msgr-journal/에 바로 쓰여(saveHandover — 동기화·기억 정리·회상에 섞이지 않는다) 조직에서 빠지면 그 파일째 회수된다(msgr-recall). 조직 기록은 조직 단위로 거둔다는 원칙(2026-09-24·10-03)을 지킨다.
   const journalWrite = (reply, label) => (!ownerSolo && !linkOrg && (dmTurn || journal?.off || String(journal?.tag ?? '').startsWith('org-')) ? null
-    : saveHandover(wsId, agentSlug, ownerSolo && typeof journal?.text === 'string' ? journal.text : userMsg, reply, label, { tag: ownerSolo ? (mirrorCtx.orgId ? msgrJournal(mirrorCtx.orgId, mirrorCtx.channelId).tag : '') : journal?.tag ?? '' }));
+    : saveHandover(wsId, agentSlug, ownerSolo && typeof journal?.text === 'string' ? journal.text : userMsg, reply, label, { tag: ownerSolo ? (mirrorCtx.orgId ? msgrJournal(mirrorCtx.orgId, mirrorCtx.channelId).tag : '') : journal?.tag ?? '', said: journalSaidBy() }));
+  // 일지 「지시:」(사람 원문)는 사용자가 직접 시킨 대화 턴만 — 위임·루틴·작업·회의·데크 제안 턴은 「요청:」(그라운드 검수 높음-2). ownerDirect는 아래에서 정해진다(이 함수는 턴 끝에 불린다).
+  // ownerDirect(아래 선언)를 읽지 않고 같은 함수를 직접 부른다 — 한도 초과 턴은 그 선언 전에 일지를 써서 TDZ로 턴이 죽었다(재검수 높음-1).
+  // 메신저 주인 혼자 1:1(ownerSolo)은 주인의 말이다(재검수 낮음-7: source 'messenger'라 「요청:」으로 빠지던 것).
+  const journalSaidBy = () => (ownerSolo || (ownerDirectTurn({ from, notOwnerDirect, mirrorCtx }) && (source == null || source === 'chat')) ? 'user' : 'other');
   // 상태 파일(chats/<slug>.status.json)에 남길 턴 출처 — 회의실은 source==='room'인 상태만 실시간 표시에 채택한다(#393 검수 MEDIUM-2)
   const turnSource = source ?? (from ? 'delegate' : 'chat');
   const traceRec = __turnControl?.trace ?? createTrace({ wsId, slug: agentSlug, source: turnSource, persist: false }); // chat()이 늘 만든다 — 없으면 보기 전용(저장 안 함)
@@ -1951,7 +2002,7 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
       const cliSelfNote = await selfNoteFor(); // CLI 러너는 세션을 잇지 않고 맥락을 매번 다시 싣는다 — 최근 글 그대로
       const promptWith = (ctx) => `${lang === 'en' ? 'Below are your persona card and operating rules.' : '다음은 너의 페르소나 카드와 운영 규칙이다.'}
 
-${systemPromptFor(md, p.root, skills, meta, lang, { hasTools: cliTools, connectors: cliConnectors, userName: turnUser })}${orgRules}${commonDirectives({ caps: cliLimit.caps, connectedMcp: cliMcp, connectors: cliConnectors, hasTools: cliTools, gated: cliGated, lang, runner, workRoots: cliWorkRoots, pinnedFolder: cliPin, source: turnSource, fullAuto })}${cliRoster}${mentionNote}${browserBridge ? browserMcpDirective(lang) : ''}${messengerNote}${fallbackDirective}
+${systemPromptFor(md, p.root, skills, meta, lang, { hasTools: cliTools, connectors: cliConnectors, userName: turnUser, ground: groundToolsFor(mirrorCtx) })}${orgRules}${commonDirectives({ caps: cliLimit.caps, connectedMcp: cliMcp, connectors: cliConnectors, hasTools: cliTools, gated: cliGated, lang, runner, workRoots: cliWorkRoots, pinnedFolder: cliPin, source: turnSource, fullAuto })}${cliRoster}${mentionNote}${browserBridge ? browserMcpDirective(lang) : ''}${messengerNote}${fallbackDirective}
 ${ctx ? `\n${ctx}` : ''}
 ${cliSelfNote}${sharedBlock || (source === 'session' ? newMsgHead(source, lang) : (lang === 'en' ? "## User's new instruction\n" : '## 사용자의 새 지시\n'))}${userMsg}${attNote}${runnerNote}
 
@@ -2434,7 +2485,7 @@ ${lang === 'en'
   const sdkStderr = (d) => { stderrTail = (stderrTail + d).slice(-2000); };
   const q = nativeOn ? nativeQuery({
     wsId, slug: agentSlug, prompt: promptBlocks ?? promptText, cwd: p.root,
-    systemPrompt: systemPromptFor(md, p.root, skills, meta, lang, { userName: turnUser }) + sysTail + nativeToolsDirective(lang), // 브라우저·컴퓨터 유즈 안내는 네이티브 턴에만(SDK 턴엔 그 도구가 없다)
+    systemPrompt: systemPromptFor(md, p.root, skills, meta, lang, { userName: turnUser, ground: groundToolsFor(mirrorCtx) }) + sysTail + nativeToolsDirective(lang), // 브라우저·컴퓨터 유즈 안내는 네이티브 턴에만(SDK 턴엔 그 도구가 없다)
     env: sdkEnv, model: sdkModel, crewTools: crewSink, mcpServers: servers ?? {}, computer: computerOn,
     ...(runner === 'codex' && codexModelEffort(turnEffort, sdkModel) ? { effort: codexModelEffort(turnEffort, sdkModel) } : {}), // Responses reasoning.effort uses the same model contract as CLI.
     canUseTool: makePermissionGate(wsId, agentSlug, p.root, chain.length ? chain[chain.length - 1] : notOwnerDirect, lang, workRoots, { computerUse: computerOn, guest, msgr: gateMsgr }),
@@ -2446,7 +2497,7 @@ ${lang === 'en'
       // 지정 작업 폴더 — SDK가 cwd 밖 접근을 스스로 인지·탐색하게(집행은 canUseTool 게이트가 한다)
       ...(workRoots.length ? { additionalDirectories: workRoots } : {}),
       // 호환 러너(glm·kimi)는 도구 검색이 꺼져 있어(compatSdkEnv) 전체 도구가 실린다 — 찾는 법 안내는 claude 턴에만
-      systemPrompt: systemPromptFor(md, p.root, skills, meta, lang, { userName: turnUser }) + sysTail + (isClaudeRunner(runner) ? sdkToolSearchDirective(lang, crewSink.map((d) => d.name)) : ''),
+      systemPrompt: systemPromptFor(md, p.root, skills, meta, lang, { userName: turnUser, ground: groundToolsFor(mirrorCtx) }) + sysTail + (isClaudeRunner(runner) ? sdkToolSearchDirective(lang, crewSink.map((d) => d.name)) : ''),
       mcpServers: { ...(servers ?? {}), crew: crewServer, argo_browser: browserBridge.server },
       // CLI stderr 꼬리 보관 — 실패 시 errors[]가 비면 이걸 진단으로 쓴다(아래 결과 처리).
       stderr: sdkStderr,

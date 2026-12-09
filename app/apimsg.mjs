@@ -67,6 +67,18 @@ export const API_MSG = {
   routine_verify_path_relative: { status: 400, ko: '완료 조건 경로는 회사 기억 안 상대경로만', en: 'Completion-check paths must be relative paths inside the company memory' },
   routine_verify_path_traversal: { status: 400, ko: '완료 조건 경로에 상위 탈출(..) 금지', en: 'Completion-check paths cannot go up a folder (..)' },
   routine_verify_files_max: { status: 400, ko: '완료 조건 파일은 5개까지', en: 'At most 5 completion-check files' },
+  // 그라운드 — 기억 트리·결정 확인(app/api/companies/[ws]/ground, src/ground/*, 2026-12-09) — ko는 엔진 문장 그대로
+  ground_path_invalid: { status: 400, ko: '기억 폴더 밖이거나 쓸 수 없는 경로입니다', en: 'This path is outside the memory folder or cannot be used' },
+  ground_dir_not_found: { status: 404, ko: '폴더를 찾을 수 없습니다', en: 'Folder not found' },
+  ground_file_not_found: { status: 404, ko: '파일을 찾을 수 없습니다', en: 'File not found' },
+  ground_tree_failed: { status: 500, ko: '기억 폴더를 읽지 못했습니다 — 잠시 후 다시 열어 주세요', en: 'Could not read the memory folder — please open it again shortly' },
+  ground_bad_request: { status: 400, ko: '요청 형식이 올바르지 않습니다', en: 'The request is not in the right format' },
+  ground_decision_not_found: { status: 404, ko: '결정을 찾을 수 없습니다', en: 'Decision not found' },
+  ground_decision_state: { status: 409, ko: '지금 상태에서는 할 수 없는 동작입니다', en: 'This action is not possible in the current state' },
+  ground_what_invalid: { status: 400, ko: '결정 문장은 1~300자여야 합니다', en: 'The decision text must be 1 to 300 characters' },
+  ground_section_invalid: { status: 400, ko: '절은 취향·결정·금지 가운데 하나여야 합니다', en: 'The section must be one of preference, decision, or no-go' },
+  ground_decisions_failed: { status: 500, ko: '결정 목록을 처리하지 못했습니다 — 잠시 후 다시 시도해 주세요', en: 'Could not process the decision list — please try again shortly' },
+  ground_off: { status: 404, ko: '이 기능은 꺼져 있습니다', en: 'This feature is turned off' },
   // 홈 모듈 할 일·대기 작업(app/api/companies/[ws]/todos, src/todos.mjs, 2026-12-08) — ko는 엔진 문장 그대로
   todo_op_invalid: { status: 400, ko: '알 수 없는 동작입니다', en: 'Unknown action' },
   todo_bad_request: { status: 400, ko: '요청 형식이 올바르지 않습니다', en: 'The request is not in the right format' },

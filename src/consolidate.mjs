@@ -227,7 +227,7 @@ export async function consolidateMemory(wsId) {
   }
   for (const n of all.slice(0, NOTE_CAP)) {
     if (!n.title?.trim() || !n.content?.trim()) continue;
-    const { file } = await saveNote(wsId, n.title, n.content, { merge: true });
+    const { file } = await saveNote(wsId, n.title, n.content, { merge: true, source: 'crew_summary' }); // 그라운드 — 정리 결과는 후보 층
     await appendSourceLinks(file, sources.slice(0, SOURCE_LINK_CAP)); // 이 결론의 근거 일지 — 드릴다운 경로(섹션 파서 경유)
     written.push(n.title.trim());
   }

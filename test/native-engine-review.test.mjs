@@ -92,7 +92,7 @@ test('C1. Grep glob 우회 봉쇄 — 금고·타사 워크스페이스·홈 자
 test('H1. 크루 도구 노출 집합 = SDK 최종 등재 배열 — 동료 0·커넥터 0이면 delegate·send_to_crew·use_connector 부재, 동료 있으면 등재', async () => {
   await company('rv-h1');
   const sink0 = []; makeCrewServer('rv-h1', 'seoyun', '서윤', [], 0, [], null, 'ko', [], '', sink0);
-  assert.deepEqual(sink0.map((d) => d.name).sort(), ['argo_help', 'argo_settings', 'argo_status', 'cancel_routine', 'goal_heartbeat', 'hire_crew', 'list_routines', 'request_approval', 'request_secret', 'request_tool_install', 'schedule_task', 'start_long_task', 'update_profile'], '기본 13종만(비밀 값 요청 request_secret 2026-12-09 추가, 예약 조회·취소·아르고 자기 인식·목표 하트비트 포함 — goal_checkin은 회차 턴에만. 주인 일정 calendar는 오피스 커넥터로 옮겨 본체에서 지움, 2026-10-13)');
+  assert.deepEqual(sink0.map((d) => d.name).sort(), ['argo_help', 'argo_settings', 'argo_status', 'cancel_routine', 'goal_heartbeat', 'ground_propose', 'ground_query', 'hire_crew', 'list_routines', 'request_approval', 'request_secret', 'request_tool_install', 'schedule_task', 'start_long_task', 'update_profile'], '기본 15종만(그라운드 기억 검색·결정 후보 ground_query·ground_propose 2026-12-09 추가 — 주인 턴만, 비밀 값 요청 request_secret 2026-12-09 추가, 예약 조회·취소·아르고 자기 인식·목표 하트비트 포함 — goal_checkin은 회차 턴에만. 주인 일정 calendar는 오피스 커넥터로 옮겨 본체에서 지움, 2026-10-13)');
   const sink1 = []; makeCrewServer('rv-h1', 'seoyun', '서윤', [{ slug: 'jun', name: '준', role: 'dev' }], 0, [], null, 'ko', [], '', sink1);
   assert.ok(sink1.some((d) => d.name === 'delegate') && sink1.some((d) => d.name === 'send_to_crew'), '동료가 있으면 위임·쪽지 등재');
   assert.ok(!sink1.some((d) => d.name === 'use_connector'), '커넥터 0이면 use_connector 부재');

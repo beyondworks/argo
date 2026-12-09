@@ -1,6 +1,8 @@
 // 회사의 뇌(vault) — 기둥 4. 3층 구조: 일지(journal, 턴 원본 append) → 주제 노트(notes, 정제된 단일 진실)
 // → 정리 데몬(consolidate)이 매일 일지를 주제 노트로 통합한다. 자동 [[링크]] + 인덱스 갱신.
 // 스파이크: TF-IDF 코사인 유사도(무의존). 프로덕션: pgvector 임베딩으로 교체(인터페이스 동일).
+import { groundEnabled, SOURCES } from './ground/core.mjs'; // 그라운드 출처 머리말(S2)
+import { recordHuman } from './ground/human.mjs'; // 사람 원문 기록(확정 층의 유일한 근거)
 import { readFile, readdir, appendFile, mkdir, stat, utimes, rename, copyFile, constants as fsc } from 'node:fs/promises';
 import { writeJsonAtomic } from './jsonstore.mjs';
 import { existsSync } from 'node:fs';
@@ -183,7 +185,7 @@ export async function appendSourceLinks(file, rels) {
 
 /** 턴 핸드오버 — 크루별 하루 1파일 일지에 append(원수 층). 링크·정제는 정리 데몬이 맡는다.
     조직 태그(org-…) 일지는 처음부터 볼트 밖 .msgr-journal/에 쓰고 null을 돌려준다 — 볼트 문서가 아니라 화면 칩·활동 링크로 열 일지가 없다(아래 orgCopy). */
-export async function saveHandover(wsId, agentSlug, userMsg, reply, label = agentSlug, { tag = '' } = {}) {
+export async function saveHandover(wsId, agentSlug, userMsg, reply, label = agentSlug, { tag = '', said = 'user' } = {}) {
   const p = paths(wsId);
   const now = new Date();
   // 일지 날짜·시각은 사용자 로컬 기준 — UTC 혼용 시 저녁 턴이 어제 일지에 적힌다
@@ -203,14 +205,23 @@ export async function saveHandover(wsId, agentSlug, userMsg, reply, label = agen
   // 장문 응답은 절단 표시를 남긴다 — 표시 없이 자르면 크루·정리 데몬이 잘린 걸 완전한 기록으로 오인한다
   const full = reply.trim();
   const body = full.length > 1500 ? `${full.slice(0, 1500).trim()}\n…(길이 초과로 생략 — 전체 ${full.length}자, 원문은 대화 스레드에)` : full;
+  // said = 이 턴의 글을 누가 했나. 'user'(사용자가 직접 시킨 턴)만 「지시:」로 쓰고 사람 원문 기록(그라운드 확정 층)을 남긴다.
+  // 위임·루틴·작업·회의 턴은 「요청:」 — 동료·루틴이 만든 글이 사용자 원문으로 둔갑하지 않게(그라운드 독립 검수 높음-2, 2026-12-09).
+  const human = said === 'user' && groundEnabled();
+  const lead = said === 'user' ? '지시' : '요청';
   const section = `\n## ${hm} — ${gist}
 
-지시: ${userMsg.trim()}
+${lead}: ${userMsg.trim()}
 
 ${body}
 `;
-  await appendFile(file, maskSecretValues(head + section)); // 에이전트가 값을 답에 옮겨도 일지(기억 원수 층·동기화 대상)에는 가린 글만
+  const masked = maskSecretValues(head + section);
+  await appendFile(file, masked); // 에이전트가 값을 답에 옮겨도 일지(기억 원수 층·동기화 대상)에는 가린 글만
   if (orgCopy) return null; // 볼트 색인(_index.md)에 넣지 않는다
+  if (human) { // 파일에 실제로 들어간(가린 뒤) 지시 줄 본문을 기록한다 — 검색이 같은 줄을 다시 찾아 대조한다
+    const line = masked.split('\n').find((l) => l.startsWith('지시:'))?.replace(/^지시:\s*/, '') ?? '';
+    await recordHuman(wsId, `journal/${basename(file)}`, line).catch((e) => console.error('[argo] 사람 원문 기록 실패:', e?.message ?? e));
+  }
   await updateIndex(wsId);
   return { file, linked: [] };
 }
@@ -284,7 +295,7 @@ export function noteSlug(title) {
 /** 주제 노트 저장 — 주제당 1파일이 단일 진실. 같은 슬러그면 갱신(updated 갱신), 링크는 자동.
     create=true(신규 작성 액션)면 슬러그 충돌 시 기존 노트를 덮지 않고 접미 번호(-2,-3…)로 분리 저장한다
     — 서로 다른 주제가 같은 정규화 슬러그로 수렴해 앞 노트를 조용히 파괴하던 기억 유실 방지. */
-export async function saveNote(wsId, title, content, { merge = false, create = false } = {}) {
+export async function saveNote(wsId, title, content, { merge = false, create = false, source = null } = {}) {
   const p = paths(wsId);
   await mkdir(p.notes, { recursive: true });
   const base = noteSlug(title);
@@ -301,7 +312,13 @@ export async function saveNote(wsId, title, content, { merge = false, create = f
     if (noteBody(old) !== cur.body.trim()) await keepNoteHistory(p.notes, slug, file); // 본문이 바뀔 때만 사본(같은 본문 재저장은 사본 없음)
   }
   const links = { 근거: [...kept.근거, ...cur.links.근거], 관련: [...kept.관련, ...cur.links.관련] };
-  await writeJsonAtomic(file, `---\nupdated: ${localDay()}\n---\n# ${title.trim()}\n\n${cur.body.trim()}\n${renderLinkSections(links)}`);
+  // 그라운드 출처(S2) — 누가 쓴 글인지 머리말에 남긴다: 사용자가 화면에서 쓴 노트 human_original, 기억 정리(consolidate) crew_summary.
+  // 이 줄은 지금 쓰는 파일에만 붙는다(옛 파일은 고치지 않고 경로로 층을 추론 — src/ground/core.mjs). 끄면(ARGO_GROUND=0) 종전 머리말 그대로.
+  const ground = groundEnabled() && SOURCES.includes(source) ? `source: ${source}\nsaid_at: ${new Date().toISOString()}\n` : '';
+  await writeJsonAtomic(file, `---\nupdated: ${localDay()}\n${ground}---\n# ${title.trim()}\n\n${cur.body.trim()}\n${renderLinkSections(links)}`);
+  if (ground && source === 'human_original') { // 사용자가 화면에서 쓴 노트 — 본문 해시를 사람 원문으로 기록(그라운드 확정 층의 근거)
+    await recordHuman(wsId, `notes/${slug}.md`, noteBody(await readFile(file, 'utf8')), 'doc').catch((e) => console.error('[argo] 사람 원문 기록 실패:', e?.message ?? e));
+  }
   const linked = await autoLink(wsId, file);
   return { file, linked };
 }
