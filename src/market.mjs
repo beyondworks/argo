@@ -229,6 +229,30 @@ const GMAIL_WRITE_TOOLS = Object.freeze([
   'mark_thread_spam', 'unmark_thread_spam', 'label_message', 'update_message_labels', 'unlabel_message',
   'apply_sensitive_message_label', 'trash_message', 'untrash_message', 'mark_message_spam', 'unmark_message_spam', 'create_label',
 ]);
+
+// 에이미와 같은 원격 MCP 커넥터(유건 2026-12-09 「커넥터에 현재 Aimee에 있는 목록 전부 적용해줘. …」 — 그룹웨어 커넥터는 뺀다).
+// 주소·읽기 전용 설정은 에이미 src/main/connectors/oauth-service.ts OAUTH_CONNECTORS(origin/main 4a3811da 115~149행)와 같다.
+// 실측(2026-12-09 무자격 프로브): 네 곳 모두 initialize에 401 + WWW-Authenticate resource_metadata, PRM·AS 메타데이터 공개, 동적 등록(registration_endpoint) 있음
+//   → 표준 모드(client_id 없이 PRM/DCR 자동). Notion scopes_supported=[default], Linear=[read, write], Sentry=[org:read …], Supabase=PRM 13개.
+// Supabase는 에이미처럼 read_only=true 주소이고 secrets:* 범위는 빼고 요청한다(에이미 dropScopes: /^secrets:/ — 프로젝트 비밀 값 읽기를 동의 화면에서 빼려는 것).
+// GitHub(api.githubcopilot.com/mcp/readonly)은 PRM의 인가 서버가 github.com/login/oauth이고 동적 등록이 없다(AS 메타데이터에 registration_endpoint 없음, 실측) —
+//   등록한 OAuth 앱의 client id·secret이 있어야 한다. 아르고용 GitHub OAuth 앱은 아직 없으므로 두 값의 환경 변수 **이름만** 싣고, 값이 없는 빌드에서는
+//   connectorReady가 false라 화면이 「준비 중」으로 그린다(누르면 실패하는 버튼 금지 — 위 등재 원칙).
+const SUPABASE_SCOPES = Object.freeze(['organizations:read', 'projects:read', 'projects:write', 'database:write', 'database:read', 'analytics:read',
+  'edge_functions:read', 'edge_functions:write', 'environment:read', 'environment:write', 'storage:read', 'storage:write']);
+const GITHUB_OAUTH = Object.freeze({ client_id_env: 'ARGO_CONNECTOR_GITHUB_CLIENT_ID', client_secret_env: 'ARGO_CONNECTOR_GITHUB_CLIENT_SECRET' });
+const AIMEE_REMOTE = (ko) => [
+  { id: 'notion', name: 'Notion', url: 'https://mcp.notion.com/mcp',
+    note: ko ? '노션 페이지·데이터베이스를 찾고 읽고 써요.' : 'Find, read and write Notion pages and databases.' },
+  { id: 'supabase', name: 'Supabase', url: 'https://mcp.supabase.com/mcp?read_only=true', scopes: SUPABASE_SCOPES,
+    note: ko ? 'Supabase 프로젝트·데이터베이스를 읽기 전용으로 봐요.' : 'Look at Supabase projects and databases, read-only.' },
+  { id: 'linear', name: 'Linear', url: 'https://mcp.linear.app/mcp',
+    note: ko ? 'Linear 이슈·프로젝트를 찾고 만들고 고쳐요.' : 'Find, create and update Linear issues and projects.' },
+  { id: 'sentry', name: 'Sentry', url: 'https://mcp.sentry.dev/mcp',
+    note: ko ? 'Sentry 오류와 이슈를 찾아봐요.' : 'Find and look at Sentry errors and issues.' },
+  { id: 'github', name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/readonly', scopes: ['repo', 'read:org', 'read:user'], oauth: GITHUB_OAUTH,
+    note: ko ? 'GitHub 저장소·이슈·PR을 읽기만 해요.' : 'Read GitHub repositories, issues and pull requests (read-only).' },
+];
 export const CONNECTOR_CATALOG = [
   {
     id: 'google-calendar',
@@ -264,6 +288,7 @@ export const CONNECTOR_CATALOG = [
     // 구글 '제한' 범위(gmail.modify) — 구글 검수(CASA) 전에는 콘솔의 테스트 사용자만 로그인된다. 거부되면 등록 안내를 보인다(connectors.mjs test_users_only).
     testUsersOnly: true,
   },
+  ...AIMEE_REMOTE(true),
 ];
 
 // 영어 미러 — 등재 시 **같은 id·같은 url·같은 scopes**로 짝을 맞춘다(name·note만 언어별).
@@ -296,6 +321,7 @@ export const CONNECTOR_CATALOG_EN = [
     // 구글 '제한' 범위(gmail.modify) — 구글 검수(CASA) 전에는 콘솔의 테스트 사용자만 로그인된다. 거부되면 등록 안내를 보인다(connectors.mjs test_users_only).
     testUsersOnly: true,
   },
+  ...AIMEE_REMOTE(false),
 ];
 
 /** 회사 언어 → 언어별 커넥터 카탈로그. en에 없는 id는 ko 항목으로 폴백(skill/mcp와 동일 관례). */
@@ -305,7 +331,7 @@ export function connectorCatalogFor(lang = 'ko') {
 }
 
 /** 디스커버리 모드 — 'fixed'(사전 등록 client_id: DCR 미지원 서버) | 'standard'(PRM/DCR 자동). */
-export const connectorMode = (item) => (item?.oauth?.client_id ? 'fixed' : 'standard');
+export const connectorMode = (item) => (item?.oauth?.client_id || item?.oauth?.client_id_env ? 'fixed' : 'standard');
 
 const CONNECTOR_ID_RE = /^[a-z0-9-]{1,32}$/;
 const strList = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string' && s.trim());
@@ -326,7 +352,11 @@ export function connectorCatalogItemErrors(item) {
   if (item.redirect_port !== undefined && !(Number.isInteger(item.redirect_port) && item.redirect_port >= 1024 && item.redirect_port <= 65535)) e.push('redirect_port'); // 고정 콜백 포트(등록한 redirect_uri와 정확히 맞춰야 하는 서버)
   if (item.oauth !== undefined) {
     const o = item.oauth;
-    if (!o || typeof o !== 'object' || typeof o.client_id !== 'string' || !o.client_id.trim()) e.push('oauth.client_id');
+    // client_id는 소스에 싣거나(공개 값 — 구글), 이름만 싣는다(client_id_env — 아직 앱이 없어 배포 환경이 넣을 값, 예: GitHub). 둘 중 하나.
+    const hasId = !!o && typeof o === 'object' && typeof o.client_id === 'string' && !!o.client_id.trim();
+    const hasIdEnv = !!o && typeof o === 'object' && o.client_id_env !== undefined;
+    if (!o || typeof o !== 'object' || (!hasId && !hasIdEnv) || (hasId && hasIdEnv)) e.push('oauth.client_id');
+    if (hasIdEnv && !/^ARGO_CONNECTOR_[A-Z0-9_]{1,48}$/.test(o.client_id_env)) e.push('oauth.client_id_env');
     // 이름만 허용 — 값이 들어오면(공백·특수문자 포함 문자열) 규칙에서 걸린다. 소스에 secret 박기 방지.
     // 접두사로 반경을 좁힌다 — 이름 형태만 보면 DATABASE_URL·AWS_SECRET_ACCESS_KEY 같은 무관한 env가
     // 통과하고, 그 값이 원격 AS의 토큰 엔드포인트로 전송된다(분리 검수 D2 실측). F4가 "규율 대신
@@ -353,9 +383,17 @@ export function connectorServerDef(item) {
     ...(item.redirect_port !== undefined ? { redirect_port: item.redirect_port } : {}),
     ...(item.testUsersOnly ? { testUsersOnly: true } : {}),
     ...(connectorMode(item) === 'fixed'
-      ? { oauth: { client_id: item.oauth.client_id, ...resolveClientSecret(item.oauth) } }
+      ? { oauth: { client_id: resolveClientId(item.oauth), ...resolveClientSecret(item.oauth) } }
       : {}),
   };
+}
+
+/** client id — 소스 값이 있으면 그것, 이름(client_id_env)만 있으면 실행 환경의 값. 이름은 있는데 값이 없으면 실패(조용히 퍼블릭으로 가지 않는다 — 아래와 같은 원칙). */
+function resolveClientId(oauth) {
+  if (oauth.client_id) return oauth.client_id;
+  const value = serverEnv(oauth.client_id_env);
+  if (!value) throw new Error(`커넥터 client id 환경변수 ${oauth.client_id_env}가 설정되지 않았습니다`);
+  return value;
 }
 
 /** 카탈로그의 환경변수 **이름**을 실행 환경의 값으로 바꾼다 — 소스에는 이름만 산다(검수 F4).
@@ -377,7 +415,8 @@ function resolveClientSecret(oauth) {
     미리 실으면 연결 버튼이 거짓말이 된다"(분리 검수 실측 2026-08-01: 어떤 빌드에서도 반드시 실패). */
 export function connectorReady(item) {
   const name = item?.oauth?.client_secret_env;
-  return !name || !!serverEnv(name); // resolveClientSecret과 같은 판정(구운 값 포함) — 둘이 갈라지면 버튼은 보이는데 누르면 실패한다
+  const idName = item?.oauth?.client_id_env; // client id도 이름만 있으면 같은 판정(resolveClientId)
+  return (!name || !!serverEnv(name)) && (!idName || !!serverEnv(idName)); // resolveClientSecret과 같은 판정(구운 값 포함) — 둘이 갈라지면 버튼은 보이는데 누르면 실패한다
 }
 
 /** 카탈로그 × 회사 연결 상태 병합(순수) — 설정 카드(US-6)가 그대로 그리는 목록. 시크릿은 애초에

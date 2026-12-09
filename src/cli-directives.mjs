@@ -103,6 +103,7 @@ const SAME_AS_TOOL = {
   mail: (d, c) => (c.name === 'send_to_crew' || c.name === 'delegate') && same(d.to, c.input?.to),
   schedule: (d, c) => c.name === 'schedule_task' && same(d.prompt, c.input?.prompt),
   tool: (d, c) => c.name === 'use_connector' && same(d.server, c.input?.server) && same(d.tool, c.input?.tool),
+  secret: (d, c) => c.name === 'request_secret' && same(d.name, c.input?.name),
 };
 export const handledByTool = (d, calls) => { const f = SAME_AS_TOOL[String(d?.action ?? '').toLowerCase()]; return !!f && (calls ?? []).some((c) => f(d, c)); };
 
@@ -194,6 +195,20 @@ export async function runDirectives(wsId, fromSlug, directives, { lang = 'ko', b
         }
         cnt.mail += cost; // 풀림도 배달 턴으로 잇는다 — 안 실으면 배달된 크루가 켜짐으로 돌아가 풀린 단계 상한이 한 번 더 못 간다
         notes.push(en ? `✓ Note sent to ${to.name}${cc.length ? ` (cc ${cc.length})` : ''}` : `✓ ${to.name}에게 쪽지 보냄${cc.length ? ` (참조 ${cc.length}명)` : ''}`);
+      } else if (action === 'secret') {
+        // 비밀 값 요청 — SDK request_secret(chat.mjs)과 같은 장부(agent-secrets.mjs requests). 값은 받지 않는다(블록에 value가 있어도 읽지 않는다).
+        const { checkSecretName, addSecretRequest, listSecrets, inSecretScope, turnGetsSecrets, HELD_FOR_CONNECTORS } = await import('./agent-secrets.mjs');
+        const { isGuestCtx } = await import('./gateway/msgr-handoff.mjs');
+        if (!turnGetsSecrets({ guest: isGuestCtx(mirrorCtx), mirror: !!mirrorCtx, mirrorKind: mirrorCtx?.kind ?? null })) throw new Error(en ? 'secrets are not available in this conversation' : '이 대화에서는 비밀 값을 쓸 수 없다');
+        const n = checkSecretName(d.name, lang);
+        if (HELD_FOR_CONNECTORS.includes(n)) throw new Error(en ? `${n} is held for a connector` : `${n}은(는) 커넥터 전용 값이다`);
+        const it = (await listSecrets(wsId).catch(() => [])).find((x) => x.name === n);
+        if (it?.stored && inSecretScope(it, fromSlug)) {
+          notes.push(en ? `✓ ${n} is already stored — commands read it as $${n} (from the next turn if it was just added)` : `✓ ${n} 값은 이미 저장돼 있다 — 명령에서 $${n}로 읽는다(방금 넣었으면 다음 턴부터)`);
+        } else {
+          await addSecretRequest(wsId, { name: n, agent: fromSlug, why: d.why ?? '' }, lang);
+          notes.push(en ? `✓ Asked the owner for ${n} (Settings › Secrets) — never ask for the value in chat` : `✓ 주인에게 ${n} 값을 요청했다(설정 › 비밀 값) — 대화로 값을 묻지 마라`);
+        }
       } else if (action === 'approval') {
         // CLI 러너의 결재 경로(러너 중립성 — 실사용 스크린샷 2026-07-30: 결재 도구가 없는 크루가
         // "결재가 필요하다"고 보고만 하고 정지 → 결재함이 비어 사용자가 밟을 절차 자체가 없었다).
