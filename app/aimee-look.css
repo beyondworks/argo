@@ -1726,7 +1726,19 @@
 @media (hover: hover) { .task-row:hover .task-acts > .icon-pill { opacity: 1; } }
 @media (hover: none) { .task-acts > .icon-pill { opacity: 1; } }
 /* 입력칸의 「+」를 아래 줄 내용(체크 원·글)의 왼쪽 끝에 맞춘다 — 칸 바탕은 줄의 올렸을 때 바탕처럼 양옆으로 8px 나간다 */
-:root[data-theme^='aimee'] .wadd.wide { margin-left: -8px; margin-right: -8px; padding-left: 10px; }
+/* 입력칸은 카드 안쪽 폭 그대로(둥근 모서리·좌우 여백 유지), 아래 줄 내용이 입력칸의 「+」와 같은 왼쪽 선에서 시작하도록 줄을 들인다 */
+:root[data-theme^='aimee'] .wcard:has(.wadd.wide) .wlist .wrow { padding-left: 20px; padding-right: 14px; }
+:root[data-theme^='aimee'] .wcard:has(.wadd.wide) .wempty.left > p { margin-left: 12px; }
 .wu-note { margin: 0; font-size: 12px; color: var(--fg-3); line-height: 1.45; text-wrap: pretty; word-break: keep-all; }
 /* 「Hire an agent」 띠 — 불투명 바닥이 스크롤 영역(.deck-main) 양옆 여백 32px 앞에서 끊겨 세로 경계가 보였다. 띠를 영역 끝까지 넓히고 안쪽 자리는 그대로 둔다(유건 2026-12-09) */
 :root[data-theme^='aimee'] .deck-ask { margin-left: -32px; margin-right: -32px; padding-left: 32px; padding-right: 32px; }
+/* 사이드바 에이전트 우클릭 메뉴 — 글래스 띄운 판, 줄은 알약 */
+.ctx-menu { position: fixed; z-index: 1000; min-width: 188px; padding: 6px; border-radius: 14px; background: var(--g-float, var(--card)); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 28px rgba(0, 0, 0, 0.16); backdrop-filter: blur(20px); display: grid; gap: 1px; }
+.ctx-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--fg); cursor: pointer; }
+.ctx-item svg { color: var(--fg-2); }
+@media (hover: hover) { .ctx-item:hover { background: var(--g-hover, var(--card-2)); } }
+.ctx-item:active, .ctx-item:focus-visible { background: var(--g-hover, var(--card-2)); }
+.ctx-item.sep { margin-top: 5px; position: relative; }
+.ctx-item.sep::before { content: ''; position: absolute; left: 10px; right: 10px; top: -3px; height: 1px; background: var(--border-soft, var(--border)); }
+.ctx-item.danger, .ctx-item.danger svg { color: var(--danger); }
+.side-archived .crew-unarchive { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 24px; padding: 0 10px; font-size: 12px; }

@@ -195,3 +195,13 @@ test('saveAgentCard(PUT 통째 저장) — 권한은 디스크 값 그대로: st
   md = (await readAgentCard(ws, 'a')).md;
   assert.doesNotMatch(md, /^permission:/m, '권한 없는 카드가 통째 저장으로 "full"이 됐다');
 });
+
+test('updateAgentMeta archived — true면 카드에 archived: true, false·빈 값은 키를 지우고 listAgents가 그대로 싣는다(사이드바 보관, 2026-12-09)', async () => {
+  await seed();
+  await updateAgentMeta(ws, 'a', { archived: true });
+  assert.match((await readAgentCard(ws, 'a')).md, /^archived: true$/m);
+  assert.equal((await listAgents(ws)).find((x) => x.slug === 'a')?.archived, true);
+  await updateAgentMeta(ws, 'a', { archived: false });
+  assert.doesNotMatch((await readAgentCard(ws, 'a')).md, /^archived:/m);
+  assert.equal((await listAgents(ws)).find((x) => x.slug === 'a')?.archived, false);
+});

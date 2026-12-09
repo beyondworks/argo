@@ -250,6 +250,14 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     loadSuggestions();
   }
   const [cardOpen, setCardOpen] = useState(false);
+  // 사이드바 우클릭 「카드 열기」 — ?card=1 이 붙어 오면 이 화면의 카드를 연다. 주소에서는 바로 지운다(유건 2026-12-09)
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get('card') !== '1') return;
+      setCardOpen(true); u.searchParams.delete('card'); window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    } catch { /* 주소 읽기 실패 — 카드만 못 연다 */ }
+  }, [ws, slug]);
   // '/' 커맨더 데이터 — 사용자 별칭(company.json.aliases) + 회사 스킬(마켓 installedSkills, 첫 사용 시 로드)
   const [aliases, setAliases] = useState([]);
   const [skillCmds, setSkillCmds] = useState(null);

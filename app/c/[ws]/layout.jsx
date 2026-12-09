@@ -3,7 +3,8 @@
 import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { StarMark, ArgoMark, setPickedOrbs, Icon, Avatar, Skeleton, Clock, ArgoSpinner, FeedbackModal, InputModal, api, imeGuard } from '../../ui';
+import { StarMark, ArgoMark, setPickedOrbs, Icon, Avatar, Skeleton, Clock, ArgoSpinner, FeedbackModal, InputModal, DangerModal, api, imeGuard } from '../../ui';
+import { createPortal } from 'react-dom';
 import { useLang, stageLabel } from '../../i18n';
 import { useAppUpdate } from '../../use-app-update';
 import { MOVE_REQUIRED } from '../../update-location.mjs';
@@ -372,7 +373,34 @@ function Shell({ children, params }) {
 
   // 표시 순서 — crewOrder에 있는 크루가 그 순서대로 앞에, 없는 크루는 기본(이름순) 뒤에. sort는 안정 정렬.
   const orderIdx = new Map((data?.company?.crewOrder ?? []).map((s, i) => [s, i]));
-  const agents = [...(data?.agents ?? [])].sort((a, b) => (orderIdx.get(a.slug) ?? 1e9) - (orderIdx.get(b.slug) ?? 1e9));
+  // 보관한 에이전트는 팀 목록에서 빼고 맨 아래 「보관된 에이전트」에 둔다(유건 2026-12-09)
+  const agents = [...(data?.agents ?? [])].filter((a) => !a.archived).sort((a, b) => (orderIdx.get(a.slug) ?? 1e9) - (orderIdx.get(b.slug) ?? 1e9));
+  const archivedAgents = (data?.agents ?? []).filter((a) => a.archived);
+  // 에이전트 줄 우클릭 메뉴 — 카드 열기·이름 바꾸기·보관·삭제(유건 2026-12-09). 카드·삭제 창은 대화 화면의 것과 같다
+  const [crewMenu, setCrewMenu] = useState(null); // { x, y, a }
+  const [renameCrew, setRenameCrew] = useState(null);
+  const [fireCrew, setFireCrew] = useState(null);
+  const [crewBusy, setCrewBusy] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  useEffect(() => {
+    if (!crewMenu) return;
+    const close = () => setCrewMenu(null);
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('pointerdown', close); window.addEventListener('keydown', key); window.addEventListener('blur', close); window.addEventListener('resize', close);
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', key); window.removeEventListener('blur', close); window.removeEventListener('resize', close); };
+  }, [crewMenu]);
+  const patchCrew = async (slug, body) => {
+    const r = await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(slug)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || String(r.status));
+  };
+  const leaveIfOpen = (slug) => { if (pathname === `/c/${ws}/crew/${slug}`) router.push(L(`/c/${ws}`)); };
+  const crewMenuItems = (a) => [
+    { id: 'card', icon: 'user', label: t('nav.crewMenu.card'), run: () => router.push(L(`/c/${ws}/crew/${a.slug}?card=1`)) },
+    { id: 'rename', icon: 'edit', label: t('nav.crewMenu.rename'), run: () => setRenameCrew(a) },
+    { id: 'archive', icon: 'archive', label: t('nav.crewMenu.archive'), sep: true, run: async () => { try { await patchCrew(a.slug, { archived: true }); leaveIfOpen(a.slug); refresh(); } catch { /* 다시 읽기로 상태를 맞춘다 */ refresh(); } } },
+    { id: 'delete', icon: 'trash', label: t('nav.crewMenu.delete'), danger: true, run: () => setFireCrew(a) },
+  ];
+  const openCrewMenu = (e, a) => { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setCrewMenu({ x: e.clientX || r.left + 24, y: e.clientY || r.bottom, a }); };
   const crewMatch = pathname.match(/\/crew\/([^/]+)/);
   const currentCrew = crewMatch && agents.find((a) => a.slug === crewMatch[1]);
   const title = pathname.endsWith('/vault') ? t('nav.memory')
@@ -568,6 +596,8 @@ function Shell({ children, params }) {
                 // 스코프된 --primary-fg 재정의(graphite·linen 계열 — 활성 배경이 연회색)를 못 받아 배경에 묻혔다.
                 // 행 전체에 active를 얹어 globals.css가 같은 변수 재정의를 이 스코프까지 넓힌다.
                 <div key={a.slug} className={`crew-row${active ? ' active' : ''}`} draggable
+                  onContextMenu={(e) => openCrewMenu(e, a)}
+                  onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) openCrewMenu(e, a); }}
                   onDragStart={(e) => { setDragSlug(a.slug); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', a.slug); } catch { /* 구형 브라우저 */ } }}
                   onDragEnd={() => { setDragSlug(null); setDropSlug(null); }}
                   onDragOver={(e) => { if (dragSlug && dragSlug !== a.slug && list.some((x) => x.slug === dragSlug)) { e.preventDefault(); setDropSlug(a.slug); } }}
@@ -631,6 +661,47 @@ function Shell({ children, params }) {
           </div>
           );
         })}
+        {archivedAgents.length > 0 && !sideQn && (
+          <div className="side-team side-archived">
+            <div className="side-group-row">
+              <button className="side-group" onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived}
+                style={{ flex: 1, minWidth: 0, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', background: 'none', border: 0 }}>
+                <span aria-hidden="true" className="team-chevron" style={{ display: 'inline-flex', transform: showArchived ? 'none' : 'rotate(-90deg)', transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)' }}><Icon name="chevron" size={10} /></span>
+                <span>{t('nav.archivedCrew', { n: archivedAgents.length })}</span>
+              </button>
+            </div>
+            {showArchived && archivedAgents.map((a) => (
+              <div key={a.slug} className="crew-row archived-row" onContextMenu={(e) => openCrewMenu(e, a)}>
+                <span className="nav-item" style={{ paddingTop: 6, paddingBottom: 6, paddingRight: 70, opacity: 0.7 }}>
+                  <Avatar name={a.name} orb={a.orb} sm />
+                  <span className="crew-text" style={{ minWidth: 0 }}><span className="crew-name">{a.name}</span><span className="nav-sub">{a.role}</span></span>
+                </span>
+                <button type="button" className="pill-btn crew-unarchive" onClick={async () => { try { await patchCrew(a.slug, { archived: false }); } catch { /* 다시 읽기 */ } refresh(); }}>{t('nav.crewMenu.unarchive')}</button>
+              </div>
+            ))}
+          </div>
+        )}
+        {crewMenu && typeof document !== 'undefined' && createPortal(
+          <div className="ctx-menu" role="menu" aria-label={crewMenu.a.name} style={{ left: Math.min(crewMenu.x, window.innerWidth - 220), top: Math.min(crewMenu.y, window.innerHeight - 200) }}
+            onPointerDown={(e) => e.stopPropagation()}>
+            {crewMenuItems(crewMenu.a).filter((it) => !(crewMenu.a.archived && it.id === 'archive')).map((it, k) => (
+              <button key={it.id} type="button" role="menuitem" autoFocus={k === 0} className={`ctx-item${it.danger ? ' danger' : ''}${it.sep ? ' sep' : ''}`}
+                onClick={() => { setCrewMenu(null); it.run(); }}>
+                <Icon name={it.icon} size={14} /><span>{it.label}</span>
+              </button>
+            ))}
+          </div>, document.body)}
+        {renameCrew && (
+          <InputModal title={t('nav.crewMenu.renameTitle')} label={t('nav.crewMenu.renameLabel')} defaultValue={renameCrew.name} confirmLabel={t('nav.crewMenu.rename')} busy={crewBusy}
+            onConfirm={async (v) => { const name = String(v ?? '').trim(); if (!name || name === renameCrew.name) { setRenameCrew(null); return; } setCrewBusy(true); try { await patchCrew(renameCrew.slug, { name }); setRenameCrew(null); refresh(); } catch { refresh(); } finally { setCrewBusy(false); } }}
+            onClose={() => setRenameCrew(null)} />
+        )}
+        {fireCrew && (
+          // 대화 화면 카드의 「삭제」와 같은 창·같은 문구(유건 「카드와 삭제 시에 뜨는 팝업은 동일하게」)
+          <DangerModal title={t('chat.fireTitle')} description={t('chat.fireDesc')} requireText={fireCrew.name || fireCrew.slug} phraseKey="danger.phrase.fire" confirmLabel={t('chat.fireConfirm')} busy={crewBusy}
+            onConfirm={async () => { setCrewBusy(true); try { const r = await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(fireCrew.slug)}`, { method: 'DELETE' }); if (r.ok) { leaveIfOpen(fireCrew.slug); setFireCrew(null); } } finally { setCrewBusy(false); refresh(); window.dispatchEvent(new Event('argo:refresh')); } }}
+            onClose={() => setFireCrew(null)} />
+        )}
         {brokenCardsOf(data) && <BrokenCardsNote broken={brokenCardsOf(data)} onRetry={refresh} />} {/* 못 읽은 크루 카드 — 누르면 파일 위치·다시 읽기(L2·2차 L7) */}
         <Link
           href={L(`/c/${ws}`)}

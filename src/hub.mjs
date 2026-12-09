@@ -129,6 +129,7 @@ export async function scanAgents(wsId, { strict = false } = {}) {
       model: meta.model || '',
       runner: meta.runner || '',
       effort: meta.effort || '', // 크루별 추론 강도('' = 모델 기본) — 카드 셀렉터의 원천
+      archived: String(meta.archived ?? '').trim() === 'true', // 보관 — 사이드바에서 숨김(지우지 않음, 2026-12-09)
       orb: /^\d{1,2}$/.test(String(meta.orb ?? '')) ? Number(meta.orb) : null, // 프로필 그라데이션 원 색 번호(app/ui.jsx ORBS) — 없으면 이름으로 고른 기본 색(2026-12-08)
       permission: normalizeAgentPermission(meta.permission), // 에이전트별 권한('' = 회사 풀 오토 따름 · 'ask' · 'full') — 대화창 권한 고르기의 원천
 
