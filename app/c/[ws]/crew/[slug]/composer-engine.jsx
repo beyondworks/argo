@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Icon, Spinner, api } from '../../../../ui';
 import { useLang } from '../../../../i18n';
-import { normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
+import { effortLevels, normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
 import { PICK_ORDER } from '../../../../runner-connect';
 import { RUNNER_LOGO_SVG } from '../../../../runner-logos.mjs';
 
@@ -73,6 +73,11 @@ export function RunnerSelect({ ws, runners, sel, onChange, disabled }) {
   );
 }
 
+/** 추론 강도가 실제로 먹는 러너 — Claude 구독·Claude API·Codex(src/model-effort.mjs).
+    Gemini·GLM·Kimi·DeepSeek·OpenRouter·Grok은 강도 옵션이 없으므로 그 러너에서는 감춘다
+    ("설정했는데 안 먹는" 거짓 컨트롤 방지 — 카드 패널 RunnerPicker와 같은 규칙). */
+const EFFORT_RUNNERS = ['claude', 'claude-api', 'codex'];
+
 /** 모델 선택 — 지금 러너(자동이면 자동이 고를 러너)의 모델만 */
 export function ModelSelect({ runners, sel, onChange, disabled }) {
   const { t } = useLang();
@@ -99,6 +104,43 @@ export function ModelSelect({ runners, sel, onChange, disabled }) {
           <span className="ce-item-main">{m.label}</span>
           {m.free && <span className="ce-badge">{t('runner.freeBadgeShort')}</span>}
           {sel.model === m.id && <Icon name="check" size={13} />}
+        </button>
+      ))}
+    </DropMenu>
+  );
+}
+
+/** 추론 강도(노력 수준) — 모델 바로 옆에 자기 선택으로 둔다(유건 2026-12-09 「대화 입력창 '모델 선택'창에
+    '노력 수준' 선택도 포함」). 모델 드롭다운 안에 넣어 봤더니(모델 16개) 스크롤에 밀려 "없는 기능"이 됐고,
+    바닥 고정(sticky)은 메뉴 유리판 배경에 아래 항목이 비쳐 읽을 수 없었다 — 러너·모델과 같은 높이의 단추가
+    발견성·테마 모두 안전하다(실측 2026-12-09, 격리 dev + 헤드리스 렌더).
+    저장은 러너·모델과 같은 경로(onChange → saveRunner → 에이전트 PATCH { effort }). 모델별로 지원하지 않는
+    값(예: GPT-6 아닌 Codex 모델의 ultra)은 서버 normalizeCrewEffort가 빈 값으로 지운다.
+    강도가 실제로 먹지 않는 러너(Gemini·GLM·Kimi·DeepSeek·OpenRouter·Grok)에서는 단추 자체를 그리지 않는다. */
+export function EffortSelect({ runners, sel, onChange, disabled }) {
+  const { t } = useLang();
+  const auto = !sel.runner ? PICK_ORDER.map((id) => runners?.find((r) => r.id === id)).find((r) => r?.authed) : null;
+  const r = runners?.find((x) => x.id === sel.runner) ?? auto;
+  // 자동('')일 때는 자동이 고를 러너가 강도를 지원할 때만 — 화면에 보이는 러너와 실제 적용이 어긋나지 않게
+  const on = EFFORT_RUNNERS.includes(sel.runner) || (!sel.runner && (!auto || EFFORT_RUNNERS.includes(auto.id)));
+  if (!on) return null;
+  const label = (
+    <>
+      <span className="ce-k">{t('runner.effortLabel')}</span>
+      <span className="ce-v">{sel.effort ? t(`runner.effort.${sel.effort}`) : t('composer.default')}</span>
+    </>
+  );
+  return (
+    <DropMenu label={label} disabled={disabled || runners === null || !r}>
+      <button type="button" role="menuitemradio" aria-checked={!sel.effort} data-close className="ce-item"
+        onClick={() => onChange({ ...sel, effort: '' })}>
+        <span className="ce-item-main">{t('runner.effortDefault')}</span>{!sel.effort && <Icon name="check" size={13} />}
+      </button>
+      {effortLevels(sel.runner, sel.model).map((v) => (
+        <button key={v} type="button" role="menuitemradio" aria-checked={sel.effort === v} data-close className="ce-item"
+          onClick={() => onChange({ ...sel, effort: v })}>
+          <span className="ce-item-main">{t(`runner.effort.${v}`)}</span>
+          {sel.effort === v && <Icon name="check" size={13} />}
         </button>
       ))}
     </DropMenu>

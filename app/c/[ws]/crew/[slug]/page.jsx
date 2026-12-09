@@ -18,7 +18,7 @@ import { failureReason } from '../../../../lib/error-text.mjs'; // 실패 이유
 import { CrewEditModal } from '../../crew-edit';
 import { ArtifactChips } from '../../artifact-chips';
 import { useWorkFolder, WorkFolderPopover, WorkFolderRow, WorkFolderButton } from '../../work-folder';
-import { RunnerSelect, ModelSelect, PermissionSelect } from './composer-engine'; // 입력창 아래 권한·모델·러너(에이미 composer-bar 결, 2026-12-08)
+import { RunnerSelect, ModelSelect, EffortSelect, PermissionSelect } from './composer-engine'; // 입력창 아래 권한·모델·강도·러너(에이미 composer-bar 결, 2026-12-08·강도 2026-12-09)
 import { useSplitAlive } from '../../split-alive';
 import { keepSide, keepSideExcept, sideParam, withSide } from '../../split.mjs';
 import { dropUpClamp } from '../../zoom-math.mjs';
@@ -1467,6 +1467,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
               <LimitGauge limit={limits.find((l) => l.runner === (sel.runner || autoRunnerId))} />
               <ModelSelect runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
+              <EffortSelect runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
               <RunnerSelect ws={ws} runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
             </div>
           </div>
