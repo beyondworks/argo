@@ -433,7 +433,7 @@ test('journal 정책: tag는 별도 일지 파일(회수 단위), chat()의 세 
   assert.equal((src.match(/await journalWrite\(reply, meta\.name \|\| agentSlug\)/g) ?? []).length, 3, '세 저장 지점 전부 journalWrite');
   // 메신저 채널 턴(조직 태그)은 PC 일지에 쓰지 않는다 — 채널·조직 기억은 서버 일지에만(유건 결정 2026-09-24)
   // 주인 혼자 1:1(유건 결정 2026-10-08 ①)만 DM이어도 일지에 주인 글(journal.text)을 쓴다 — 개인 공간은 태그 없음, 조직은 그 방 태그 파일(회수 단위). 동작은 test/agent-one-person.test.mjs가 잠근다
-  assert.match(src, /const journalWrite = \(reply, label\) => \(!ownerSolo && !linkOrg && \(dmTurn \|\| journal\?\.off \|\| String\(journal\?\.tag \?\? ''\)\.startsWith\('org-'\)\) \? null\n\s+: saveHandover\(wsId, agentSlug, ownerSolo && typeof journal\?\.text === 'string' \? journal\.text : userMsg, reply, label, \{ tag: ownerSolo \? \(mirrorCtx\.orgId \? msgrJournal\(mirrorCtx\.orgId, mirrorCtx\.channelId\)\.tag : ''\) : journal\?\.tag \?\? '' \}\)\);/);
+  assert.match(src, /const journalWrite = \(reply, label\) => \(!ownerSolo && !linkOrg && \(dmTurn \|\| journal\?\.off \|\| String\(journal\?\.tag \?\? ''\)\.startsWith\('org-'\)\) \? null\n\s+: saveHandover\(wsId, agentSlug, ownerSolo && typeof journal\?\.text === 'string' \? journal\.text : userMsg, reply, label, \{ tag: ownerSolo \? \(mirrorCtx\.orgId \? msgrJournal\(mirrorCtx\.orgId, mirrorCtx\.channelId\)\.tag : ''\) : journal\?\.tag \?\? '', said: journalSaidBy\(\) \}\)\);/);
 });
 
 test('journal 전파 핀: chat() 재귀 재시도 6곳·위임 1곳·makeCrewServer가 journal을 넘긴다(검수 HIGH-2 — 한 곳이 빠지면 crew_memory=false 내용이 일지에 샌다)', async () => {
@@ -624,9 +624,9 @@ test('G-3 규칙 주입 핀: chat()은 mirrorCtx.orgSlug로 규칙을 읽어 SDK
   const { readFileSync } = await import('node:fs');
   const chatSrc = readFileSync(new URL('../src/chat.mjs', import.meta.url), 'utf8');
   assert.match(chatSrc, /const orgRules = mirrorCtx\?\.orgMemory \? orgMemoryPrompt\(mirrorCtx\.orgMemory, \{ org: mirrorCtx\.orgSlug \?\? '', channelName: mirrorCtx\.channelName \?\? ''[^\n]*\n\s*: mirrorCtx\?\.orgSlug \? await loadOrgRules\(wsId, mirrorCtx\.orgSlug, \{ channelName: mirrorCtx\.channelName \?\? ''/, '규칙 로드 — 서버 기억 우선, 옛 서버면 미러');
-  assert.match(chatSrc, /\$\{systemPromptFor\(md, p\.root, skills, meta, lang, \{ hasTools: cliTools, connectors: cliConnectors, userName: turnUser \}\)\}\$\{orgRules\}/, 'CLI 프롬프트 주입'); // K94: 도구 여부는 크루 다리 유무
+  assert.match(chatSrc, /\$\{systemPromptFor\(md, p\.root, skills, meta, lang, \{ hasTools: cliTools, connectors: cliConnectors, userName: turnUser, ground: groundToolsFor\(mirrorCtx\) \}\)\}\$\{orgRules\}/, 'CLI 프롬프트 주입'); // K94: 도구 여부는 크루 다리 유무
   assert.match(chatSrc, /const sysTail = orgRules[^\n]*\n\s*\+ \(mirrorCtx\?\.kind === 'msgr' \? rosterPrompt/, 'SDK·네이티브 공용 프롬프트 꼬리(sysTail) 머리에 규칙집 — 두 엔진이 같은 값');
-  assert.match(chatSrc, /systemPrompt: systemPromptFor\(md, p\.root, skills, meta, lang, \{ userName: turnUser \}\) \+ sysTail/, 'SDK 프롬프트가 꼬리를 붙인다');
+  assert.match(chatSrc, /systemPrompt: systemPromptFor\(md, p\.root, skills, meta, lang, \{ userName: turnUser, ground: groundToolsFor\(mirrorCtx\) \}\) \+ sysTail/, 'SDK 프롬프트가 꼬리를 붙인다');
   assert.match(chatSrc, /const rulesCtx = \(mirrorCtx\?\.kind === 'msgr' \|\| mirrorCtx\?\.kind === 'msgr-rules' \|\| mirrorCtx\?\.orgSlug\) \? \{ kind: 'msgr-rules', orgSlug: mirrorCtx\.orgSlug, channelName: mirrorCtx\.channelName \?\? ''[^\n]*\} : null;[^\n]*\n[\s\S]{0,800}?const childCtx = rulesCtx \?\? [^\n]*\n[\s\S]{0,600}?r = await chat\(wsId, target\.slug, delegated, null, \{[^}]*\bmirrorCtx: childCtx \}\);/, '위임 턴 규칙 이어짐(미러·결재 각인은 kind msgr만)');
   { const seg = chatSrc.slice(chatSrc.indexOf('const rulesCtx = (mirrorCtx?.kind'), chatSrc.indexOf('mirrorCtx: childCtx });'));
     assert.ok(seg.length > 0);
