@@ -11,7 +11,7 @@ import { join, basename } from 'node:path';
 
 process.env.ARGO_ROOT = await mkdtemp(join(tmpdir(), 'argo-obs-'));
 process.env.HOME = process.env.USERPROFILE = await mkdtemp(join(tmpdir(), 'argo-obshome-'));
-const { classifyVaultEntry, sanitizeSegment, rewriteLinks, importObsidianVault, MAX_FILE_BYTES } = await import('../src/obsidian-import.mjs');
+const { classifyVaultEntry, sanitizeSegment, treeSegment, rewriteLinks, importObsidianVault, MAX_FILE_BYTES } = await import('../src/obsidian-import.mjs');
 
 test('classifyVaultEntry: 설계 표의 분류 규칙', () => {
   assert.deepEqual(classifyVaultEntry('.obsidian/app.json'), { dest: 'skip', reason: 'config' });
@@ -250,14 +250,17 @@ test('importObsidianVault: 이름 정리 뒤 같은 대상이 되는 두 원본�
   const ws = 'imp-coll';
   const root = await makeCompany(ws);
   const src = await mkdtemp(join(tmpdir(), 'obs-coll-'));
+  // 윈도우 NTFS에서 ':'은 대체 데이터 스트림(ADS)이라 일반 파일로 안 생긴다 — 모든 OS에서 허용되면서 treeSegment 결과가 같은 두 이름('a-b.md'·' a-b.md')으로 충돌을 잠근다
+  assert.equal(treeSegment('a:b.md'), 'a-b.md');
+  assert.equal(treeSegment(' a-b.md'), 'a-b.md');
   await writeFile(join(src, 'a-b.md'), '첫 노트 A\n');
-  await writeFile(join(src, 'a:b.md'), '둘째 노트 B\n');
+  await writeFile(join(src, ' a-b.md'), '둘째 노트 B\n');
   const r = await importObsidianVault(ws, src);
   const dir = join(root, ...r.root.split('/'));
-  const texts = (await Promise.all((await readdir(dir)).filter((n) => n.endsWith('.md')).map((n) => readFile(join(dir, n), 'utf8')))).sort();
-  assert.deepEqual(texts, ['둘째 노트 B\n', '첫 노트 A\n'], '둘 다 남는다');
-  // 원본·앱 사본이 둘 다 바뀜 → 옆에 새 사본 1개, 원본이 그대로면 다시 가져와도 더 늘지 않는다
-  const x = join(dir, 'a-b.md');
+  const byName = await Promise.all((await readdir(dir)).filter((n) => n.endsWith('.md')).map(async (n) => [n, await readFile(join(dir, n), 'utf8')]));
+  assert.deepEqual(byName.map(([, t]) => t).sort(), ['둘째 노트 B\n', '첫 노트 A\n'], '둘 다 남는다');
+  // 원본·앱 사본이 둘 다 바뀜 → 옆에 새 사본 1개, 원본이 그대로면 다시 가져와도 더 늘지 않는다 (readdir 순서와 무관하게 실제 배치된 사본을 고른다)
+  const x = join(dir, byName.find(([, t]) => t === '첫 노트 A\n')[0]);
   await writeFile(x, '앱에서 고침\n');
   await writeFile(join(src, 'a-b.md'), '원본 v2\n');
   await importObsidianVault(ws, src); await importObsidianVault(ws, src); await importObsidianVault(ws, src);
