@@ -200,6 +200,52 @@ export async function restoreTodo(wsId, id, { now = Date.now() } = {}) {
   }, now);
 }
 
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined;
+
+/** 고치기 입력 검사(순수 부분) — 준 칸만 검사해 정리된 값을 돌려준다. 빈 값('' 또는 null)은 기한·대상 에이전트를 지운다.
+    글은 add와 같은 규칙(앞뒤 공백 자름, 1~TODO_TEXT_MAX자)이다. 고칠 칸이 하나도 없으면 todo_bad_request. */
+export function checkEditInput(b = {}) {
+  const out = {};
+  if (has(b, 'text')) {
+    if (typeof b.text !== 'string') throw fail('todo_text_invalid');
+    const t = b.text.trim();
+    if (!t || t.length > TODO_TEXT_MAX) throw fail('todo_text_invalid');
+    out.text = t;
+  }
+  if (has(b, 'due')) {
+    if (b.due === null || b.due === '') out.due = null;
+    else if (!isRealDate(b.due)) throw fail('todo_due_invalid');
+    else out.due = b.due;
+  }
+  if (has(b, 'slug')) {
+    if (b.slug === null || b.slug === '') out.slug = null;
+    else if (typeof b.slug !== 'string' || !SLUG_RE.test(b.slug)) throw fail('todo_agent_not_found');
+    else out.slug = b.slug;
+  }
+  if (!Object.keys(out).length) throw fail('todo_bad_request');
+  return out;
+}
+
+/** 고치기 — 준 칸만 바꾼다. id·kind·createdAt·done은 그대로 두고 updatedAt만 앞으로 간다(두 기기 병합 LWW).
+    기한은 할 일(todo)만, 대상 에이전트는 대기 작업(queue)만 고칠 수 있다(다른 종류에 값을 주면 todo_bad_request).
+    지운 항목은 되돌린 뒤에 고친다(todo_not_found). 바뀐 것이 없으면 쓰지 않는다. */
+export async function editTodo(wsId, input, { now = Date.now() } = {}) {
+  const b = input && typeof input === 'object' ? input : {};
+  checkId(b.id);
+  const v = checkEditInput(b);
+  if (v.slug && !(await agentExists(wsId, v.slug))) throw fail('todo_agent_not_found');
+  return mutate(wsId, b.id, (it) => {
+    if (it.removedAt) throw fail('todo_not_found');
+    if ('due' in v && v.due !== null && it.kind !== 'todo') throw fail('todo_bad_request');
+    if ('slug' in v && v.slug !== null && it.kind !== 'queue') throw fail('todo_bad_request');
+    const next = { ...it };
+    if ('text' in v) next.text = v.text;
+    for (const k of ['due', 'slug']) if (k in v) { if (v[k] === null) delete next[k]; else next[k] = v[k]; }
+    const same = next.text === it.text && next.due === it.due && next.slug === it.slug;
+    return same ? it : next;
+  }, now);
+}
+
 /** POST 본문 → 동작(라우트가 부른다). 반환: 응답 본문의 item. */
 export async function applyTodoOp(wsId, body) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
@@ -208,6 +254,7 @@ export async function applyTodoOp(wsId, body) {
     case 'done': return setTodoDone(wsId, b.id, b.done);
     case 'remove': return removeTodo(wsId, b.id);
     case 'restore': return restoreTodo(wsId, b.id);
+    case 'edit': return editTodo(wsId, b);
     default: throw fail('todo_op_invalid');
   }
 }
