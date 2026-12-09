@@ -20,7 +20,7 @@ globalThis.fetch = async () => { throw new Error('Network disabled in link-event
 
 // 가짜 러너(codex CLI 모양) — 받은 글을 모으고 짧게 답한다
 const seen = [];
-globalThis.__omCli = (args) => { seen.push(args.prompt); if (String(args.prompt).includes('[FAIL]')) throw new Error('fixture cli failure'); return '정리했습니다'; };
+globalThis.__omCli = (args) => { seen.push(args.prompt); if (String(args.prompt).includes('[FAIL]')) throw new Error('fixture cli failure'); if (String(args.prompt).includes('[LONG]')) return `${'가'.repeat(400)}\n키 sk-ant-api03-${'Q'.repeat(40)}`; if (String(args.prompt).includes('[KEY]')) return `완료 — 키는 sk-ant-api03-${'Z'.repeat(40)} 입니다`; return '정리했습니다'; };
 const wrappers = new Map();
 for (const [relative, replacements] of [
   ['./runners.mjs', `export const resolveRunner = async () => ({runner:'codex',available:true,fellBack:false});
@@ -111,4 +111,20 @@ test('예산 차단 — 팀 방은 라벨, 로컬은 종전대로 gist', async (
   assert.equal(team.budgetBlocked, true); assert.equal(team.gist, '조직 방 지시 (dddddddd)');
   assert.equal(local.budgetBlocked, true); assert.match(local.gist, /LOCAL_BUDGET/);
   assert.doesNotMatch(await raw(ws), /TEAM_BUDGET_SECRET/);
+});
+
+// 업무 현황 답변 요약(task-answer.mjs) — 턴이 끝날 때 활동 이벤트에 answer로 함께 적힌다(5초 폴링이 대화 파일을 다시 읽지 않게).
+test('CLI 턴 답변 요약 — 로컬 성공 행에 answer(가림·300자), 팀·모름 링크 행과 실패 행에는 없음', async () => {
+  const ws = await company();
+  await chat(ws, 'seoyun', '[KEY] 키 알려 줘', null, {});
+  await chat(ws, 'seoyun', '[LONG] 길게', null, {});
+  await turn(ws, '[KEY] 팀 회의록', { mirrorCtx: TEAM });
+  await assert.rejects(chat(ws, 'seoyun', '[FAIL] 실패', null, {}));
+  const [fail, team, long, key] = await turnRows(ws);
+  assert.equal(key.answer, '완료 — 키는 sk-*** 입니다', '비밀은 가린 뒤 싣는다');
+  assert.ok(long.answer.length <= 300 && long.answer.endsWith('…'), '300자 안에서 자른다');
+  assert.doesNotMatch(JSON.stringify(long), /QQQQ/, '잘린 뒤쪽 비밀 조각도 남지 않는다');
+  assert.equal('answer' in team, false, '팀 방 링크 턴은 답도 싣지 않는다(msg와 같은 판정)');
+  assert.equal('answer' in fail, false, '실패 행에는 답이 없다');
+  assert.doesNotMatch(await raw(ws), /ZZZZ/);
 });

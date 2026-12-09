@@ -70,7 +70,8 @@ const turn = (ws, text, opts) => chat(ws, 'seoyun', text, null, { source: 'messe
 test('핀: 개인 공간 링크 턴(주인 1:1)은 지금처럼 개인 일지(볼트)에 쓰고 색인에 올린다', async () => {
   const ws = await company();
   await turn(ws, 'PERSONAL_ONE 정리해 줘', { mirrorCtx: link({ space: PSPACE, spaceKind: 'personal' }) });
-  assert.match(await vaultJournal(ws), /지시: PERSONAL_ONE 정리해 줘/);
+  // 그라운드 S1·검수 높음-2: 메신저 링크 턴(source:'messenger')은 방 맥락·동료 목록이 붙은 userMsg라 사람 원문 확정 층(지시:)이 아닌 「요청:」으로 남는다
+  assert.match(await vaultJournal(ws), /요청: PERSONAL_ONE 정리해 줘/);
   assert.match(await indexText(ws), /journal\/\d{4}-\d{2}-\d{2}-seoyun/);
   assert.doesNotMatch(await orgJournal(ws), /PERSONAL_ONE/);
 });
@@ -94,7 +95,7 @@ test('결함: 팀 공간 링크 턴은 볼트 밖 조직 칸(org-<공간>-rm-<�
   assert.doesNotMatch(await indexText(ws), /TEAM_ROOM|org-/, '볼트 색인에 오르지 않는다');
   const names = await files(join(paths(ws).root, '.msgr-journal'));
   assert.deepEqual(names.map((n) => n.replace(/^\d{4}-\d{2}-\d{2}-/, '')), [`seoyun.org-${SPACE}-rm-${ROOM}.md`]);
-  assert.match(await orgJournal(ws), /지시: TEAM_ROOM 가격표 정리/);
+  assert.match(await orgJournal(ws), /요청: TEAM_ROOM 가격표 정리/);
   assert.equal(EXCLUDE(`.msgr-journal/${names[0]}`), true, '동기화 제외 자리');
   assert.equal(r.handover ?? null, null, '화면 칩으로 열 볼트 일지가 없다');
 });

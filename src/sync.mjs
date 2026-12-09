@@ -23,6 +23,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { argoCreateClient as createClient } from './supabase-client.mjs'; // X-Client-Info 끝에 argo/<버전>(src/supabase-client.mjs)
 import { WS_ROOT, WS_ID_RE, paths, archiveCompany, writeTombstone, TOMBSTONE_DIR, getDeviceId } from './workspace.mjs';
 import { applyDeparted, mergeDeparted, unscopedSummaryGone } from './departed.mjs';
+import { mergeTodos } from './todos.mjs'; // 홈 모듈 할 일 — 양쪽 변경이면 항목 id 단위 LWW 병합(todos.mjs 머리 주석)
 import { writeJsonAtomic, writeFileAtomic, readJsonLenient, renameRetry } from './jsonstore.mjs';
 import { withLock, withDirLock, withFileLock } from './mutex.mjs';
 import { cryptoOn, isSecretRel, isSecretNameRel, isEncRel, encVaultOn, sealSecret, sealSecretV3, openSecret, openSecretCompat, isEnvelopeGeneration, CRED_WITHDRAWN, isCredWithdrawn } from './secretbox.mjs';
@@ -343,6 +344,7 @@ export const EXCLUDE = (rel) => { // (export: 회귀 테스트용)
     base === '.device-session.json' || base === '.DS_Store' ||
     base === '.app-gate.json' || // 최소 앱 버전 판정(src/app-gate.mjs) — 기기마다 그 앱 버전으로 내린 판정이라 다른 기기로 넘기면 안 된다(데이터 루트 직속이라 회사 동기화 대상도 아니다 — 방어 일관)
     base === '.workroots.json' || // 외부 작업 폴더 — 기기 고유 경로라 타 기기로 넘기면 무의미하거나 의도 안 한 접근 허용이 된다
+    base === '.agent-secrets.json' || base === '.agent-secrets.key' || // 설정 › 비밀 값 — 이 기기 열쇠로 봉한 값이라 다른 기기에서 못 연다. 기기·회사 스코프(다른 기기는 그 기기에서 다시 넣는다 — 커넥터 토큰과 같은 원칙)
     base === '.connector-secrets.json' || // 커넥터 OAuth 토큰 — 기기·회사 스코프(다른 기기는 재연결, workroots와 같은 원칙 — mcp-oauth-design §2-1)
     base === '.runner-health.json' || // 러너 검진 결과 — **그 기기의 자격에 대한 사실**이다(호스티드는 자격 미동기 — hostedCredsOff). 동기화하면 A의 실패가 B 카드에 그려지고, 리더가 바뀔 때마다 서로의 항목을 지워 재검진(과금)을 부른다(검수 MEDIUM-3)
     base.startsWith('.index.sqlite') || // 기억 인덱스 캐시(+ -wal·-shm). 기기별 산출물이고 정본에서 재구축된다
@@ -1263,6 +1265,7 @@ async function fileMeta(full, rel, ctx) {
 // 파일 종류 — 충돌 처리 전략이 갈린다. (export: 회귀 테스트용 순수 함수)
 export const isLedger = (rel) => rel.endsWith('.jsonl'); // usage.jsonl, events.jsonl — append-only 원장(행 병합)
 export const isText = (rel) => rel.endsWith('.md');       // 노트·일지 — 충돌 시 양쪽 보존
+export const isTodosRel = (rel) => rel === 'todos.json';   // 홈 모듈 할 일·대기 작업 — 충돌 시 항목별 LWW 병합(src/todos.mjs mergeTodos)
 /* ─── 새 시작(사본 정리 뒤 재결제 — 2026-10-19, 검수 #1108 H2) ───
    무료였다가(또는 Pro가 끝났다가) 클라우드 사본이 정리된 계정이 다시 Pro가 되면, 이 기기에는 옛 기록(.sync-state)이 남아 있고 원격은 비어 있다.
    종전에는 그 사이클을 '대량 삭제 감지'·'클라우드 사본이 비어 있음'으로 영구히 보류했다(고친 파일도 올라가지 않음). 이제:
@@ -1298,7 +1301,7 @@ export async function freshStartAllowed(now = Date.now()) {
 export const _resetFreshSwitchForTest = () => { freshSwitch.at = 0; freshSwitch.on = false; };
 export const isThread = (rel) => /^chats\/[^/]+\.json$/.test(rel); // 진행 중 턴과 레이스 → 스레드 락
 /** 코어 모듈이 `<file>.lockd` 프로세스 간 잠금 안에서 읽고-고쳐-쓰는 파일(스레드 제외 — 스레드는 isThread). 동기화가 이 파일들을 쓸 때도 같은 잠금을 잡는다. (export: 회귀 테스트용) */
-export const isFileLockedRel = (rel) => /^(company|approvals|corrections|routines|connections|assistant)\.json$/.test(rel) || /^agents\/[^/]+\.md$/.test(rel); // assistant.json — 비서 설정·알리지 않기 목록(설정 API가 같은 잠금 안에서 고친다)
+export const isFileLockedRel = (rel) => /^(company|approvals|corrections|routines|connections|assistant|todos|artifact-tags)\.json$/.test(rel) || /^agents\/[^/]+\.md$/.test(rel) || rel === '.task-acks.jsonl'; // .task-acks.jsonl — 업무 현황 확인(task-board.mjs addTaskAcks)이 같은 잠금 안에서 읽고-고쳐-쓴다. 잠그지 않으면 받기·병합이 그 사이의 확인을 덮는다(#검수 MEDIUM) // assistant.json — 비서 설정·알리지 않기 목록(설정 API가 같은 잠금 안에서 고친다) · artifact-tags.json — 아티팩트 폴더·휴지통 표지(src/artifact-list.mjs가 같은 잠금 안에서 고친다)
 // 아카이브(.archive)·휴지통(.trash)은 content 삭제가 아니라 이동(비파괴) — 대량삭제 브레이크 집계에서 제외한다.
 // 세션 여러 개 삭제(=.archive→.trash 이동)가 브레이크를 걸어 소규모 회사 동기화를 영구 정지시키던 문제 방지(리뷰 M2). 동기화 push/pull 자체는 정상 진행.
 export const isArchival = (rel) => /(^|\/)\.(archive|trash)\//.test(rel);
@@ -2056,13 +2059,19 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
       const remoteBuf = await pullBuf(rel); // 객체 없음이면 catch가 missing으로 건너뛴다 — 편집본은 로컬에 그대로(아래 catch 주석)
       if (isLedger(rel)) { // 원장 — 행 합집합 병합 후 양쪽 수렴
         const mBuf = mergeLedger(localBuf, remoteBuf);
-        await writeLocal(rel, mBuf, undefined, hashBuf(localBuf)); // 원장은 재확인 대상이 아니라 이 인자는 무시된다(guarded 주석) — 형식을 맞춰 둘 뿐
+        await writeLocal(rel, mBuf, undefined, hashBuf(localBuf)); // events·usage 원장은 재확인 대상이 아니라 이 인자가 무시된다. isFileLockedRel 원장(.task-acks.jsonl)은 잠금 안에서 재확인해 사이에 바뀌었으면 미룬다(guarded 주석)
         await upload(remoteKey(rel), sealFor(rel, mBuf));
         local[rel] = { m: Date.now(), s: mBuf.length, h: hashBuf(mBuf) };
         remote.files[rel] = local[rel]; merged++;
       } else if (isThread(rel)) { // 스레드 blob — 메시지 배열 union 병합(양쪽 turn 보존), 스칼라는 최근 편집 쪽
         const mBuf = mergeThread(localBuf, remoteBuf, (r.m ?? 0) >= (l.m ?? 0) ? 'remote' : 'local');
         await writeLocal(rel, mBuf, undefined, hashBuf(localBuf));
+        await upload(remoteKey(rel), sealFor(rel, mBuf));
+        local[rel] = { m: Date.now(), s: mBuf.length, h: hashBuf(mBuf) };
+        remote.files[rel] = local[rel]; merged++;
+      } else if (isTodosRel(rel)) { // 할 일 — 항목 id 합집합 + 항목별 updatedAt LWW(두 기기가 각각 더한 항목을 잃지 않는다), 양쪽 수렴
+        const mBuf = mergeTodos(localBuf, remoteBuf);
+        await writeLocal(rel, mBuf, undefined, hashBuf(localBuf)); // 잠금 안에서 로컬이 그새 바뀌었으면 미룸(다음 사이클이 다시 병합)
         await upload(remoteKey(rel), sealFor(rel, mBuf));
         local[rel] = { m: Date.now(), s: mBuf.length, h: hashBuf(mBuf) };
         remote.files[rel] = local[rel]; merged++;

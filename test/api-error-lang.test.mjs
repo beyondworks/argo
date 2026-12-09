@@ -79,6 +79,28 @@ const EXPECT = {
   routine_verify_path_relative: { status: 400, ko: '완료 조건 경로는 회사 기억 안 상대경로만', en: 'Completion-check paths must be relative paths inside the company memory' },
   routine_verify_path_traversal: { status: 400, ko: '완료 조건 경로에 상위 탈출(..) 금지', en: 'Completion-check paths cannot go up a folder (..)' },
   routine_verify_files_max: { status: 400, ko: '완료 조건 파일은 5개까지', en: 'At most 5 completion-check files' },
+  // 그라운드 — 기억 트리·결정 확인(2026-12-09)
+  ground_path_invalid: { status: 400, ko: '기억 폴더 밖이거나 쓸 수 없는 경로입니다', en: 'This path is outside the memory folder or cannot be used' },
+  ground_dir_not_found: { status: 404, ko: '폴더를 찾을 수 없습니다', en: 'Folder not found' },
+  ground_file_not_found: { status: 404, ko: '파일을 찾을 수 없습니다', en: 'File not found' },
+  ground_tree_failed: { status: 500, ko: '기억 폴더를 읽지 못했습니다 — 잠시 후 다시 열어 주세요', en: 'Could not read the memory folder — please open it again shortly' },
+  ground_bad_request: { status: 400, ko: '요청 형식이 올바르지 않습니다', en: 'The request is not in the right format' },
+  ground_decision_not_found: { status: 404, ko: '결정을 찾을 수 없습니다', en: 'Decision not found' },
+  ground_decision_state: { status: 409, ko: '지금 상태에서는 할 수 없는 동작입니다', en: 'This action is not possible in the current state' },
+  ground_what_invalid: { status: 400, ko: '결정 문장은 1~300자여야 합니다', en: 'The decision text must be 1 to 300 characters' },
+  ground_section_invalid: { status: 400, ko: '절은 취향·결정·금지 가운데 하나여야 합니다', en: 'The section must be one of preference, decision, or no-go' },
+  ground_decisions_failed: { status: 500, ko: '결정 목록을 처리하지 못했습니다 — 잠시 후 다시 시도해 주세요', en: 'Could not process the decision list — please try again shortly' },
+  ground_off: { status: 404, ko: '이 기능은 꺼져 있습니다', en: 'This feature is turned off' },
+  todo_op_invalid: { status: 400, ko: '알 수 없는 동작입니다', en: 'Unknown action' },
+  todo_bad_request: { status: 400, ko: '요청 형식이 올바르지 않습니다', en: 'The request is not in the right format' },
+  todo_kind_invalid: { status: 400, ko: '종류는 할 일(todo) 또는 대기 작업(queue)이어야 합니다', en: 'The type must be a to-do (todo) or queued work (queue)' },
+  todo_text_invalid: { status: 400, ko: '내용은 1~500자여야 합니다', en: 'The text must be 1 to 500 characters' },
+  todo_due_invalid: { status: 400, ko: '기한은 실제 날짜(YYYY-MM-DD)여야 합니다', en: 'The due date must be a real date (YYYY-MM-DD)' },
+  todo_agent_not_found: { status: 400, ko: '존재하지 않는 에이전트입니다', en: 'This agent does not exist' },
+  todo_limit: { status: 400, ko: '할 일·대기 작업은 1000개까지 둘 수 있습니다 — 끝낸 항목을 지운 뒤 다시 추가해 주세요', en: 'You can keep up to 1000 to-dos and queued items — remove finished ones and try again' },
+  todo_not_found: { status: 404, ko: '항목을 찾을 수 없습니다', en: 'Item not found' },
+  todos_load_failed: { status: 500, ko: '할 일 목록을 읽지 못했습니다 — 잠시 후 다시 열어 주세요', en: 'Could not read the to-do list — please reopen it shortly' },
+  todos_save_failed: { status: 500, ko: '할 일을 저장하지 못했습니다 — 잠시 후 다시 시도해 주세요', en: 'Could not save the to-do — please try again shortly' },
   crew_slug_reserved: { status: 400, ko: '에이전트 이름이 회의실 내부 이름(room-)과 겹칩니다 — 다른 이름으로 영입해 주세요', en: "That agent name collides with the meeting room's internal name (room-) — please hire with a different name" },
   company_name_required: { status: 400, ko: '이름이 필요합니다', en: 'A name is required' },
   company_budget_invalid: { status: 400, ko: '예산은 0 이상의 숫자', en: 'Budget must be a number of 0 or more' },
@@ -99,6 +121,13 @@ const EXPECT = {
   trash_item_gone: { status: 404, ko: '이미 복구했거나 지운 대화예요 — 목록을 다시 불러왔어요', en: 'That conversation was already restored or deleted — the list was refreshed' },
   trash_bad_request: { status: 400, ko: '어떤 대화인지 알 수 없어요', en: 'Could not tell which conversation' },
   trash_failed: { status: 500, ko: '보관함 작업을 마치지 못했습니다 — 잠시 뒤 다시 시도해 주세요', en: "Couldn't finish that — please try again shortly" },
+  // 아티팩트(app/api/companies/[ws]/artifacts — src/artifact-list.mjs). 폴더·휴지통은 표지일 뿐 원본 파일은 그대로다
+  artifact_folder_name_invalid: { status: 400, ko: '폴더 이름은 1~60자이고 / 와 \\ 를 쓸 수 없어요', en: 'Folder names are 1–60 characters and cannot contain / or \\' },
+  artifact_folder_limit: { status: 409, ko: '폴더는 200개까지 만들 수 있어요', en: 'You can create up to 200 folders' },
+  artifact_folder_unknown: { status: 404, ko: '그 폴더가 없어요 — 목록을 다시 불러와 주세요', en: 'That folder does not exist — reload the list' },
+  artifact_patch_invalid: { status: 400, ko: '바꿀 파일(최대 500개)과 폴더 또는 휴지통 값을 보내 주세요', en: 'Send the files to change (up to 500) and a folder or trash value' },
+  artifact_cursor_invalid: { status: 400, ko: '목록 위치 값이 올바르지 않아요 — 처음부터 다시 불러와 주세요', en: 'Invalid list position — reload from the start' },
+  artifact_failed: { status: 500, ko: '아티팩트 작업을 마치지 못했습니다 — 잠시 뒤 다시 시도해 주세요', en: "Couldn't finish that — please try again shortly" },
   // 첨부 업로드(app/api/companies/[ws]/chat/upload — 한도는 app/lib/upload-limit.mjs 한 곳)
   upload_too_large: { status: 413, ko: '파일은 하나에 10MB까지 첨부할 수 있어요', en: 'Each file can be up to 10MB' },
   company_load_failed: { status: 500, ko: '회사 정보를 불러오지 못했습니다 — 잠시 후 다시 시도해 주세요', en: "Couldn't load the company — please try again shortly" },
@@ -114,6 +143,10 @@ const EXPECT = {
   chat_quotes_invalid: { status: 400, ko: '인용 형식이 올바르지 않습니다 — 인용마다 비어 있지 않은 글(text)이 필요합니다', en: 'Invalid quotes — each quote needs non-empty text' },
   chat_quotes_too_many: { status: 400, ko: '인용은 한 번에 20개까지 보낼 수 있습니다', en: 'You can send up to 20 quotes at once' },
   chat_quote_too_long: { status: 400, ko: '인용은 4000자, 코멘트는 1000자까지입니다', en: 'A quote can be up to 4000 characters and a note up to 1000' },
+  // 잠자기·데크 제안(B-4·B-2, 2026-12-08)
+  sleep_invalid: { status: 400, ko: 'sleeping은 true 또는 false여야 합니다', en: 'sleeping must be true or false' },
+  sleep_until_invalid: { status: 400, ko: '깨울 시각은 지금 이후 30일 안이어야 합니다', en: 'The wake time must be in the future and within 30 days' },
+  suggestion_dismiss_invalid: { status: 400, ko: '숨길 제안 id가 올바르지 않습니다', en: 'Invalid suggestion id to dismiss' },
 };
 
 test('apiError — ko 문구는 기존 프로덕션 문자열 그대로 + 상태코드 + errorCode 동봉', async () => {

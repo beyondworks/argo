@@ -3,7 +3,9 @@ import { readFile, rename, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { writeFileAtomic } from '../../../../../src/jsonstore.mjs';
 import { listDocs, listProjectDocs, readDoc } from '../../../../../src/hub.mjs';
-import { saveNote, updateIndex } from '../../../../../src/memory.mjs';
+import { saveNote, updateIndex, noteBody } from '../../../../../src/memory.mjs';
+import { groundEnabled, frontmatter } from '../../../../../src/ground/core.mjs';
+import { recordHuman, loadHuman, textHash } from '../../../../../src/ground/human.mjs';
 import { paths } from '../../../../../src/workspace.mjs';
 import { EXPORTS } from '../../../../../src/office-export.mjs';
 import { appendEvent } from '../../../../../src/events.mjs';
@@ -79,7 +81,7 @@ export async function POST(req, { params }) {
       return Response.json({ error: '제목과 내용이 필요합니다' }, { status: 400 });
     }
     // 신규 작성 — 슬러그 충돌 시 기존 노트를 덮지 않고 접미 번호로 분리 저장(기억 유실 방지).
-    const { file, linked } = await saveNote(ws, title, content, { create: true });
+    const { file, linked } = await saveNote(ws, title, content, { create: true, source: 'human_original' }); // 그라운드 — 사용자가 화면에서 쓴 노트는 확정 층
     return Response.json({ rel: relative(paths(ws).vault, file), linked });
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
@@ -106,7 +108,13 @@ export async function PUT(req, { params }) {
       }
     }
     const text = content.endsWith('\n') ? content : `${content}\n`;
+    // 그라운드 — 고치기 전 판이 이미 사람 원문으로 확인된 노트일 때만 새 본문을 다시 기록한다. 크루가 머리말만 붙인 노트를 사용자가 한 번 고쳐 저장했다고
+    // 확정이 되면 안 된다(재검수 중간-2). 기록 키는 실제 파일 경로(vault 기준).
+    const noteRel = relative(paths(ws).vault, file).split(sep).join('/');
+    const wasHuman = groundEnabled() && await readFile(file, 'utf8').then(async (prev) => frontmatter(prev).source === 'human_original' && (await loadHuman(ws)).hasHash(noteRel, textHash(noteBody(prev))), () => false);
     await writeFileAtomic(file, text); // 임시 파일 + rename — 쓰다 끊겨도 반쪽 노트가 남지 않는다
+    // 그라운드 — 사용자가 화면에서 고친 사람 원문 노트(머리말 source: human_original)는 새 본문을 사람 원문으로 다시 기록한다(확정 층 유지)
+    if (wasHuman && frontmatter(text).source === 'human_original') await recordHuman(ws, noteRel, noteBody(text), 'doc').catch((e) => console.error('[argo] 사람 원문 기록 실패:', e?.message ?? e));
     await updateIndex(ws);
     await appendEvent(ws, { type: 'memory', ok: true, notes: [basename(rel, '.md')], op: 'edit' });
     return Response.json({ ok: true, version: docVersion(text) });

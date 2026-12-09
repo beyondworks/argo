@@ -36,7 +36,7 @@ test('listDocs — 두 번째 호출은 파일을 읽지 않고, 수정·추가�
   const fourth = await listDocs(ws);
   assert.equal(listDocsStats.reads - base, readsFirst + 2, '새 파일 하나만');
   assert.deepEqual(fourth.filter((d) => d.dir === 'notes' && !d.guide).map((d) => d.title).sort(), ['감마', '알파2'].sort(), '지운 파일은 사라진다');
-  assert.equal(MAX_COUNT, 10_000, '가져오기 상한(캐시 근거로 상향)');
+  assert.equal(MAX_COUNT, 50_000, '가져오기 상한 — 2026-12-09 트리 배치(vault/<볼트명>/)는 listDocs가 훑는 notes·journal에 넣지 않아 캐시 근거의 1만 상한이 풀렸다(남은 비용: 검색 색인 첫 구축·첫 업로드)');
   // 삭제 정리: 캐시 항목 수가 파일 수와 같다(검수 MEDIUM-1: 출력은 readdir로 만들어져 잔재가 안 보인다 — 항목 수로 잠근다)
   const notes = fourth.filter((d) => d.dir === 'notes').length; const others = fourth.length - notes;
   assert.equal(listDocsStats.entries(ws), notes + others, '지운 파일의 캐시 항목이 사라진다');

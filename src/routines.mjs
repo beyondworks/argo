@@ -59,7 +59,7 @@ export async function editRoutines(wsId, fn) {
 
 /** Delivery status is separate from execution success, and never overwrites a newer run. */
 export async function recordRoutineNotificationDelivery(wsId, id, runAt, results, phase = 'result') {
-  const statuses = ['sent', 'muted', 'unavailable', 'not_selected', 'failed', 'uncertain'];
+  const statuses = ['sent', 'muted', 'unavailable', 'not_selected', 'failed', 'uncertain', 'deferred']; // deferred = 잠자기(B-4)로 미룸 — 깨면 요약 한 통(src/sleep.mjs)
   const reasons = ['invalid_destinations', 'not_connected', 'destination_unavailable', 'delivery_uncertain', 'delivery_failed'];
   const safe = results.filter((r) => ['telegram', 'slack', 'msgr'].includes(r.kind) && statuses.includes(r.status))
     .map((r) => ({ kind: r.kind, status: r.status, ...(reasons.includes(r.reason) ? { reason: r.reason } : {}) }));

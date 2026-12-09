@@ -30,15 +30,15 @@ async function tools(ctx, colleagues = []) {
 const msgr = (extra = {}) => ({ kind: 'msgr', uid: 'u', origin: 'u', channelKind: 'dm', channelId: 'c', crewId: 'k', orgId: 'o', handoffs: [], peers: [], ...extra });
 
 // 제거 전 목록(origin/main f3044799에서 같은 맥락으로 찍은 값)에서 오피스 도구만 뺀 것
-const BASE = ['argo_help', 'argo_settings', 'argo_status', 'cancel_routine', 'goal_heartbeat', 'hire_crew', 'list_routines', 'request_approval', 'request_tool_install', 'schedule_task', 'start_long_task', 'update_profile'];
+const BASE = ['argo_help', 'argo_settings', 'argo_status', 'cancel_routine', 'goal_heartbeat', 'hire_crew', 'list_routines', 'request_approval', 'request_secret', 'request_tool_install', 'schedule_task', 'start_long_task', 'update_profile'];
 const OFFICE = /^(calendar|office|office_.+)$/;
 
 test('턴 종류별 크루 도구 — 제거 전 목록에서 오피스 도구만 빠진다(데스크톱·주인 1:1·조직 채널·개인 공간)', async () => {
   const cases = {
-    desktop: [null, BASE],
+    desktop: [null, [...BASE, 'ground_propose', 'ground_query'].sort()], // 그라운드 도구는 주인 턴에만(조직 채널·손님 턴에는 없다 — src/chat.mjs groundToolsFor, 2026-12-09)
     dm: [msgr(), [...BASE, 'propose_org_doc'].sort()],
     channel: [msgr({ channelKind: 'public' }), [...BASE, 'propose_org_doc'].sort()],
-    personal: [msgr({ orgId: null }), [...BASE, 'propose_org_doc'].sort()],
+    personal: [msgr({ orgId: null }), [...BASE, 'ground_propose', 'ground_query', 'propose_org_doc'].sort()], // 개인 공간 1:1은 주인 본인 턴 — 그라운드 도구가 실린다
   };
   for (const [k, [ctx, want]] of Object.entries(cases)) {
     const { names } = await tools(ctx);

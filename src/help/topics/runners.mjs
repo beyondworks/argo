@@ -7,7 +7,8 @@ export default {
     body: `러너는 에이전트를 실제로 움직이는 AI 엔진입니다. 사용자가 연결한 러너만 에이전트가 씁니다. 설정 → AI 연결의 러너 목록에서 연결합니다(글래스 테마에서는 "연결됨 N"과 접힌 "아직 연결 안 된 러너 N개"로 묶여 보입니다). 데크 "오늘 사용량"의 "설정에서 연결하기", 대화 실패 때의 "AI 연결 열기", 모델 메뉴의 "연결하기 →"도 같은 곳으로 갑니다.
 
 **러너 종류와 연결 방식**
-- Claude: API 키, 또는 구독(OAuth) 토큰. 터미널에서 claude setup-token을 실행해 마지막에 나오는 토큰을 붙여넣습니다. 맥 데스크톱 앱에서는 "브라우저로 바로 연결"도 됩니다. 구독은 Pro·Max·Team·Enterprise 대상입니다.
+- Claude: 구독(OAuth) 토큰. 터미널에서 claude setup-token을 실행해 마지막에 나오는 토큰을 붙여넣습니다. 맥 데스크톱 앱에서는 "브라우저로 바로 연결"도 됩니다. 구독은 Pro·Max·Team·Enterprise 대상입니다.
+- Claude API: Anthropic API 키(sk-ant-로 시작). Claude 구독과 따로 연결되고 둘을 함께 연결해 둘 수 있습니다. 구독이 없거나 인증이 끊기면 Claude API가 대신 답합니다.
 - Codex: API 키, 또는 "연결 — 로그인 페이지 열기"로 브라우저에서 승인. 이 컴퓨터의 Codex CLI 로그인을 쓰는 "이 컴퓨터 로그인 사용"도 됩니다.
 - Grok: API 키, 또는 계정 로그인(링크를 열고 화면의 코드를 입력).
 - Gemini·GLM·Kimi·DeepSeek·OpenRouter: API 키. "키 발급" 링크로 발급처에 갈 수 있습니다.
@@ -21,7 +22,7 @@ export default {
 - "연결 해제"는 이 회사의 모든 기기·모든 에이전트에서 그 러너 연결을 없앱니다.
 
 **어떤 러너로 도나**
-- 에이전트 카드나 대화 입력창 아래 "러너" 단추에서 러너를 지정합니다. "자동 — 첫 연결 러너"면 회사 기본 러너, 없으면 연결 순서(Claude → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity)로 고릅니다.
+- 에이전트 카드나 대화 입력창 아래 "러너" 단추에서 러너를 지정합니다. "자동 — 첫 연결 러너"면 회사 기본 러너, 없으면 연결 순서(Claude → Claude API → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity)로 고릅니다.
 - 회사 기본 러너·모델: 설정 → AI 연결 → "기본 러너·모델". 러너는 "자동 (연결 순서)" 또는 연결한 러너, 모델은 "러너 기본" 또는 그 러너의 모델입니다. 영입 카드·루틴 초안 같은 배경 작업도 이 모델을 씁니다.
 - 지정 러너가 연결돼 있지 않거나 인증 오류가 나면 다른 연결 러너가 대신 답하고 "…이(가) 대신 답했습니다"로 알립니다. 반복되면 그 러너를 다시 연결하세요.
 - 사용 한도·잔액 소진이나 구독 사용 차단은 다른 러너로 넘기지 않고 이유를 보여 줍니다. 잠시 뒤 다시 보내거나 다른 러너를 지정합니다.
@@ -38,7 +39,8 @@ export default {
     body: `A runner is the AI engine that actually powers an agent. Agents use only runners you connect. Connect them in the runner list in Settings → AI connection (in the Glass theme it is grouped as "Connected N" and a collapsed "N runners not connected yet"). "Connect in Settings" in the Deck's "Today's usage", "Open AI connections" after a failed turn, and "Connect →" in the model menu all lead there.
 
 **Runners and how to connect**
-- Claude: an API key, or a subscription (OAuth) token. Run claude setup-token in a terminal and paste the token it prints at the end. In the Mac desktop app, "Connect via browser" also works. Subscriptions require Pro, Max, Team or Enterprise.
+- Claude: a subscription (OAuth) token. Run claude setup-token in a terminal and paste the token it prints at the end. In the Mac desktop app, "Connect via browser" also works. Subscriptions require Pro, Max, Team or Enterprise.
+- Claude API: an Anthropic API key (starts with sk-ant-). It is connected separately from the Claude subscription and both can stay connected. If the subscription is missing or loses sign-in, Claude API answers instead.
 - Codex: an API key, or "Connect — open sign-in" to approve in your browser. "Use this computer's login" uses this computer's Codex CLI sign-in.
 - Grok: an API key, or account sign-in (open the link and enter the code shown).
 - Gemini, GLM, Kimi, DeepSeek, OpenRouter: an API key. "Create a key" links to the provider.
@@ -52,7 +54,7 @@ export default {
 - "Disconnect" removes that runner for every device and every agent in this company.
 
 **Which runner runs**
-- Assign a runner in the agent card or the "Runner" button under the chat composer. "Auto — first connected runner" uses the company default runner, otherwise the connection order (Claude → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity).
+- Assign a runner in the agent card or the "Runner" button under the chat composer. "Auto — first connected runner" uses the company default runner, otherwise the connection order (Claude → Claude API → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity).
 - Company default runner & model: Settings → AI connection → "Default runner & model". Runner is "Auto (connection order)" or a connected runner; model is "Runner default" or one of that runner's models. Background work such as hiring cards and routine drafts also uses this model.
 - If the assigned runner is not connected or hits an authentication error, another connected runner answers and a note says it "answered instead". If it repeats, reconnect that runner.
 - An exhausted usage limit or balance, or a vendor block on subscription use, does not switch runners; you see the reason. Try again later or assign another runner.

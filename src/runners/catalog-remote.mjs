@@ -67,7 +67,10 @@ export function applyOverlay(runnerId, models, overlay) {
   for (const m of spec.add ?? []) if (!have.has(m.id)) { out.push(m); have.add(m.id); }
   return out;
 }
-export const effectiveModels = (runnerId, overlay = mem.overlay) => applyOverlay(runnerId, RUNNERS[runnerId]?.models ?? [], overlay);
+/** 모델 목록·별칭·폐기 대체표를 볼 러너 — claude-api(API 키)는 claude와 같은 모델을 쓰므로 claude 칸을 본다.
+    원격 오버레이 러너 목록(OVERLAY_RUNNERS_V1)에는 넣지 않는다(옛 앱이 모르는 칸이 있으면 오버레이 전체를 버린다). */
+export const catalogRunner = (id) => (id === 'claude-api' ? 'claude' : id);
+export const effectiveModels = (runnerId, overlay = mem.overlay) => applyOverlay(catalogRunner(runnerId), RUNNERS[catalogRunner(runnerId)]?.models ?? [], overlay);
 /** 모델 컨텍스트 창(토큰) — 코드 카탈로그(catalog.mjs)의 ctx 값, 없으면 보수적 기본값(네이티브 압축 기준 — engine/compact.mjs).
     원격 오버레이 add 항목은 ctx를 싣지 않는다(validateOverlay가 id·label·gated·free만 받는다) — 오버레이로 들어온 모델은 기본값. */
 export function contextWindowFor(runnerId, modelId, overlay = mem.overlay) {
@@ -77,8 +80,9 @@ export function contextWindowFor(runnerId, modelId, overlay = mem.overlay) {
 /** 옛 id → 현행 id(순수). 원격 alias가 먼저, 없으면 코드 대체표(RETIRED_MODEL_ALIASES — 원격 없이도 폐기 모델을 옮긴다), 둘 다 없으면 그대로.
     체인은 1단만(a→b→c는 명시적으로 a→c로 쓰게 — 순환 방지). 표 조회는 자기 속성만('toString' 같은 id가 객체 기본 속성을 받지 않게). */
 const ownGet = (o, k) => (o && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined);
-const retiredEntry = (runnerId, id) => ownGet(ownGet(RETIRED_MODEL_ALIASES, runnerId), id);
+const retiredEntry = (runnerId, id) => ownGet(ownGet(RETIRED_MODEL_ALIASES, catalogRunner(runnerId)), id);
 export function normalizeModelId(runnerId, id, overlay = mem.overlay) {
+  runnerId = catalogRunner(runnerId);
   const s = typeof id === 'string' ? id.trim() : '';
   if (!s) return s;
   return ownGet(ownGet(overlay?.runners, runnerId)?.alias, s) ?? retiredEntry(runnerId, s)?.to ?? s;
@@ -96,6 +100,7 @@ export function retiredModelEffort(runnerId, wantedId, effort, overlay = mem.ove
 /** 화면용 별칭표(순수) — 옛 id → 지금 실행되는 id. 코드 대체표 위에 원격 alias(원격이 먼저 — normalizeModelId와 같은 순서).
     편집 화면이 목록 밖 저장값을 '목록에 없음(기본 모델)'이 아니라 실제로 도는 모델로 말하게 /api/runners가 싣는다. */
 export function modelAliases(runnerId, overlay = mem.overlay) {
+  runnerId = catalogRunner(runnerId);
   const code = ownGet(RETIRED_MODEL_ALIASES, runnerId) ?? {};
   const remote = ownGet(ownGet(overlay?.runners, runnerId), 'alias') ?? {};
   return { ...Object.fromEntries(Object.entries(code).map(([from, e]) => [from, e.to])), ...remote };

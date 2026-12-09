@@ -4,7 +4,10 @@ import { readFile, rm, readdir, mkdir, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { paths, getDeviceId } from './workspace.mjs';
 import { withLock } from './mutex.mjs';
-import { writeJsonAtomic, readJson, salvageFromCorrupt } from './jsonstore.mjs';
+import { writeJsonAtomic as writeJsonRaw, readJson, salvageFromCorrupt } from './jsonstore.mjs';
+import { maskSecretValuesDeep } from './secret-values.mjs';
+// 대화 기록 파일은 쓰기 전에 저장된 비밀 값(설정 › 비밀 값)을 글자 그대로 가린다 — 에이전트가 값을 답에 옮겨도 기록·동기화·보관본에 남지 않게(secret-values.mjs).
+const writeJsonAtomic = (f, v, ...rest) => writeJsonRaw(f, maskSecretValuesDeep(v), ...rest);
 import { resetStamp, resumeStamp } from './reset-stamp.mjs';
 import { channelIdsOf, forgetChannels, applyDeparted, mergeDeparted, msgChannel, recallKeysOf, linkRoomIdsOf, isOwnerSoloScope, foldedSolo, summaryRecalled } from './departed.mjs';
 import { linkRecallRoom } from './link-memory.mjs'; // 채널 기억 회수(유건 결정 2026-10-03)

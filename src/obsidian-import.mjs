@@ -1,5 +1,7 @@
-// 옵시디언 볼트 임포트 — 외부 볼트를 Argo 스캐폴드(journal·notes·files)로 증류 복사한다.
-// 설계 정본: docs/obsidian-import-design.md. 제품 원칙: "옵시디언 임포트 = Argo 스캐폴드 재분류".
+// 옵시디언 볼트 임포트 — 외부 볼트를 원래 폴더 구조 그대로 vault/<볼트명>/ 아래로 복사한다(2026-12-09 그라운드 재설계,
+// 유건 「옵시디언 볼트랑 똑같이 워크트리 형태로 만들면 돼. 눈에 안 보이는 그라운드 설계만 그 안에 들어가 있으면 됨.」).
+// 가져온 문서는 그라운드 후보 층(출처 external — src/ground/core.mjs pathLayer). 옛 방식(notes·journal·files로 평탄화)은 이 판에서 쓰지 않는다.
+// 옛 설계 문서: docs/obsidian-import-design.md(평탄화 규칙은 이 변경으로 대체됨).
 //
 // 불변 원칙:
 //  - 원본 볼트는 읽기 전용 — 소스에 단 1바이트도 쓰지 않는다(임포트 = 복사).
@@ -22,7 +24,7 @@
 // 데크에 내려가는 문서 메타 JSON(1만 건 ≈ 수 MB) — 그 위로는 데크 쪽 페이지네이션이 먼저다.
 import { readdir, readFile, copyFile, mkdir, stat, utimes, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { join, basename, dirname } from 'node:path';
+import { join, basename, dirname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { paths, loadCompany, WS_ROOT } from './workspace.mjs';
 import { validateWorkRoot } from './workroots.mjs';
@@ -34,7 +36,7 @@ import { insideFold, fold } from './pathcase.mjs';
 const err = (code, msg) => Object.assign(new Error(msg), { code });
 
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;      // 단일 파일 상한 — 초과는 복사 없이 리포트(원본은 볼트에 그대로)
-export const MAX_COUNT = 10_000;                       // 총 파일 수 상한 — listDocs 상시 비용 근거(모듈 주석)
+export const MAX_COUNT = 50_000;                       // 총 파일 수 상한 — 트리 배치(2026-12-09)는 listDocs가 훑는 notes·journal에 넣지 않아 옛 근거(아래 주석)가 사라졌다. 남은 비용은 기억 검색 색인 첫 구축(바뀐 파일만 다시 읽는다)과 첫 동기화 업로드다
 export const MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024; // 총 용량 상한 — 동기화 1회 업로드 비용
 
 // Argo files/ 서빙(files/route.js MIME)과 옵시디언 통용 첨부의 교집합 위주 — 여기 없으면 미분류로
@@ -92,9 +94,12 @@ export function rewriteLinks(content, { noteMap, attMap, wsId }) {
     const att = attMap.get(attKeyFull) ?? attMap.get(attKeyFull.split('/').pop());
     if (att) {
       // 괄호는 md 링크 문법을 깬다 — encodeURIComponent가 ()를 안 바꾸므로 직접 인코딩(검수 LOW-1)
-      const url = `/api/companies/${wsId}/files?rel=${encodeURIComponent(att).replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
+      const route = /^(files|projects|_imported)\//.test(att) ? 'files' : 'ground/file'; // 트리 배치 첨부는 기억 트리 파일 경로로(files 라우트는 files·projects·_imported만 연다)
+      const url = `/api/companies/${wsId}/${route}?rel=${encodeURIComponent(att).replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
       const label = basename(target).replace(/[[\]()]/g, ' ').trim();
-      return bang && IMG_EXT.has(att.split('.').pop().toLowerCase()) ? `![${label}](${url})` : `[${label}](${url})`;
+      const ext = att.split('.').pop().toLowerCase();
+      // svg는 그림으로 박지 않는다 — 기억 트리 파일 경로는 svg를 페이지·그림으로 내리지 않는다(스크립트가 든 svg, 검수 낮음-12). 링크로 열어 내려받는다
+      return bang && IMG_EXT.has(ext) && !(route === 'ground/file' && ext === 'svg') ? `![${label}](${url})` : `[${label}](${url})`;
     }
     return whole; // 미임포트·외부 타깃 — 임의 추측 재작성 금지
   });
@@ -148,28 +153,38 @@ async function scanVault(srcDir) {
   return { entries, skipped, configSkipped };
 }
 
-/** 디렉터리별 이름 예약기 — 기존 파일은 readdir 1회로 적재(existsSync 루프가 플랜 구간에서
-    이벤트 루프를 막던 것 교정 — 검수 LOW-2). 비교는 소문자(맥 APFS 케이스 무시 대비). */
-function makeNamePool() {
-  const dirs = new Map(); // dir(fold) → Set(name lower)
-  return async function reserve(dir, candidates, ext) {
-    const key = fold(dir);
-    let pool = dirs.get(key);
-    if (!pool) {
-      pool = new Set((await readdir(dir).catch(() => [])).map((n) => n.toLowerCase()));
-      dirs.set(key, pool);
-    }
-    // 후보(기본 → 폴더 접두)를 먼저 소진하고, 그래도 충돌이면 **마지막 후보**(맥락이 가장 많은
-    // 이름)에 접미 번호 — 첫 후보에 붙이면 재임포트 버전 사본이 index-2처럼 폴더 맥락을 잃는다(재검수 LOW)
-    for (const base of candidates) {
-      const name = `${base}${ext}`;
-      if (!pool.has(name.toLowerCase())) { pool.add(name.toLowerCase()); return name; }
-    }
-    for (let n = 2; ; n += 1) {
-      const name = `${candidates[candidates.length - 1]}-${n}${ext}`;
-      if (!pool.has(name.toLowerCase())) { pool.add(name.toLowerCase()); return name; }
-    }
-  };
+/** 트리 조각 정리 — 원래 이름을 최대한 그대로 둔다(옵시디언과 같은 트리). 윈도우에서 못 쓰는 문자·제어 문자만 바꾸고, 점으로 시작하는 조각은
+    숨김이 되지 않게 앞에 '_'를 붙인다(스캔이 이미 점 항목을 건너뛰므로 실제로는 생기지 않는다 — 방어). (export: 회귀 테스트용) */
+export function treeSegment(name) {
+  const s = String(name).replace(/[\u0000-\u001f]/g, '').replace(/[\\/:*?"<>|]/g, '-').replace(/[. ]+$/g, '').trim().slice(0, 120);
+  if (!s || s === '..' || s === '.') return 'untitled';
+  return s.startsWith('.') ? `_${s}` : s;
+}
+
+// 기억 폴더의 정해진 자리(그라운드 층 판정이 경로로 쓴다) — 가져온 볼트가 이 이름이면 뒤에 '-vault'를 붙여 층이 섞이지 않게 한다
+const RESERVED_TOP = new Set(['journal', 'notes', 'conversations', 'org', 'projects', 'files']);
+
+/** 이 소스 볼트를 둘 vault/<볼트명> 자리. 다른 소스가 이미 쓰는 이름이거나 같은 이름 폴더가 있으면 접미 번호. */
+async function pickTreeRoot(vault, src, manifest, dryRun) {
+  let base = treeSegment(basename(src));
+  if (RESERVED_TOP.has(base.toLowerCase()) || base.startsWith('_')) base = `${base}-vault`;
+  const taken = new Set(Object.entries(manifest.tree ?? {}).filter(([k]) => k !== src).map(([, v]) => String(v?.root ?? '').toLowerCase()));
+  for (let n = 1; ; n += 1) {
+    const name = n === 1 ? base : `${base}-${n}`;
+    if (taken.has(name.toLowerCase())) continue;
+    if (existsSync(join(vault, name))) { if (n > 999) throw err('copy-failed', 'tree-root'); continue; }
+    return name;
+  }
+}
+
+/** 같은 폴더에서 비어 있는 형제 이름(이름-2.md, 이름-3.md …). 덮지 않기 위한 새 사본 자리.
+    taken = 이번 계획이 이미 잡은 대상(소문자 절대 경로) — 디스크에 아직 없는 같은 계획의 대상도 피한다(독립 검수 중간-5). */
+async function freeSibling(target, taken) {
+  const dir = dirname(target), name = basename(target);
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
+  const have = new Set((await readdir(dir).catch(() => [])).map((x) => x.toLowerCase()));
+  for (let n = 2; ; n += 1) { const c = `${stem}-${n}${ext}`; if (!have.has(c.toLowerCase()) && !taken.has(join(dir, c).toLowerCase())) return join(dir, c); }
 }
 
 const REASON_LABEL = {
@@ -179,6 +194,7 @@ const REASON_LABEL = {
     sensitive: 'Argo 제어파일과 같은 이름 — 복사하지 않음(원본은 볼트에 그대로)',
     'user-deleted': '이전 임포트에서 가져왔다가 앱에서 삭제한 항목 — 되살리지 않음',
     'ambiguous-link': '같은 이름의 노트가 여러 개 — 링크는 먼저 배치된 쪽으로 연결',
+    'kept-edited-copy': '원본과 앱 사본이 둘 다 바뀜 — 앱 사본은 그대로 두고 옆에 새 사본으로 가져옴',
   },
   en: {
     template: 'template folder', empty: 'empty note', 'unknown-type': 'format Argo cannot read',
@@ -186,6 +202,7 @@ const REASON_LABEL = {
     sensitive: 'same name as an Argo control file — not copied (original stays in your vault)',
     'user-deleted': 'imported before and deleted in the app — not resurrected',
     'ambiguous-link': 'duplicate note names — links point to the first one placed',
+    'kept-edited-copy': 'changed both in your vault and in the app — the app copy is kept and a new copy is placed next to it',
   },
 };
 
@@ -221,104 +238,80 @@ async function runImport(wsId, src, { dryRun }) {
   if (totalBytes > MAX_TOTAL_BYTES) throw err('too-big', String(totalBytes));
 
   const manifest = await loadManifest(wsId);
-  const srcBook = manifest.sources[src] ?? (manifest.sources[src] = {});
+  // 트리 배치(2026-12-09 그라운드 재설계)는 manifest.tree[src]에 따로 적는다. 옛 평탄화 배치(manifest.sources)는 건너뛰기 판정에 쓰지 않는다 —
+  // 옛 방식으로 들어온 사본이 있어도 새 트리로 다시 가져와야 「옵시디언과 똑같은 트리」가 된다. 옛 기록은 지우지 않는다(정리 대상 목록의 근거).
+  manifest.tree ??= {};
+  const book = manifest.tree[src] ?? (manifest.tree[src] = { root: null, files: {} });
+  if (!book.root) book.root = await pickTreeRoot(p.vault, src, manifest, dryRun);
+  const rootAbs = join(p.vault, ...book.root.split('/'));
 
-  // ── 플랜: 분류 → 대상 이름 배정 → 링크 맵. 쓰기는 아직 없다(드라이런은 여기까지의 집계만 반환).
-  //    본문은 여기서 보관하지 않는다 — 빈 노트 판정만 하고 버리고, 쓰기 시점에 다시 읽는다
-  //    (2GB 상한 통과분이 힙에 통째로 얹히던 것 교정 — 검수 MED-1. I/O 2배 < 메모리 상수화).
-  const reserve = makeNamePool();
-  const plan = [];               // { rel, size, mtime, dest, isMd, target(절대), targetRel(워크스페이스 표시용) }
-  const unsorted = [];
+  // ── 플랜: 원래 폴더 구조 그대로 vault/<볼트명>/ 아래로. 쓰기는 아직 없다(드라이런은 집계만).
+  //    본문은 보관하지 않는다 — 쓰기 시점에 다시 읽는다(검수 MED-1).
+  const plan = [];               // { rel, size, mtime, dest(journal|notes|files), isMd, target(절대), targetRel('vault/…') }
+  const unsorted = [];           // 트리 방식에서는 미분류가 없다(모든 형식이 제자리에 간다) — 응답 모양 유지용
   const already = [];
   const warnings = [];
   const noteMap = new Map();     // 링크 타깃 키(소문자·확장자 없음) → 새 rel(vault 기준, 확장자 없음)
-  const attMap = new Map();      // 첨부 키(소문자·확장자 포함) → files/... rel
-
-  const unsortedRoot = join(p.vault, '_imported', 'unsorted');
-  const filesRoot = join(p.files, 'imported');
-
+  const attMap = new Map();      // 첨부 키(소문자·확장자 포함) → vault 기준 rel(확장자 포함)
   const mapNote = (rel, vaultRel) => {
-    // 옵시디언 [[링크]]는 파일명 기준 — basename과 폴더 포함 경로 둘 다 키로 건다.
     const keyFull = rel.toLowerCase().replace(/\.md$/i, '');
     const keyBase = keyFull.split('/').pop();
     for (const k of new Set([keyFull, keyBase])) {
-      if (noteMap.has(k)) { if (warnings.length < 200) warnings.push({ rel, reason: 'ambiguous-link' }); continue; }
+      if (noteMap.has(k)) { if (k === keyBase && warnings.length < 200) warnings.push({ rel, reason: 'ambiguous-link' }); continue; }
       noteMap.set(k, vaultRel);
     }
   };
-  const mapAtt = (rel, filesRel) => {
+  const mapAtt = (rel, vaultRel) => {
     const keyFull = rel.toLowerCase();
-    for (const k of new Set([keyFull, keyFull.split('/').pop()])) if (!attMap.has(k)) attMap.set(k, filesRel);
+    for (const k of new Set([keyFull, keyFull.split('/').pop()])) if (!attMap.has(k)) attMap.set(k, vaultRel);
   };
 
+  // 이번 계획이 잡은 대상(소문자 절대 경로) — `a:b.md`와 `a-b.md`처럼 이름 정리 뒤 같은 대상이 되는 두 원본이 서로 덮지 않게(검수 중간-5)
+  const taken = new Set();
+  const claim = (abs) => { taken.add(abs.toLowerCase()); return abs; };
   for (const e of entries) {
-    const prev = srcBook[e.rel];
-    if (prev && prev.size === e.size && prev.mtimeMs === e.mtime.getTime()) {
-      if (existsSync(join(p.root, prev.target))) {
+    const { dest: kind, reason } = classifyVaultEntry(e.rel, e.size);
+    if (kind === 'skip') { skipped.push({ rel: e.rel, reason }); continue; } // 설정·제어파일·너무 큰 파일 — 원본은 볼트에 그대로
+    const segs = e.rel.split('/').map(treeSegment);
+    const vaultRel = `${book.root}/${segs.join('/')}`;
+    const isMd = /\.md$/i.test(e.rel);
+    const dest = isMd ? (DAILY_RE.test(basename(e.rel)) ? 'journal' : 'notes') : 'files'; // 응답 집계 칸(옛 화면 호환) — 배치 위치는 모두 같은 트리
+    const prev = book.files[e.rel];
+    let target = join(p.vault, ...vaultRel.split('/'));
+    if (prev) {
+      // 지난번에 실제로 놓은 자리(새 사본으로 옆에 놓았을 수 있다 — 검수 낮음-7)
+      const placed = prev.target?.startsWith('vault/') ? join(p.vault, ...prev.target.slice('vault/'.length).split('/')) : target;
+      const placedRel = prev.target?.startsWith('vault/') ? prev.target.slice('vault/'.length) : vaultRel;
+      const cur = await stat(placed).catch(() => null);
+      if (!cur) { skipped.push({ rel: e.rel, reason: 'user-deleted' }); continue; } // 앱에서 지운 사본 — 되살리지 않는다(검수 MED-3)
+      const untouched = cur.size === prev.wroteSize && Math.trunc(cur.mtimeMs) === Math.trunc(prev.wroteMtimeMs);
+      if (prev.size === e.size && prev.mtimeMs === e.mtime.getTime()) {
         already.push({ rel: e.rel, reason: 'already-imported' });
-        // 재실행에서도 기존 타깃으로 링크가 이어지게 맵에 싣는다(vault 기준 rel로 변환)
-        if (prev.target.startsWith('vault/') && /\.md$/i.test(prev.target) && !prev.target.startsWith('vault/_imported/')) {
-          mapNote(e.rel, prev.target.slice('vault/'.length).replace(/\.md$/i, ''));
-        } else if (prev.target.startsWith('vault/files/')) {
-          mapAtt(e.rel, prev.target.slice('vault/'.length));
-        }
-      } else {
-        // 타깃 부재 = 사용자가 앱에서 지운 것 — 재복사하면 지운 기억이 부활한다(검수 MED-3,
-        // jsonstore '유령 대화 부활'과 같은 계급). 스킵하고 리포트로 안내. 정말 되살리려면
-        // 소스 파일을 손대(수정 시각 변경) 변경분으로 만들거나 manifest를 지우면 된다.
-        skipped.push({ rel: e.rel, reason: 'user-deleted' });
+        claim(placed);
+        (isMd ? mapNote(e.rel, placedRel.replace(/\.md$/i, '')) : mapAtt(e.rel, placedRel));
+        continue;
       }
+      if (!untouched) { // 원본도 바뀌고 앱에서도 고친 사본 — 덮지 않고 옆에 새 사본(기억 유실 금지). 대장은 새 사본을 가리킨다(다음 가져오기가 또 사본을 만들지 않게)
+        claim(placed);
+        const alt = claim(await freeSibling(placed, taken));
+        const altRel = `${placedRel.slice(0, placedRel.lastIndexOf('/') + 1)}${basename(alt)}`;
+        plan.push({ ...e, dest, isMd, target: alt, targetRel: `vault/${altRel}`, bookKey: e.rel });
+        warnings.push({ rel: e.rel, reason: 'kept-edited-copy' });
+        (isMd ? mapNote(e.rel, altRel.replace(/\.md$/i, '')) : mapAtt(e.rel, altRel));
+        continue;
+      }
+      target = placed; // 앱에서 고치지 않은 사본 — 그 자리를 새 원본으로 갱신
+    } else if (existsSync(target) || taken.has(target.toLowerCase())) { // 이 가져오기가 만들지 않은 같은 이름 파일·이번 계획의 다른 원본 — 덮지 않는다
+      const alt = claim(await freeSibling(target, taken));
+      const altRel = `${vaultRel.slice(0, vaultRel.lastIndexOf('/') + 1)}${basename(alt)}`;
+      plan.push({ ...e, dest, isMd, target: alt, targetRel: `vault/${altRel}`, bookKey: e.rel });
+      (isMd ? mapNote(e.rel, altRel.replace(/\.md$/i, '')) : mapAtt(e.rel, altRel));
       continue;
     }
-    let { dest, reason } = classifyVaultEntry(e.rel, e.size);
-    if (dest === 'journal' || dest === 'notes') {
-      const content = await readFile(join(src, e.rel), 'utf8').catch(() => null); // 판정 후 버린다(보관 금지)
-      if (content === null) { dest = 'unsorted'; reason = 'unknown-type'; } // utf8로 못 읽는 .md — 미분류로 정직하게
-      else if (!content.trim()) { dest = 'unsorted'; reason = 'empty'; }
-    }
-    const base = basename(e.rel);
-    const parentSeg = e.rel.includes('/') ? sanitizeSegment(e.rel.split('/').slice(-2, -1)[0]) : '';
-    if (dest === 'journal') {
-      const m = base.match(DAILY_RE);
-      const rest = m[2] ? sanitizeSegment(m[2]) : '';
-      // vaultdoc.docKind의 일지 판정(^\d{4}-\d{2}-\d{2}-)에 맞는 이름 — 인덱스 "최근 일지" 구간에 잡힌다
-      const stem = `${m[1]}-${rest && rest !== 'untitled' ? `${rest}-` : ''}imported`;
-      const name = await reserve(p.journal, [stem], '.md');
-      plan.push({ ...e, dest, isMd: true, target: join(p.journal, name), targetRel: `vault/journal/${name}` });
-      mapNote(e.rel, `journal/${name.replace(/\.md$/, '')}`);
-    } else if (dest === 'notes') {
-      // notes/는 평면이 정본 구조(listDocs 비재귀) — 폴더 경로는 버리고 파일명만.
-      // 충돌 시 폴더 접두(`폴더명-파일명`) → 그래도 충돌이면 접미 번호(설계 문서 규칙 — ProjectA/index.md
-      // 3벌이 index-2·index-3으로 뭉개져 어느 프로젝트 것인지 알 수 없게 되는 맥락 소실 방지, 검수 MED-4).
-      const stem = sanitizeSegment(base.replace(/\.md$/i, ''));
-      const candidates = parentSeg && parentSeg !== 'untitled' ? [stem, `${parentSeg}-${stem}`] : [stem];
-      const name = await reserve(p.notes, candidates, '.md');
-      plan.push({ ...e, dest, isMd: true, target: join(p.notes, name), targetRel: `vault/notes/${name}` });
-      mapNote(e.rel, `notes/${name.replace(/\.md$/, '')}`);
-    } else if (dest === 'files') {
-      // 폴더 구조 보존(맥락) — 각 조각을 정리해 files/imported/ 아래로
-      const segs = e.rel.split('/');
-      const extIdx = segs[segs.length - 1].lastIndexOf('.');
-      const ext = extIdx > 0 ? segs[segs.length - 1].slice(extIdx).toLowerCase() : '';
-      const stem = extIdx > 0 ? segs[segs.length - 1].slice(0, extIdx) : segs[segs.length - 1];
-      const dir = join(filesRoot, ...segs.slice(0, -1).map(sanitizeSegment));
-      await mkdirIfRun(dir, dryRun); // 이름 풀이 readdir 기반이라 실행 시엔 폴더가 먼저 있어야 일관 — 드라이런은 안 만든다
-      const name = await reserve(dir, [sanitizeSegment(stem)], ext);
-      const relDir = ['files', 'imported', ...segs.slice(0, -1).map(sanitizeSegment)].join('/');
-      plan.push({ ...e, dest, isMd: false, target: join(dir, name), targetRel: `vault/${relDir}/${name}` });
-      mapAtt(e.rel, `${relDir}/${name}`);
-    } else if (dest === 'unsorted') {
-      const segs = e.rel.split('/').map(sanitizeSegment);
-      const dir = join(unsortedRoot, ...segs.slice(0, -1));
-      await mkdirIfRun(dir, dryRun);
-      const last = segs[segs.length - 1];
-      const dotIdx = last.lastIndexOf('.');
-      const name = await reserve(dir, [dotIdx > 0 ? last.slice(0, dotIdx) : last], dotIdx > 0 ? last.slice(dotIdx) : '');
-      plan.push({ ...e, dest, reason, isMd: false, target: join(dir, name), targetRel: `vault/_imported/unsorted/${[...segs.slice(0, -1), name].join('/')}` });
-      unsorted.push({ rel: e.rel, reason });
-    } else {
-      skipped.push({ rel: e.rel, reason }); // too-large·sensitive — 복사 없이 건별 안내(원본은 볼트에 그대로)
-    }
+    claim(target);
+    const tRel = target === join(p.vault, ...vaultRel.split('/')) ? vaultRel : target.slice(p.vault.length + 1).split(sep).join('/');
+    plan.push({ ...e, dest, isMd, target, targetRel: `vault/${tRel}`, bookKey: e.rel });
+    (isMd ? mapNote(e.rel, tRel.replace(/\.md$/i, '')) : mapAtt(e.rel, tRel)); // 실제로 놓는 자리로 링크(재검수 낮음-6)
   }
 
   const counts = {
@@ -335,6 +328,7 @@ async function runImport(wsId, src, { dryRun }) {
   const summary = {
     dryRun,
     src,
+    root: `vault/${book.root}`, // 가져온 트리의 뿌리(화면의 기억 폴더 트리에서 이 폴더를 연다)
     ...counts,
     unsortedItems: cap(unsorted, 200),
     skippedItems: cap(skipped, 200),
@@ -362,7 +356,10 @@ async function runImport(wsId, src, { dryRun }) {
       }
       // 원본 mtime 복원 — 10년치 노트가 전부 "오늘 갱신"이 되어 인덱스 최상단을 점령하는 것 방지
       await utimes(item.target, item.mtime, item.mtime).catch(() => {});
-      srcBook[item.rel] = { target: item.targetRel, size: item.size, mtimeMs: item.mtime.getTime() };
+      if (item.bookKey) { // 다음 가져오기가 「앱에서 고치지 않은 사본」인지 가릴 수 있게 쓴 직후의 크기·시각을 적는다
+        const w = await stat(item.target);
+        book.files[item.bookKey] = { target: item.targetRel, size: item.size, mtimeMs: item.mtime.getTime(), wroteSize: w.size, wroteMtimeMs: w.mtimeMs };
+      }
       done += 1;
       if (done % 25 === 0) {
         await writeStatus(wsId, { phase: 'copy', done, total: plan.length });
@@ -385,7 +382,8 @@ async function runImport(wsId, src, { dryRun }) {
     `# 옵시디언 가져오기 리포트 — ${ts}`,
     '',
     `- 원본 볼트: ${src} (읽기만 했습니다 — 원본은 그대로입니다)`,
-    `- 일지 ${counts.journal} · 노트 ${counts.notes} · 첨부 ${counts.files} · 미분류 ${counts.unsorted} · 이미 가져옴 ${counts.already} · 건너뜀 ${counts.skipped} (설정·숨김 항목 ${configSkipped})`,
+    `- 가져온 자리: vault/${book.root} (원래 폴더 구조 그대로)`,
+    `- 일지 모양 노트 ${counts.journal} · 노트 ${counts.notes} · 첨부·기타 ${counts.files} · 이미 가져옴 ${counts.already} · 건너뜀 ${counts.skipped} (설정·숨김 항목 ${configSkipped})`,
     '',
     ...(unsorted.length ? ['## 미분류 — vault/_imported/unsorted/ 에 원본 그대로 보관', ...unsorted.map((u) => `- ${u.rel} — ${L[u.reason] ?? u.reason}`), ''] : []),
     ...(skipped.length ? ['## 건너뜀 — 복사하지 않음(원본은 볼트에 그대로)', ...skipped.map((s) => `- ${s.rel} — ${L[s.reason] ?? s.reason}`), ''] : []),
@@ -394,7 +392,8 @@ async function runImport(wsId, src, { dryRun }) {
     `# Obsidian import report — ${ts}`,
     '',
     `- Source vault: ${src} (read-only — your vault is untouched)`,
-    `- Journal ${counts.journal} · Notes ${counts.notes} · Files ${counts.files} · Unsorted ${counts.unsorted} · Already imported ${counts.already} · Skipped ${counts.skipped} (config/hidden ${configSkipped})`,
+    `- Placed at: vault/${book.root} (original folder structure)`,
+    `- Daily-note-shaped ${counts.journal} · Notes ${counts.notes} · Attachments/other ${counts.files} · Already imported ${counts.already} · Skipped ${counts.skipped} (config/hidden ${configSkipped})`,
     '',
     ...(unsorted.length ? ['## Unsorted — kept as-is under vault/_imported/unsorted/', ...unsorted.map((u) => `- ${u.rel} — ${L[u.reason] ?? u.reason}`), ''] : []),
     ...(skipped.length ? ['## Skipped — not copied (originals stay in your vault)', ...skipped.map((s) => `- ${s.rel} — ${L[s.reason] ?? s.reason}`), ''] : []),

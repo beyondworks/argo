@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { monthCostByRunner } from './usage.mjs'; // usage는 workspace만 의존 — 순환 없음
 import { recordCodexRollout } from './runner-limits.mjs'; // 구독 잔여 한도(K91)
 import { exec, exists, homeEnv, scrubServerSecrets } from './runners/shared.mjs';
-import { RUNNERS, RUNNER_AUTH, hostOptInAllowed, isCliRunner, isCliTurn, pickRunner, oauthFormatError, isHiddenRunner, isRetiredRunner } from './runners/catalog.mjs';
+import { RUNNERS, RUNNER_AUTH, hostOptInAllowed, isCliRunner, isCliTurn, pickRunner, oauthFormatError, isHiddenRunner, isRetiredRunner, isClaudeRunner } from './runners/catalog.mjs';
 import { codexHome, codexCmd, importCodexAuth, recoverCodexAuth, writeCodexTurnConfig, codexEffortArgs, CODEX_LOCKUP_RE, reprovisionCodexCli, codexOutdatedError, codexPinStale, codexUnsetModel, codexAuthMode } from './runners/codex.mjs';
 import { execCodexAppServer } from './runners/codex-appserver.mjs';
 import { createCodexJsonReader, humanizeCodexJsonError } from './runners/codex-json.mjs';
@@ -81,7 +81,7 @@ export function scrubSdkBrand(runner, msg) {
   const name = RUNNERS[runner]?.name ?? runner ?? 'AI';
   const phraseRemoved = raw.replace(/Claude Code returned an error result:?\s*/gi, '');
   // 잔여 "Claude Code" 일반 언급도 비클로드 러너면 러너명으로(2026-08-08 ponytail 스크럽 흡수 — 규칙 단일화)
-  let out = runner !== 'claude' ? phraseRemoved.replace(/Claude Code/gi, name) : phraseRemoved;
+  let out = !isClaudeRunner(runner) ? phraseRemoved.replace(/Claude Code/gi, name) : phraseRemoved;
   // 이름 접두는 상표 문구를 지운 경우에만 — 언어 중립 표기(이름: 원문), i18n은 상위 문구가 담당(검수 M1·L7)
   if (phraseRemoved !== raw) out = `${name}: ${out}`;
   return out === raw ? raw : out;
@@ -394,6 +394,9 @@ export async function billedRunnerMap(wsId) {
   const s = await loadSecrets(wsId);
   const map = {};
   for (const id of Object.keys(RUNNERS)) map[id] = billedByType(s.runners?.[id]?.type, id);
+  // Claude 구독·API 키 분리(2026-12-09) 전의 행은 runner 'claude'로 남았다(그때는 claude 칸 하나에 API 키가 있었다). 구독이 없고 API 키(claude-api)만
+  // 있으면 분리 전과 같은 판정이 되게 claude 표지 없는 옛 행도 청구로 본다 — 분리만으로 지난 지출이 금액에서 빠지지 않게. 새 턴 행은 billed 각인이 있어 영향 없다.
+  if (!s.runners?.claude?.type && s.runners?.['claude-api']?.value) map.claude = true;
   return map;
 }
 
@@ -487,5 +490,11 @@ export async function resolveRunner(wsId, want, { exclude = null, forPick = fals
     defaultRunner = co?.defaultRunner ?? null;
     defaultModel = typeof co?.defaultModel === 'string' ? co.defaultModel : '';
   } catch { /* 미설정 = null — 기존 RUNNER_AUTH 순서 */ }
-  return { ...pickRunner(await runnerStatus(wsId, { forPick }), want, exclude, { defaultRunner }), defaultRunner, defaultModel };
+  const st = await runnerStatus(wsId, { forPick });
+  const picked = pickRunner(st, want, exclude, { defaultRunner });
+  // 분리 전 defaultRunner:'claude' + API 키만 연결(구독 미연결) 회사의 호환 경로 — pickRunner가 claude-api로 고를 때
+  // resolveTurnModel이 회사 기본 모델(defaultModel)을 그대로 적용하게 실효 defaultRunner를 claude-api로 맞춘다(독립 검수 MED-2).
+  const effDefaultRunner = defaultRunner === 'claude' && !st.claude?.company?.connected && picked.runner === 'claude-api' && !picked.fellBack && (!want || want === 'claude')
+    ? 'claude-api' : defaultRunner;
+  return { ...picked, defaultRunner: effDefaultRunner, defaultModel };
 }

@@ -160,7 +160,7 @@ test('목록 밖(폐기·오타) 모델 — 턴은 기본 모델로 돌고 model
   await writeFile(join(p.agents, 'm.md'), card('엠', 'M', 'model: claude-no-such-model-9\n'));
   reset({});
   const r = await chat(ws, 'm', '모델 확인', null, {});
-  assert.deepEqual(r.modelFallback, { wanted: 'claude-no-such-model-9', runner: 'claude' });
+  assert.deepEqual(r.modelFallback, { wanted: 'claude-no-such-model-9', runner: 'claude-api' }); // API 키 자격 = Claude API(2026-12-09 분리)
   const models = reqs.filter((q) => q.who === 'm').map((q) => q.model);
   assert.ok(models.length >= 1 && models.every((m) => m && m !== 'claude-no-such-model-9'), `목록 밖 모델이 그대로 나갔다: ${models.join(',')}`);
 });
@@ -169,7 +169,7 @@ test('연결 안 된 러너 — 카드 러너(codex)가 연결돼 있지 않으�
   await writeFile(join(p.agents, 'r.md'), '---\nname: 알\nrole: 검증\nrunner: codex\nmodel: gpt-5.5\n---\n페르소나-R-마커.\n');
   reset({});
   const r = await chat(ws, 'r', '러너 확인', null, {});
-  assert.equal(r.fellBack?.from, 'codex'); assert.equal(r.fellBack?.to, 'claude'); assert.equal(r.fellBack?.reason, 'unavailable');
+  assert.equal(r.fellBack?.from, 'codex'); assert.equal(r.fellBack?.to, 'claude-api'); assert.equal(r.fellBack?.reason, 'unavailable');
   assert.equal(r.modelFallback, undefined, '러너 대체 턴은 모델 고지를 따로 싣지 않는다(종전 계약)');
   const models = reqs.filter((q) => q.who === 'r').map((q) => q.model);
   assert.ok(models.length >= 1 && models.every((m) => m && !/gpt/.test(m)), `다른 러너의 모델이 claude로 나갔다: ${models.join(',')}`);

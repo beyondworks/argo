@@ -171,7 +171,10 @@ const isLedgerName = (n) => WS_LEDGER_FILES.has(n) || LEDGER_NAME_RE.test(n);
 /* mail/도 같은 이유로 금고다. `mail/<slug>/*.json`은 쪽지 정본이고 스케줄러가 그대로 읽어 배달 턴을 만든다 — 그 안의 relaxed·tree·hop·chain은
    위임 제한(풀림 여부·합계 예산·단계)을 정하는 값이라, 크루가 파일을 직접 써 넣으면 제한 없는 배달 턴이 성립한다(검수 2026-10-01 LOW-1).
    크루가 쪽지를 보내는 정당한 길은 send_to_crew 도구뿐이다(crewmail.mjs가 서버측에서 적재). */
-const WS_CONTROL_DIRS = new Set(['agents', 'chats', 'mail']);
+/* ground/도 같은 이유로 금고다. `ground/queue.<기기>.jsonl`·`ledger.<기기>.jsonl`은 결정 후보와 사용자의 승인·반려 장부이고, 승인된 결정은
+   사용자 프로필과 기억 검색의 확정 근거가 된다(src/ground/decisions.mjs). 크루가 장부에 승인 줄을 써 넣으면 사용자가 확정하지 않은 결정이 확정으로 보인다.
+   크루가 후보를 올리는 정당한 길은 ground_propose 도구뿐이다(서버측 적재). */
+const WS_CONTROL_DIRS = new Set(['agents', 'chats', 'mail', 'ground']);
 
 /* 비교용 이름 정규화 — 파일시스템이 이름을 "손질해서" 같은 파일에 쓰는 경로를 막는다.
    ① Win32는 후행 점·공백을 잘라내므로 `capabilities.json.` / `capabilities.json `이 본체를 그대로
@@ -260,13 +263,16 @@ const HARD_HOME_PATHS = [
 const WS_DOT_FILES = new Set([
   // 회사 루트 직속(<ws>/.x)
   '.secrets.json', '.connector-secrets.json', // 자격(#213)
+  '.agent-secrets', // 설정 › 비밀 값(agent-secrets.mjs) — 회사 직속 .agent-secrets.json(암호문·메타)과 WS_ROOT 직속 .agent-secrets.key(열쇠)를 접두 하나로 덮는다. 값은 범위 안 에이전트 환경 변수로만 간다
   '.workroots.json', '.scaffold.json', '.sync-state.json', '.index.sqlite', '.import.status.json',
   '.failure-digest.json', // 실패 서명 다이제스트 상태(보고 시각) — 크루가 고치면 반복 실패 경보를 영구 침묵시킬 수 있다(#446 검수 D1)
   '.runner-health.json', // 주기 검진 상태(P1-2 후속) — 크루가 고치면 죽은 자격이 초록으로 위장되거나 과금 스로틀이 풀린다
   '.runner-limits.json', // 구독 잔여 한도(K91, WS_ROOT 직속·계정 지문 키) — 크루가 고치면 입력줄 게이지가 거짓 한도를 보인다
   '.sync-conflicts', // 새 시작 합치기에서 진 쪽 사본(회사 루트 직속, sync.mjs SYNC_CONFLICTS_DIR) — 기기 로컬 보관본이라 크루가 지우거나 고치면 그 사본이 사라진다
+  '.deck-dismissed.json', // 데크 제안 숨김(src/deck-suggestions.mjs) — 크루가 고치면 결재·로그인 만료 제안을 영구히 숨길 수 있다
   '.plan-seen.json', // 마지막 확정 요금제(WS_ROOT 직속, sync.mjs resolvePlan) — 크루가 'free'로 고치면 Pro 기기의 동기화·리스가 멈추고, 'pro'로 고치면 무료 기기가 클라우드를 부른다
   '.msgr-cc', // scoped messenger CC receipts are runtime metadata, not crew-editable shared memory
+  '.task-acks.jsonl', // 업무 현황 확인 표시(task-board.mjs) — 사장이 누른 「확인」 기록. 크루가 셸로 고치면 끝난 작업 카드를 숨기거나 되살릴 수 있다
   '.gw-queue-', '.gw-offset', // 게이트웨이 큐·오프셋(접두 — 채널 접미를 함께 덮는다)
   // 게이트웨이 상태·락은 **실제 파일 형태로만** 좁힌다(.gateway-{kind}.json / .gateway.lock).
   // 무경계 `.gateway`는 이 파일이 chats/에서 이미 고친 오차단을 재도입한다 — 분리 검수 실측:
