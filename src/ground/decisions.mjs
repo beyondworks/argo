@@ -16,7 +16,9 @@ import { paths, getDeviceId } from '../workspace.mjs';
 import { deviceSlug } from '../ledger.mjs';
 import { withLock } from '../mutex.mjs';
 import { codedError } from '../coded-error.mjs';
-import { readBossProfile, writeBossProfile, BOSS_SECTIONS } from '../memory.mjs';
+import { readFile as readText } from 'node:fs/promises';
+import { writeBossProfile, BOSS_SECTIONS, BOSS_PROFILE_REL } from '../memory.mjs';
+import { writeFileAtomic } from '../jsonstore.mjs';
 
 export const DECISION_STATUSES = Object.freeze(['pending', 'confirmed', 'rejected', 'reverted', 'superseded']);
 export const WHAT_MAX = 300;
@@ -25,7 +27,8 @@ const ID_RE = /^gd_[a-z0-9]{8,32}$/;
 const TOPIC_RE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,63}$/u;
 const FILE_RE = /^(queue|ledger)\.([a-z0-9-]{1,64})\.jsonl$/;
 
-export const groundDir = (wsId) => join(paths(wsId).root, 'ground');
+import { groundDir } from './paths.mjs';
+export { groundDir };
 
 const MSG = {
   ground_bad_request: '요청 형식이 올바르지 않습니다',
@@ -60,17 +63,20 @@ export function foldDecisions(lines) {
     if (!d) continue; // 아직 모르는 후보(다른 기기 대기열이 늦게 옴) — 건너뛴다. 받은 뒤 다시 계산하면 순서대로 들어간다
     const ok = { approve: ['pending', 'reverted'], reject: ['pending'], revert: ['confirmed'] }[row.t];
     if (!ok || !ok.includes(d.status)) continue;
-    if (row.t === 'approve') { d.status = 'confirmed'; if (row.what) d.what = row.what; }
+    if (row.t === 'approve') { d.status = 'confirmed'; if (row.what) d.what = row.what; d.inserted = row.inserted === true; } // inserted = 이 승인이 프로필에 줄을 새로 넣었나(되돌릴 때 그 줄만 뺀다)
     else if (row.t === 'reject') d.status = 'rejected';
     else d.status = 'reverted';
     d.decidedAt = row.at;
     if (row.reason) d.reason = row.reason; else delete d.reason;
   }
-  // 대체(파생): 확정된 결정이 replaces로 가리키는 확정 결정은 superseded. 사슬(C→B→A)도 차례로.
+  // 대체(파생): 장부상 확정인 결정 Y가 replaces로 가리키는 장부상 확정 결정 X는 superseded. 장부상 확정 집합을 먼저 정한 뒤 판정해
+  // 사슬(C→B→A)이 시각·처리 순서와 무관하게 같은 결과가 된다(독립 검수 낮음-8: 기기 시계가 어긋나면 한 번 돌기로는 A가 확정으로 남았다).
+  const ledgerOn = new Set([...by.values()].filter((d) => d.status === 'confirmed').map((d) => d.id));
   for (const d of by.values()) {
-    if (d.status !== 'confirmed' || !d.replaces) continue;
+    if (!ledgerOn.has(d.id) || !d.replaces || d.replaces === d.id || !ledgerOn.has(d.replaces)) continue;
     const old = by.get(d.replaces);
-    if (old && old.status === 'confirmed' && old.id !== d.id) { old.status = 'superseded'; old.supersededBy = d.id; }
+    old.status = 'superseded';
+    if (!old.supersededBy || by.get(old.supersededBy).at < d.at) old.supersededBy = d.id;
   }
   return [...by.values()].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
 }
@@ -133,23 +139,62 @@ export async function proposeDecision(wsId, { slug, section, what, topic, replac
   });
 }
 
-/** 프로필을 확정 결정 집합에 맞춘다 — 확정이 아니게 된 결정의 줄은 빼고, 확정된 결정의 줄은 (없으면) 더한다. 사용자가 손으로 쓴 줄은 건드리지 않는다. */
+// ── 사용자 프로필 줄 편집(독립 검수 높음-3) — 파일 전체를 다시 쓰지 않는다. 승인은 그 절에 줄 하나를 덧붙이고, 되돌리기·대체는
+//    그 승인이 넣은 줄 하나만 뺀다. 사용자가 손으로 쓴 줄·문단·다른 절·하위 항목은 그대로 둔다.
+const bullet = (l) => l.replace(/^\s*[-*]\s+/, '').trim();
+function sectionRange(lines, section) {
+  const h = lines.findIndex((l) => l.trim() === `## ${section}`);
+  if (h < 0) return null;
+  let e = h + 1;
+  while (e < lines.length && !/^##\s/.test(lines[e])) e++;
+  return [h, e];
+}
+/** 그 절에 같은 글의 줄이 있나(순수). */
+export function profileHas(md, section, text) {
+  const lines = String(md).split('\n'); const r = sectionRange(lines, section);
+  return !!r && lines.slice(r[0] + 1, r[1]).some((l) => /^\s*[-*]\s+/.test(l) && bullet(l) === text);
+}
+/** 그 절 끝에 「- text」 한 줄(순수). 절이 없으면 파일 끝에 절을 만든다. 「(아직 없음)」 자리표시는 바꾼다. */
+export function profileInsert(md, section, text) {
+  const lines = String(md).replace(/\n+$/, '').split('\n'); const r = sectionRange(lines, section);
+  if (!r) return `${lines.join('\n')}\n\n## ${section}\n- ${text}\n`;
+  const body = lines.slice(r[0] + 1, r[1]);
+  const ph = body.findIndex((l) => /^\(.*\)$/.test(l.trim()));
+  if (ph >= 0 && body.every((l, i) => i === ph || !l.trim())) { lines[r[0] + 1 + ph] = `- ${text}`; return `${lines.join('\n')}\n`; }
+  let last = r[1] - 1; while (last > r[0] && !lines[last].trim()) last--;
+  lines.splice(last + 1, 0, `- ${text}`);
+  return `${lines.join('\n')}\n`;
+}
+/** 그 절에서 같은 글의 줄 하나를 뺀다(순수). 절이 비면 「(아직 없음)」. */
+export function profileRemove(md, section, text) {
+  const lines = String(md).replace(/\n+$/, '').split('\n'); const r = sectionRange(lines, section);
+  if (!r) return `${lines.join('\n')}\n`;
+  const i = lines.slice(r[0] + 1, r[1]).findIndex((l) => /^\s*[-*]\s+/.test(l) && bullet(l) === text);
+  if (i < 0) return `${lines.join('\n')}\n`;
+  lines.splice(r[0] + 1 + i, 1);
+  const r2 = sectionRange(lines, section);
+  if (!lines.slice(r2[0] + 1, r2[1]).some((l) => l.trim())) lines.splice(r2[0] + 1, 0, '(아직 없음)');
+  return `${lines.join('\n')}\n`;
+}
+
+const profileFile = (wsId) => join(paths(wsId).vault, ...BOSS_PROFILE_REL.split('/'));
+async function readProfile(wsId) {
+  try { return await readText(profileFile(wsId), 'utf8'); }
+  catch { await writeBossProfile(wsId, []); return readText(profileFile(wsId), 'utf8'); } // 아직 없으면 기본 틀(세 절)부터
+}
+
+/** 상태가 바뀐 결정의 프로필 줄만 고친다 — 확정이 아니게 된 결정은 그 승인이 넣은 줄만 빼고, 확정이 된 결정은 넣은 줄을 다시 넣는다. */
 async function syncProfile(wsId, before, after) {
-  const { items } = await readBossProfile(wsId);
-  let next = [...items];
-  const key = (d) => `${d.section}\u0000${d.what}`;
-  const nowOn = new Set(after.filter((d) => d.status === 'confirmed').map(key));
-  for (const d of before) {
-    if (d.status === 'confirmed' && !nowOn.has(key(d))) {
-      const i = next.findIndex((x) => x.section === d.section && x.text === d.what);
-      if (i >= 0) next.splice(i, 1);
-    }
-  }
+  const was = new Map(before.map((d) => [d.id, d]));
+  let md = await readProfile(wsId);
+  const orig = md;
   for (const d of after) {
-    if (d.status === 'confirmed' && !next.some((x) => x.section === d.section && x.text === d.what)) next.push({ section: d.section, text: d.what });
+    const b = was.get(d.id);
+    const wasOn = b?.status === 'confirmed', isOn = d.status === 'confirmed';
+    if (wasOn && !isOn && b.inserted) md = profileRemove(md, b.section, b.what);
+    if (!wasOn && isOn && d.inserted && !profileHas(md, d.section, d.what)) md = profileInsert(md, d.section, d.what);
   }
-  const same = next.length === items.length && next.every((x, i) => x.section === items[i].section && x.text === items[i].text);
-  if (!same) await writeBossProfile(wsId, next);
+  if (md !== orig) await writeFileAtomic(profileFile(wsId), md);
 }
 
 /** 사용자 화면의 승인·반려·되돌리기. op: approve(what로 고쳐 확정 가능) · reject · revert. */
@@ -167,7 +212,9 @@ export async function decide(wsId, { op, id, what, reason } = {}, { now = Date.n
     if (!allowed.includes(d.status)) throw fail('ground_decision_state');
     // 같은 ms 안에 앞 줄보다 늦게 정렬되도록 at은 이 결정의 마지막 줄 시각보다 크게 둔다
     const last = Math.max(d.at, d.decidedAt ?? 0);
-    const row = { t: op, id, at: Math.max(now, last + 1), ...(w && op === 'approve' ? { what: w } : {}), ...(r ? { reason: r } : {}) };
+    // 승인이면 그 줄이 이미 프로필에 있는지 본다(사용자가 손으로 쓴 같은 줄) — 있으면 넣지 않고(inserted:false) 되돌려도 빼지 않는다
+    const inserted = op === 'approve' ? !profileHas(await readProfile(wsId), d.section, w ?? d.what) : undefined;
+    const row = { t: op, id, at: Math.max(now, last + 1), ...(w && op === 'approve' ? { what: w } : {}), ...(r ? { reason: r } : {}), ...(op === 'approve' ? { inserted } : {}) };
     await append(wsId, 'ledger', row);
     const after = foldDecisions([...lines, { file: '~', idx: 0, row }]);
     await syncProfile(wsId, before, after);

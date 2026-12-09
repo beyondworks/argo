@@ -3,7 +3,9 @@ import { readFile, rename, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { writeFileAtomic } from '../../../../../src/jsonstore.mjs';
 import { listDocs, listProjectDocs, readDoc } from '../../../../../src/hub.mjs';
-import { saveNote, updateIndex } from '../../../../../src/memory.mjs';
+import { saveNote, updateIndex, noteBody } from '../../../../../src/memory.mjs';
+import { groundEnabled, frontmatter } from '../../../../../src/ground/core.mjs';
+import { recordHuman } from '../../../../../src/ground/human.mjs';
 import { paths } from '../../../../../src/workspace.mjs';
 import { EXPORTS } from '../../../../../src/office-export.mjs';
 import { appendEvent } from '../../../../../src/events.mjs';
@@ -107,6 +109,8 @@ export async function PUT(req, { params }) {
     }
     const text = content.endsWith('\n') ? content : `${content}\n`;
     await writeFileAtomic(file, text); // 임시 파일 + rename — 쓰다 끊겨도 반쪽 노트가 남지 않는다
+    // 그라운드 — 사용자가 화면에서 고친 사람 원문 노트(머리말 source: human_original)는 새 본문을 사람 원문으로 다시 기록한다(확정 층 유지)
+    if (groundEnabled() && frontmatter(text).source === 'human_original') await recordHuman(ws, rel.replace(/\\/g, '/'), noteBody(text)).catch(() => {});
     await updateIndex(ws);
     await appendEvent(ws, { type: 'memory', ok: true, notes: [basename(rel, '.md')], op: 'edit' });
     return Response.json({ ok: true, version: docVersion(text) });

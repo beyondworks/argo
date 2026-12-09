@@ -55,7 +55,8 @@ export function pathLayer(rel) {
   if (top === 'org') return { layer: 'confirmed', source: 'human_original' };            // 조직 규칙 미러 — 서버 정본을 사람이 관리한다
   if (top === 'projects') return { layer: 'candidate', source: 'crew_summary' };
   if (top === 'notes') {
-    // 사용자 프로필: 옛 판은 크루가 바로 적었다(사람 원문이 아니다). 승인 경로가 쓴 판은 머리말 source: human_original을 단다.
+    // 사용자 프로필 포함 — 크루가 쓰거나 고칠 수 있는 자리다. 사용자가 화면에서 쓴 노트만 사람 원문 기록으로 확정이 된다(docLayer humanVerified).
+    // 승인된 결정은 프로필 문서가 아니라 결정 장부(src/ground/decisions.mjs)에서 확정 근거로 오른다.
     return { layer: 'candidate', source: 'crew_summary' };
   }
   if (top && !FIXED_TOP.has(top) && !top.startsWith('_') && !top.startsWith('.')) {
@@ -65,11 +66,14 @@ export function pathLayer(rel) {
 }
 
 /** 문서 하나의 층·상태·출처(순수). fm = frontmatter(text). 머리말 source가 경로 추론보다 앞선다.
-    단, 일지·옛 대화·충돌 사본·첨부는 머리말이 있어도 원자료다(본문은 사람 원문이 아니다). */
-export function docLayer(rel, fm = {}) {
+    단, 일지·옛 대화·충돌 사본·첨부는 머리말이 있어도 원자료다(본문은 사람 원문이 아니다).
+    머리말 source: human_original은 주장일 뿐이다 — humanVerified(서버가 사람 원문으로 기록한 본문과 해시가 맞음, src/ground/human.mjs)일 때만
+    확정이고, 아니면 크루 글(후보)로 본다(독립 검수 중간-4: 크루가 같은 머리말을 붙여 확정으로 둔갑). */
+export function docLayer(rel, fm = {}, { humanVerified = false } = {}) {
   const base = pathLayer(rel);
   let { layer, source } = base;
-  const fmSource = SOURCES.includes(fm.source) ? fm.source : null;
+  let fmSource = SOURCES.includes(fm.source) ? fm.source : null;
+  if (fmSource === 'human_original' && !humanVerified) fmSource = 'crew_summary';
   if (fmSource && layer !== 'raw') { layer = SOURCE_LAYER[fmSource]; source = fmSource; }
   let status = layer === 'raw' ? 'raw' : 'active';
   if (fm.status === 'superseded' && layer !== 'raw') status = 'superseded';
@@ -78,15 +82,14 @@ export function docLayer(rel, fm = {}) {
   return { layer, status, source, saidAt: Number.isFinite(said) ? said : null };
 }
 
-/** 줄 단위 층(순수) — 일지의 「지시: …」 줄은 사용자가 친 원문이라 문서가 원자료여도 그 줄은 확정이다(그라운드 원장 읽기와 같은 원리).
-    돌려주는 값: { layer, source, text } 또는 null(문서 층을 따른다). */
-export function lineLayer(rel, line) {
+/** 줄 단위 층 주장(순수) — 일지(journal/<날짜>-<에이전트>.md)의 각 절(「## 시:분 — …」) 바로 아래 첫 글 줄 「지시: …」.
+    firstAfterHeader = 그 줄이 절 머리 바로 다음 첫 글 줄인가(답 본문 중간의 「지시:」 줄은 사람 원문이 아니다).
+    돌려주는 값은 주장이다: 호출자가 사람 원문 기록(src/ground/human.mjs)과 대조해 맞을 때만 확정으로 쓴다(독립 검수 높음-2 —
+    위임·루틴 턴 일지와 답 본문도 같은 모양 줄을 만든다). 반환: { layer: 'confirmed', source: 'human_original', text } 또는 null. */
+export function lineLayer(rel, line, { firstAfterHeader = true } = {}) {
   const r = String(rel ?? '');
-  if (!/^journal\/\d{4}-\d{2}-\d{2}-[^/]*\.md$/.test(r)) return null;
-  // 회의록(journal/<날짜>-회의록-<시각>.md, room.mjs)의 사용자 발언 줄 「**사용자**: …」(옛 기록은 「**사장**: …」)도 사람 원문이다
-  const m = /^journal\/\d{4}-\d{2}-\d{2}-회의록-/.test(r)
-    ? String(line ?? '').match(/^\*\*(?:사용자|사장)\*\*:\s*(.+)$/)
-    : String(line ?? '').match(/^지시:\s*(.+)$/);
+  if (!firstAfterHeader || !/^journal\/\d{4}-\d{2}-\d{2}-[^/]*\.md$/.test(r)) return null;
+  const m = String(line ?? '').match(/^지시:\s*(.+)$/);
   if (!m || !m[1].trim()) return null;
   return { layer: 'confirmed', source: 'human_original', text: m[1].trim() };
 }

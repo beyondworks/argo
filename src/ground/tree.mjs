@@ -5,7 +5,10 @@ import { readdir, open, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { paths } from '../workspace.mjs';
 import { codedError } from '../coded-error.mjs';
-import { frontmatter, docLayer } from './core.mjs';
+import { readFile } from 'node:fs/promises';
+import { frontmatter, docLayer, pathLayer } from './core.mjs';
+import { loadHuman, textHash } from './human.mjs';
+import { noteBody } from '../memory.mjs';
 
 export const TREE_MAX = 2000;
 const HEAD_BYTES = 1024; // 머리말만 읽는다(source·status)
@@ -26,14 +29,20 @@ async function inside(vault, abs) {
   return ra === rv || ra.startsWith(rv + sep);
 }
 
-async function headLayer(abs, rel) {
-  let fh;
+async function headLayer(abs, rel, human) {
+  let fh, fm = {};
   try {
     fh = await open(abs, 'r');
     const buf = Buffer.alloc(HEAD_BYTES);
     const { bytesRead } = await fh.read(buf, 0, HEAD_BYTES, 0);
-    return docLayer(rel, frontmatter(buf.subarray(0, bytesRead).toString('utf8')));
+    fm = frontmatter(buf.subarray(0, bytesRead).toString('utf8'));
   } catch { return docLayer(rel, {}); } finally { await fh?.close().catch(() => {}); }
+  // 머리말 human_original은 주장 — 본문 해시가 사람 원문 기록과 맞을 때만 확정(검색과 같은 판정, src/ground/human.mjs)
+  if (fm.source === 'human_original' && pathLayer(rel).layer !== 'raw') {
+    const body = await readFile(abs, 'utf8').then(noteBody, () => '');
+    return docLayer(rel, fm, { humanVerified: human.hasHash(rel, textHash(body)) });
+  }
+  return docLayer(rel, fm);
 }
 
 /** 한 폴더 목록. 반환: { dir, entries, truncated }. */
@@ -49,6 +58,7 @@ export async function listTree(wsId, dir = '') {
   const ents = (await readdir(abs, { withFileTypes: true })).filter((e) => !e.name.startsWith('.') && (e.isDirectory() || e.isFile()));
   ents.sort((a, b) => (a.isDirectory() === b.isDirectory() ? collator.compare(a.name, b.name) : a.isDirectory() ? -1 : 1));
   const truncated = ents.length > TREE_MAX;
+  const human = await loadHuman(wsId);
   const entries = [];
   for (const e of ents.slice(0, TREE_MAX)) {
     const rel = d ? `${d}/${e.name}` : e.name;
@@ -59,7 +69,7 @@ export async function listTree(wsId, dir = '') {
     }
     let s; try { s = await stat(join(abs, e.name)); } catch { continue; }
     const ext = e.name.includes('.') ? e.name.split('.').pop().toLowerCase() : '';
-    const g = ext === 'md' ? await headLayer(join(abs, e.name), rel) : null;
+    const g = ext === 'md' ? await headLayer(join(abs, e.name), rel, human) : null;
     entries.push({ name: e.name, rel, type: 'file', size: s.size, mtimeMs: s.mtimeMs, ext, layer: g?.layer ?? null, source: g?.source ?? null });
   }
   return { dir: d, entries, truncated };

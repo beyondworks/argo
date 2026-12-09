@@ -24,7 +24,7 @@
 // 데크에 내려가는 문서 메타 JSON(1만 건 ≈ 수 MB) — 그 위로는 데크 쪽 페이지네이션이 먼저다.
 import { readdir, readFile, copyFile, mkdir, stat, utimes, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { join, basename, dirname } from 'node:path';
+import { join, basename, dirname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { paths, loadCompany, WS_ROOT } from './workspace.mjs';
 import { validateWorkRoot } from './workroots.mjs';
@@ -97,7 +97,9 @@ export function rewriteLinks(content, { noteMap, attMap, wsId }) {
       const route = /^(files|projects|_imported)\//.test(att) ? 'files' : 'ground/file'; // 트리 배치 첨부는 기억 트리 파일 경로로(files 라우트는 files·projects·_imported만 연다)
       const url = `/api/companies/${wsId}/${route}?rel=${encodeURIComponent(att).replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
       const label = basename(target).replace(/[[\]()]/g, ' ').trim();
-      return bang && IMG_EXT.has(att.split('.').pop().toLowerCase()) ? `![${label}](${url})` : `[${label}](${url})`;
+      const ext = att.split('.').pop().toLowerCase();
+      // svg는 그림으로 박지 않는다 — 기억 트리 파일 경로는 svg를 페이지·그림으로 내리지 않는다(스크립트가 든 svg, 검수 낮음-12). 링크로 열어 내려받는다
+      return bang && IMG_EXT.has(ext) && !(route === 'ground/file' && ext === 'svg') ? `![${label}](${url})` : `[${label}](${url})`;
     }
     return whole; // 미임포트·외부 타깃 — 임의 추측 재작성 금지
   });
@@ -175,13 +177,14 @@ async function pickTreeRoot(vault, src, manifest, dryRun) {
   }
 }
 
-/** 같은 폴더에서 비어 있는 형제 이름(이름-2.md, 이름-3.md …). 덮지 않기 위한 새 사본 자리. */
-async function freeSibling(target) {
+/** 같은 폴더에서 비어 있는 형제 이름(이름-2.md, 이름-3.md …). 덮지 않기 위한 새 사본 자리.
+    taken = 이번 계획이 이미 잡은 대상(소문자 절대 경로) — 디스크에 아직 없는 같은 계획의 대상도 피한다(독립 검수 중간-5). */
+async function freeSibling(target, taken) {
   const dir = dirname(target), name = basename(target);
   const dot = name.lastIndexOf('.');
   const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : '';
   const have = new Set((await readdir(dir).catch(() => [])).map((x) => x.toLowerCase()));
-  for (let n = 2; ; n += 1) { const c = `${stem}-${n}${ext}`; if (!have.has(c.toLowerCase())) return join(dir, c); }
+  for (let n = 2; ; n += 1) { const c = `${stem}-${n}${ext}`; if (!have.has(c.toLowerCase()) && !taken.has(join(dir, c).toLowerCase())) return join(dir, c); }
 }
 
 const REASON_LABEL = {
@@ -263,6 +266,9 @@ async function runImport(wsId, src, { dryRun }) {
     for (const k of new Set([keyFull, keyFull.split('/').pop()])) if (!attMap.has(k)) attMap.set(k, vaultRel);
   };
 
+  // 이번 계획이 잡은 대상(소문자 절대 경로) — `a:b.md`와 `a-b.md`처럼 이름 정리 뒤 같은 대상이 되는 두 원본이 서로 덮지 않게(검수 중간-5)
+  const taken = new Set();
+  const claim = (abs) => { taken.add(abs.toLowerCase()); return abs; };
   for (const e of entries) {
     const { dest: kind, reason } = classifyVaultEntry(e.rel, e.size);
     if (kind === 'skip') { skipped.push({ rel: e.rel, reason }); continue; } // 설정·제어파일·너무 큰 파일 — 원본은 볼트에 그대로
@@ -271,32 +277,40 @@ async function runImport(wsId, src, { dryRun }) {
     const isMd = /\.md$/i.test(e.rel);
     const dest = isMd ? (DAILY_RE.test(basename(e.rel)) ? 'journal' : 'notes') : 'files'; // 응답 집계 칸(옛 화면 호환) — 배치 위치는 모두 같은 트리
     const prev = book.files[e.rel];
-    const target = join(p.vault, ...vaultRel.split('/'));
+    let target = join(p.vault, ...vaultRel.split('/'));
     if (prev) {
-      const cur = await stat(target).catch(() => null);
+      // 지난번에 실제로 놓은 자리(새 사본으로 옆에 놓았을 수 있다 — 검수 낮음-7)
+      const placed = prev.target?.startsWith('vault/') ? join(p.vault, ...prev.target.slice('vault/'.length).split('/')) : target;
+      const placedRel = prev.target?.startsWith('vault/') ? prev.target.slice('vault/'.length) : vaultRel;
+      const cur = await stat(placed).catch(() => null);
       if (!cur) { skipped.push({ rel: e.rel, reason: 'user-deleted' }); continue; } // 앱에서 지운 사본 — 되살리지 않는다(검수 MED-3)
       const untouched = cur.size === prev.wroteSize && Math.trunc(cur.mtimeMs) === Math.trunc(prev.wroteMtimeMs);
       if (prev.size === e.size && prev.mtimeMs === e.mtime.getTime()) {
         already.push({ rel: e.rel, reason: 'already-imported' });
-        (isMd ? mapNote(e.rel, vaultRel.replace(/\.md$/i, '')) : mapAtt(e.rel, vaultRel));
+        claim(placed);
+        (isMd ? mapNote(e.rel, placedRel.replace(/\.md$/i, '')) : mapAtt(e.rel, placedRel));
         continue;
       }
-      if (!untouched) { // 원본도 바뀌고 앱에서도 고친 사본 — 덮지 않고 옆에 새 사본(기억 유실 금지)
-        const alt = await freeSibling(target);
-        const altRel = `${vaultRel.slice(0, vaultRel.lastIndexOf('/') + 1)}${basename(alt)}`;
-        plan.push({ ...e, dest, isMd, target: alt, targetRel: `vault/${altRel}`, bookKey: null });
+      if (!untouched) { // 원본도 바뀌고 앱에서도 고친 사본 — 덮지 않고 옆에 새 사본(기억 유실 금지). 대장은 새 사본을 가리킨다(다음 가져오기가 또 사본을 만들지 않게)
+        claim(placed);
+        const alt = claim(await freeSibling(placed, taken));
+        const altRel = `${placedRel.slice(0, placedRel.lastIndexOf('/') + 1)}${basename(alt)}`;
+        plan.push({ ...e, dest, isMd, target: alt, targetRel: `vault/${altRel}`, bookKey: e.rel });
         warnings.push({ rel: e.rel, reason: 'kept-edited-copy' });
         (isMd ? mapNote(e.rel, altRel.replace(/\.md$/i, '')) : mapAtt(e.rel, altRel));
         continue;
       }
-    } else if (existsSync(target)) { // 이 가져오기가 만들지 않은 같은 이름 파일 — 덮지 않는다
-      const alt = await freeSibling(target);
+      target = placed; // 앱에서 고치지 않은 사본 — 그 자리를 새 원본으로 갱신
+    } else if (existsSync(target) || taken.has(target.toLowerCase())) { // 이 가져오기가 만들지 않은 같은 이름 파일·이번 계획의 다른 원본 — 덮지 않는다
+      const alt = claim(await freeSibling(target, taken));
       const altRel = `${vaultRel.slice(0, vaultRel.lastIndexOf('/') + 1)}${basename(alt)}`;
       plan.push({ ...e, dest, isMd, target: alt, targetRel: `vault/${altRel}`, bookKey: e.rel });
       (isMd ? mapNote(e.rel, altRel.replace(/\.md$/i, '')) : mapAtt(e.rel, altRel));
       continue;
     }
-    plan.push({ ...e, dest, isMd, target, targetRel: `vault/${vaultRel}`, bookKey: e.rel });
+    claim(target);
+    const tRel = target === join(p.vault, ...vaultRel.split('/')) ? vaultRel : target.slice(p.vault.length + 1).split(sep).join('/');
+    plan.push({ ...e, dest, isMd, target, targetRel: `vault/${tRel}`, bookKey: e.rel });
     (isMd ? mapNote(e.rel, vaultRel.replace(/\.md$/i, '')) : mapAtt(e.rel, vaultRel));
   }
 

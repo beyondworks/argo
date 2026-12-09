@@ -245,3 +245,22 @@ test('importObsidianVault: 보호 구역 소스(안·조상 모두)·회사 부�
   const src = await mkdtemp(join(tmpdir(), 'obs-nows-'));
   await assert.rejects(() => importObsidianVault('no-such-ws', src), (e) => e.code === 'no-company');
 });
+
+test('importObsidianVault: 이름 정리 뒤 같은 대상이 되는 두 원본은 서로 덮지 않고, 원본·앱 사본이 둘 다 바뀐 파일을 여러 번 가져와도 사본이 늘지 않는다(검수 중간-5·낮음-7)', async () => {
+  const ws = 'imp-coll';
+  const root = await makeCompany(ws);
+  const src = await mkdtemp(join(tmpdir(), 'obs-coll-'));
+  await writeFile(join(src, 'a-b.md'), '첫 노트 A\n');
+  await writeFile(join(src, 'a:b.md'), '둘째 노트 B\n');
+  const r = await importObsidianVault(ws, src);
+  const dir = join(root, ...r.root.split('/'));
+  const texts = (await Promise.all((await readdir(dir)).filter((n) => n.endsWith('.md')).map((n) => readFile(join(dir, n), 'utf8')))).sort();
+  assert.deepEqual(texts, ['둘째 노트 B\n', '첫 노트 A\n'], '둘 다 남는다');
+  // 원본·앱 사본이 둘 다 바뀜 → 옆에 새 사본 1개, 원본이 그대로면 다시 가져와도 더 늘지 않는다
+  const x = join(dir, 'a-b.md');
+  await writeFile(x, '앱에서 고침\n');
+  await writeFile(join(src, 'a-b.md'), '원본 v2\n');
+  await importObsidianVault(ws, src); await importObsidianVault(ws, src); await importObsidianVault(ws, src);
+  const md = (await readdir(dir)).filter((n) => n.endsWith('.md'));
+  assert.equal(md.length, 3, `사본은 하나만 늘었다: ${md}`);
+});

@@ -23,27 +23,28 @@ test('층 — 경로 규칙(머리말 없는 옛 파일): 일지·옛 대화·�
 });
 
 test('층 — 머리말 source가 경로 추론보다 앞서고, 원자료 경로는 머리말로 올라가지 않는다', () => {
-  assert.deepEqual(G.docLayer('notes/a.md', { source: 'human_original', said_at: '2026-12-09T01:00:00Z' }),
+  assert.deepEqual(G.docLayer('notes/a.md', { source: 'human_original', said_at: '2026-12-09T01:00:00Z' }, { humanVerified: true }),
     { layer: 'confirmed', status: 'active', source: 'human_original', saidAt: Date.parse('2026-12-09T01:00:00Z') });
+  assert.equal(G.docLayer('notes/a.md', { source: 'human_original' }).layer, 'candidate', '사람 원문 기록과 맞지 않는 머리말은 주장일 뿐 — 크루 글로 본다(검수 중간-4)');
+  assert.equal(G.docLayer('notes/a.md', { source: 'human_original' }).source, 'crew_summary');
   assert.equal(G.docLayer('notes/a.md', { source: 'crew_summary' }).layer, 'candidate');
   assert.equal(G.docLayer('notes/a.md', { source: 'external' }).layer, 'candidate');
   assert.equal(G.docLayer('notes/a.md', { source: 'boss' }).layer, 'candidate', '모르는 source는 무시');
   assert.equal(G.docLayer('journal/2026-12-09-a.md', { source: 'human_original' }).layer, 'raw', '일지 본문은 사람 원문이 아니다');
   assert.equal(G.docLayer('notes/a.md', { status: 'superseded' }).status, 'superseded');
-  assert.deepEqual(G.docLayer('notes/a.md', { status: 'raw', source: 'human_original' }).layer, 'raw', '되돌린 문서는 원자료로 내린다');
+  assert.deepEqual(G.docLayer('notes/a.md', { status: 'raw', source: 'human_original' }, { humanVerified: true }).layer, 'raw', '되돌린 문서는 원자료로 내린다');
   assert.equal(G.docLayer('notes/a.md', { said_at: 'not-a-date' }).saidAt, null);
 });
 
-test('줄 층 — 일지의 「지시:」 줄만 확정(사람 원문), 다른 줄·다른 문서는 문서 층을 따른다', () => {
+test('줄 층 주장 — 일지 절 머리 바로 아래 첫 「지시:」 줄만, 본문 중간·다른 문서·회의록은 주장하지 않는다', () => {
   assert.deepEqual(G.lineLayer('journal/2026-12-09-alpha.md', '지시: 견적은 부가세 별도로 보내'), { layer: 'confirmed', source: 'human_original', text: '견적은 부가세 별도로 보내' });
+  assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '지시: 본문 중간', { firstAfterHeader: false }), null, '답 본문의 지시 줄은 사람 원문이 아니다(검수 높음-2)');
+  assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '요청: 위임 글'), null, '위임·루틴 턴의 요청 줄');
   assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '답: 알겠습니다'), null);
   assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '지시:   '), null);
   assert.equal(G.lineLayer('journal/2026-W49.md', '지시: x'), null, '주간 요약 안의 지시 줄은 크루가 옮긴 글');
   assert.equal(G.lineLayer('notes/a.md', '지시: x'), null);
-  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**사용자**: 다음 주까지 시안 3개')?.text, '다음 주까지 시안 3개', '회의록의 사용자 발언은 확정');
-  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**사장**: 옛 표기')?.layer, 'confirmed', '옛 회의록 화자 표기');
-  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**알파**: 크루 발언'), null);
-  assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '**사용자**: 일지에는 이 모양이 없다'), null);
+  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**사용자**: 시안 3개'), null, '회의록 발언 줄은 크루 발언 안에서 같은 모양을 만들 수 있어 주장하지 않는다');
 });
 
 test('표시 층 — 크루가 올린 결정은 확정 문서 안이어도 [후보], 사람 원문 결정·다른 종류는 그대로(그라운드 shown_layer 사례)', () => {
@@ -123,7 +124,7 @@ test('성질 — 층 판정은 늘 정해진 값 안이고, 원자료 경로는 
     const r = prng(0xBEEF + s);
     const top = pick(r, TOPS), rel = top ? `${top}/${pick(r, NAMES)}` : pick(r, NAMES);
     const fm = { source: pick(r, [undefined, ...G.SOURCES, 'junk']), status: pick(r, [undefined, 'active', 'superseded', 'raw']) };
-    const d = G.docLayer(rel, fm);
+    const d = G.docLayer(rel, fm, { humanVerified: r() < 0.5 });
     assert.ok(G.LAYERS.includes(d.layer) && G.STATUSES.includes(d.status), rel);
     if (G.pathLayer(rel).layer === 'raw') assert.equal(d.layer, 'raw', `${rel}: 원자료 경로는 머리말로 올라가지 않는다`);
     if (d.layer === 'raw') assert.equal(d.status, 'raw');

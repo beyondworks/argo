@@ -12,11 +12,13 @@ import { createRequire } from 'node:module';
 import { paths } from '../workspace.mjs';
 import { isOrgCopy } from '../vaultdoc.mjs';
 import { withLock } from '../mutex.mjs';
-import { frontmatter, docLayer, lineLayer, shownLayer, queryTokens, judge, norm, groundEnabled } from './core.mjs';
+import { frontmatter, docLayer, pathLayer, lineLayer, shownLayer, queryTokens, judge, norm, groundEnabled } from './core.mjs';
+import { loadHuman, textHash } from './human.mjs';
+import { noteBody } from '../memory.mjs';
 import { listDecisions } from './decisions.mjs';
 
 const require = createRequire(import.meta.url);
-const SCHEMA = '1';
+const SCHEMA = '2'; // 2: 사람 원문 주장 칸(claim_human·body_hash) — 확정은 질의 때 사람 원문 기록과 대조한다
 const MAX_FILE_BYTES = 512 * 1024;   // 이보다 큰 md는 앞부분만 색인한다
 const CHUNK_MAX = 1200;
 const WORD = /[0-9A-Za-z가-힣]+/g;
@@ -50,9 +52,12 @@ export function chunkDoc(rel, text) {
     if (t) out.push({ line: buf.find((x) => x[1].trim())[0], text: t, layer: null, source: null }); // 청크의 줄 = 첫 글 줄(빈 줄 아님)
     buf = [];
   };
+  let afterHeader = false; // 일지 절 머리(「## 시:분 — …」) 다음 첫 글 줄인가 — 그 줄의 「지시:」만 사람 원문 주장이다
   for (; i < lines.length; i++) {
     const l = lines[i];
-    const ll = lineLayer(rel, l);
+    const first = afterHeader && !!l.trim();
+    if (/^## /.test(l)) afterHeader = true; else if (l.trim()) afterHeader = false;
+    const ll = first ? lineLayer(rel, l, { firstAfterHeader: true }) : null;
     if (ll) { flush(); out.push({ line: i + 1, text: l.trim(), layer: ll.layer, source: ll.source }); continue; }
     if (/^#{1,6}\s/.test(l) || (!l.trim() && buf.map((x) => x[1]).join('\n').length >= CHUNK_MAX)) flush();
     buf.push([i + 1, l]);
@@ -85,7 +90,7 @@ function sqlite() {
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
-CREATE TABLE IF NOT EXISTS docs (rel TEXT PRIMARY KEY, mtime_ms REAL, size INTEGER, layer TEXT, status TEXT, source TEXT, said_at REAL);
+CREATE TABLE IF NOT EXISTS docs (rel TEXT PRIMARY KEY, mtime_ms REAL, size INTEGER, layer TEXT, status TEXT, source TEXT, said_at REAL, claim_human INTEGER, body_hash TEXT);
 CREATE TABLE IF NOT EXISTS chunks (id INTEGER PRIMARY KEY, rel TEXT, line INTEGER, layer TEXT, source TEXT, text TEXT);
 CREATE INDEX IF NOT EXISTS chunks_rel ON chunks(rel);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(tok);
@@ -111,8 +116,10 @@ async function readDocParts(vault, rel) {
   const st = await stat(join(vault, rel));
   const buf = await readFile(join(vault, rel));
   const text = buf.subarray(0, MAX_FILE_BYTES).toString('utf8');
-  const d = docLayer(rel, frontmatter(text));
-  return { st, text, d, chunks: chunkDoc(rel, text) };
+  const fm = frontmatter(text);
+  const d = docLayer(rel, fm); // 사람 원문 확인 전 층(머리말 human_original은 후보로 둔다)
+  const claimHuman = fm.source === 'human_original' && pathLayer(rel).layer !== 'raw' && fm.status !== 'raw';
+  return { st, text, d, claimHuman, bodyHash: claimHuman ? textHash(noteBody(text)) : null, chunks: chunkDoc(rel, text) };
 }
 
 /** 캐시를 디스크와 맞춘다 — 바뀐 파일만 다시 읽는다. 반환: { files, changed }. */
@@ -134,7 +141,7 @@ async function refresh(db, wsId) {
   const delFts = db.prepare('DELETE FROM fts WHERE rowid = ?');
   const delC = db.prepare('DELETE FROM chunks WHERE rel = ?');
   const delD = db.prepare('DELETE FROM docs WHERE rel = ?');
-  const insD = db.prepare('INSERT OR REPLACE INTO docs (rel, mtime_ms, size, layer, status, source, said_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const insD = db.prepare('INSERT OR REPLACE INTO docs (rel, mtime_ms, size, layer, status, source, said_at, claim_human, body_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const insC = db.prepare('INSERT INTO chunks (rel, line, layer, source, text) VALUES (?, ?, ?, ?, ?)');
   const insF = db.prepare('INSERT INTO fts (rowid, tok) VALUES (?, ?)');
   const drop = (rel) => { for (const { id } of delChunks.all(rel)) delFts.run(id); delC.run(rel); };
@@ -143,7 +150,7 @@ async function refresh(db, wsId) {
     for (const rel of gone) { drop(rel); delD.run(rel); }
     for (const w of work) {
       drop(w.rel);
-      insD.run(w.rel, w.st.mtimeMs, w.st.size, w.d.layer, w.d.status, w.d.source, w.d.saidAt);
+      insD.run(w.rel, w.st.mtimeMs, w.st.size, w.d.layer, w.d.status, w.d.source, w.d.saidAt, w.claimHuman ? 1 : 0, w.bodyHash);
       for (const c of w.chunks) {
         const id = insC.run(w.rel, c.line, c.layer, c.source, c.text).lastInsertRowid;
         insF.run(id, indexTokens(c.text).join(' '));
@@ -170,10 +177,10 @@ async function candidatesFts(wsId, qtoks, limit) {
   try {
     await refresh(db, wsId);
     if (!qtoks.length) return [];
-    const rows = db.prepare(`SELECT c.id, c.rel, c.line, c.layer AS clayer, c.source AS csource, c.text, d.layer, d.status, d.source, d.said_at, bm25(fts) AS rank
+    const rows = db.prepare(`SELECT c.id, c.rel, c.line, c.layer AS clayer, c.text, d.layer, d.status, d.source, d.said_at, d.claim_human, d.body_hash, bm25(fts) AS rank
       FROM fts JOIN chunks c ON c.id = fts.rowid JOIN docs d ON d.rel = c.rel WHERE fts MATCH ? ORDER BY rank LIMIT ?`).all(qtoks.map(ftsQuote).join(' OR '), limit);
-    return rows.map((r) => ({ rel: r.rel, line: r.line, text: r.text, layer: r.clayer ?? r.layer, source: r.csource ?? r.source,
-      status: r.clayer ? 'active' : r.status, saidAt: r.said_at ?? null, score: -r.rank }));
+    return rows.map((r) => ({ rel: r.rel, line: r.line, text: r.text, claimLine: !!r.clayer, claimHuman: !!r.claim_human, bodyHash: r.body_hash,
+      layer: r.layer, source: r.source, status: r.status, saidAt: r.said_at ?? null, score: -r.rank }));
   } finally { try { db.close(); } catch { /* 이미 닫힘 */ } }
 }
 
@@ -184,8 +191,8 @@ async function candidatesScan(wsId, qtoks, limit) {
     let parts; try { parts = await readDocParts(vault, rel); } catch { continue; }
     for (const c of parts.chunks) {
       const score = overlapScore(qtoks, c.text);
-      if (score > 0) out.push({ rel, line: c.line, text: c.text, layer: c.layer ?? parts.d.layer, source: c.source ?? parts.d.source,
-        status: c.layer ? 'active' : parts.d.status, saidAt: parts.d.saidAt, score });
+      if (score > 0) out.push({ rel, line: c.line, text: c.text, claimLine: !!c.layer, claimHuman: parts.claimHuman, bodyHash: parts.bodyHash,
+        layer: parts.d.layer, source: parts.d.source, status: parts.d.status, saidAt: parts.d.saidAt, score });
     }
   }
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
@@ -206,7 +213,13 @@ export async function groundQuery(wsId, question, { includeRaw = false, includeS
     }
     return { rows: await candidatesScan(wsId, qtoks, 60), engine: 'scan' };
   });
-  const docs = raw.rows.map((r) => ({ kind: 'doc', ...r }));
+  // 사람 원문 확인 — 주장(일지 지시 줄·머리말 human_original)은 서버가 사람 원문으로 기록한 글과 맞을 때만 확정이다(src/ground/human.mjs)
+  const human = await loadHuman(wsId);
+  const docs = raw.rows.map(({ claimLine, claimHuman, bodyHash, ...r }) => {
+    if (claimLine && human.has(r.rel, r.text.replace(/^지시:\s*/, ''))) return { kind: 'doc', ...r, layer: 'confirmed', source: 'human_original', status: 'active' };
+    if (claimHuman && bodyHash && human.hasHash(r.rel, bodyHash) && r.layer !== 'raw') return { kind: 'doc', ...r, layer: 'confirmed', source: 'human_original' };
+    return { kind: 'doc', ...r };
+  });
   const { items } = await listDecisions(wsId, { status: 'all' });
   const decs = items.filter((d) => d.status === 'confirmed' || d.status === 'pending' || (includeSuperseded && d.status === 'superseded'))
     .map((d) => ({ kind: 'decision', id: d.id, rel: d.source?.rel ?? null, line: d.source?.line ?? null, text: `${d.section}: ${d.what}`,
