@@ -79,6 +79,8 @@ export const UPDATE_NOTES = Object.freeze({
   '0.1.128': Object.freeze(['updates.note.antigravityTerminal']),
   // 0.1.129 — cliUpdateFire: argo update·상주 자동 업데이트(#1222, ARGO_AUTO_UPDATE=0으로 끔), argo fire·agents·agent(#1223), Windows 메신저 첨부 파일 ID 검사(#1222) · 랜딩(#1221)은 앱 밖이라 안내하지 않음
   '0.1.129': Object.freeze(['updates.note.cliUpdateFire']),
+  // 0.1.130 — aimeeLook(#1232~#1239), groundMemory(#1241·#1243), claudeApiSplit(#1242)
+  '0.1.130': Object.freeze(['updates.note.aimeeLook', 'updates.note.groundMemory', 'updates.note.claudeApiSplit']),
 });
 
 export function stableVersion(value) {
