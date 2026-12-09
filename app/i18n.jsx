@@ -1776,6 +1776,7 @@ const DICT = {
   'deck.fieldRunnerHint': ['러너 — 이 에이전트를 움직이는 엔진', 'Runner — the engine behind this agent'],
   'runner.needLogin': ['로그인 필요', 'login required'],
   'runner.notInstalled': ['미설치', 'not installed'],
+  'runner.notConnectedHead': ['연결 안 된 러너', 'Not connected'],
   'runner.connectLink': ['연결하기 →', 'Connect →'],
   'runner.needConnect': ['연결 필요', 'connect needed'],
   'runner.retired': ['제공 종료 — 이 에이전트에만 유지', 'retired — kept for this agent only'],

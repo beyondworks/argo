@@ -2638,7 +2638,13 @@ function DefaultEngineCard({ ws }) {
             <span className="microlabel">{t('composer.runner')}</span>
             <select value={runner} onChange={(e) => pickRunner(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
               <option value="">{t('settings.defaultRunnerAuto')}</option>
-              {list.map((r) => <option key={r.id} value={r.id} disabled={!r.authed}>{r.name}{r.authed ? '' : ` (${t('runner.needConnect')})`}</option>)}
+              {/* 연결된 러너를 위로(유건 2026-12-09) */}
+              {list.filter((r) => r.authed).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {list.some((r) => !r.authed) && (
+                <optgroup label={t('runner.notConnectedHead')}>
+                  {list.filter((r) => !r.authed).map((r) => <option key={r.id} value={r.id} disabled>{r.name}</option>)}
+                </optgroup>
+              )}
             </select>
           </label>
           <label>

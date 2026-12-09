@@ -3,7 +3,7 @@
 // 견본: 에이미 composer-bar 「전체 권한 · 모델 Claude Opus 5.5 ⌄ · ✳ 러너 Claude Code ⌄」).
 // 러너·모델은 종전 ModelMenu와 같은 저장 경로(onChange → saveRunner → 에이전트 PATCH)라 서버가 이미 따른다.
 // 권한은 지금 회사 단위 「풀 오토」(PUT /api/companies/:ws { fullAuto })에 잇는다 — 대화별 권한 단계는 백엔드 작업(_ops/아르고/딥시크 러너·모델 정리 README 참고).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, Fragment } from 'react';
 import Link from 'next/link';
 import { Icon, Spinner, api } from '../../../../ui';
 import { useLang } from '../../../../i18n';
@@ -60,14 +60,20 @@ export function RunnerSelect({ ws, runners, sel, onChange, disabled }) {
         onClick={() => onChange({ ...sel, runner: '', model: '', effort: normalizeCrewEffort(sel.effort, '', '') })}>
         <span className="ce-item-main">{t('runner.autoOption')}</span>{!sel.runner && <Icon name="check" size={13} />}
       </button>
-      {list.map((r) => (
-        <button key={r.id} type="button" role="menuitemradio" aria-checked={sel.runner === r.id} data-close className="ce-item"
-          disabled={!r.authed} onClick={() => onChange({ ...sel, runner: r.id, model: '', effort: normalizeCrewEffort(sel.effort, r.id, '') })}>
-          <Logo id={r.id} />
-          <span className="ce-item-main">{r.name}</span>
-          {!r.authed && !r.hidden && ws && <Link href={`/c/${ws}/settings?ai=1`} className="ce-item-link" onClick={(e) => e.stopPropagation()}>{t('runner.connectLink')}</Link>}
-          {sel.runner === r.id && <Icon name="check" size={13} />}
-        </button>
+      {/* 연결된 러너를 위로 모으고, 연결 안 된 러너는 머리말 아래로(유건 2026-12-09 「연결된 러너들이 상단에 모여서 보이게」) */}
+      {[list.filter((r) => r.authed), list.filter((r) => !r.authed)].map((group, gi) => group.length > 0 && (
+        <Fragment key={gi}>
+          {gi === 1 && <div className="ce-label">{t('runner.notConnectedHead')}</div>}
+          {group.map((r) => (
+            <button key={r.id} type="button" role="menuitemradio" aria-checked={sel.runner === r.id} data-close className="ce-item"
+              disabled={!r.authed} onClick={() => onChange({ ...sel, runner: r.id, model: '', effort: normalizeCrewEffort(sel.effort, r.id, '') })}>
+              <Logo id={r.id} />
+              <span className="ce-item-main">{r.name}</span>
+              {!r.authed && !r.hidden && ws && <Link href={`/c/${ws}/settings?ai=1`} className="ce-item-link" onClick={(e) => e.stopPropagation()}>{t('runner.connectLink')}</Link>}
+              {sel.runner === r.id && <Icon name="check" size={13} />}
+            </button>
+          ))}
+        </Fragment>
       ))}
     </DropMenu>
   );
