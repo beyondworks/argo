@@ -1657,3 +1657,6 @@
 :root[data-theme^='aimee'] .dside-pill.ghost, :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost { background: transparent; color: var(--fg-2); }
 @media (hover: hover) { :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost:hover { background: var(--insight-card-hover); color: var(--fg); } }
 :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost:active { background: var(--insight-card-hover); color: var(--fg); }
+/* 데크 카드 목록(루틴·할 일·기억·대기 작업·진행 중) 행간 — 줄 높이 38→30px, 누를 면은 같은 둥근 면 그대로 */
+:root[data-theme^='aimee'] .wcard .wlist { gap: 0; }
+:root[data-theme^='aimee'] .wcard .wrow { padding-top: 4px; padding-bottom: 4px; border-radius: 8px; }
