@@ -263,7 +263,11 @@
 /* 활성 행 안의 '프라이머리 위 글자' 토큰을 본문 색으로(그래파이트와 같은 이유 — 활성 면이 노랑이 아니다) */
 :root[data-theme^='aimee'] .nav-item.active,
 :root[data-theme^='aimee'] .row.active,
-:root[data-theme^='aimee'] .crew-row.active { --primary-fg: var(--fg); --primary-fg-dim: var(--fg-2); --primary-fg-line: var(--border); }
+:root[data-theme^='aimee'] .crew-row.active { --primary-fg-dim: color-mix(in srgb, var(--primary-fg) 78%, transparent); --primary-fg-line: color-mix(in srgb, var(--primary-fg) 22%, transparent); }
+/* 활성 줄(주 색으로 채운 알약) 위의 듀얼 세션·고정핀 — 채운 색에 묻히지 않게 글자 색 계열로(유건 2026-12-09) */
+:root[data-theme^='aimee'] .crew-row.active :is(.crew-pin, .crew-side) { color: var(--primary-fg-dim) !important; }
+:root[data-theme^='aimee'] .crew-row.active .crew-side:disabled { opacity: 0.55; }
+@media (hover: hover) { :root[data-theme^='aimee'] .crew-row.active :is(.crew-pin, .crew-side):not(:disabled):hover { background: color-mix(in srgb, var(--primary-fg) 16%, transparent) !important; color: var(--primary-fg) !important; } }
 :root[data-theme^='aimee'] .side-group {
   font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none;
   color: var(--fg-3); padding: 0 8px; margin: 14px 0 4px;
@@ -1663,21 +1667,38 @@
 /* 오늘 사용량 — 한도 없는 러너(API 키)는 링 가운데 턴 수와 단위 */
 .wring-unit { fill: var(--fg-3); font-size: 13px; font-family: var(--font); }
 .runner-logo-text { display: inline-grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--fg-2); }
-/* 오늘 사용량 — 링·목록 아래 고른 러너의 자세한 줄(구독: 한도 창마다 쓴 %·리셋까지, API: 토큰·금액) */
-.wusage-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
-.wusage-wrap > .wusage { flex: none; }
-.wusage-wrap .wring { width: 96px !important; height: 96px !important; }
-.wusage-wrap .wusage:has(.wusage-list) { grid-template-columns: 96px minmax(0, 1fr) !important; }
-.wusage-wrap .wusage-row { height: 28px; }
-.wusage-wrap .wusage-list.scroll { max-height: 96px; }
-.wusage-wrap .wusage:not(:has(.wusage-list)) { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.wusage-one { display: inline-flex; align-items: center; gap: 8px; }
-.wusage-one .runner-logo { width: 20px; height: 20px; display: inline-flex; }
-.wusage-row { grid-template-columns: 20px minmax(0, 1fr) 48px !important; }
-.wusage-detail { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.wusage-detail li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 4px 10px; border-radius: 8px; background: var(--g-hover, var(--card-2)); font-size: 12px; line-height: 18px; }
-.wd-name { color: var(--fg-2); white-space: nowrap; }
-.wd-val { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wd-sub { justify-self: end; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.wusage-wrap .wring-num { font-size: 38px; }
-.wusage-wrap .wring-unit { font-size: 20px; }
+/* 오늘 사용량 — 러너마다 한 장, 옆으로 넘기는 캐러셀(스크롤 스냅). 큰 링 + 오른쪽 정보 */
+.wu-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; outline: none; }
+.wu-track::-webkit-scrollbar { display: none; }
+.wu-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 22px; padding: 2px 2px 4px; }
+.wu-ring { width: clamp(120px, 34cqi, 168px); height: auto; aspect-ratio: 1; }
+.wcard:has(.wu-track) { container-type: inline-size; }
+.wu-num { fill: var(--fg); font-size: 34px; font-weight: 600; font-family: var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wu-unit { fill: var(--fg-3); font-size: 15px; font-family: var(--font); }
+.wu-info { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.wu-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wu-who b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wu-who .runner-logo { width: 18px; height: 18px; display: inline-flex; flex: none; }
+.wu-who .chip { margin-left: auto; flex: none; }
+.wu-win { display: grid; gap: 5px; }
+.wu-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
+.wu-k { color: var(--fg-2); white-space: nowrap; }
+.wu-v { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wu-bar { display: block; height: 4px; border-radius: 999px; background: var(--card-2); overflow: hidden; }
+.wu-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--fg); }
+.wu-bar > span.warn { background: var(--warn); } .wu-bar > span.danger { background: var(--danger); }
+.wu-reset { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+@container (max-width: 300px) { .wu-slide { grid-template-columns: 1fr; justify-items: center; gap: 10px; } .wu-info { width: 100%; } }
+/* 듀얼 세션처럼 좁은 칸의 입력창 — 도구 줄이 줄어들어 보내기 단추가 같은 줄 오른쪽에 남는다(유건 2026-12-09 「듀얼 세션 열었을 때 입력창 UI 깨지는 오류」) */
+:root[data-theme^='aimee'] form.chat-input { container-type: inline-size; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools { min-width: 0; overflow: hidden; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools > div { min-width: 0; }
+:root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 600px) {
+  :root[data-theme^='aimee'] form.chat-input .ce-folder-name, :root[data-theme^='aimee'] form.chat-input .ce-k { display: none; }
+  :root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 120px; }
+}
+@container (max-width: 440px) {
+  :root[data-theme^='aimee'] form.chat-input .ce-perm .ce-v { display: none; }
+  :root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 96px; }
+}

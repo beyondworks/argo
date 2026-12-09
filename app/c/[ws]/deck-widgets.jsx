@@ -1,7 +1,7 @@
 'use client';
 // 데크 홈 위젯(2판, 2026-12-08) — 유건님이 보여 주신 에이미 홈(오늘 사용량 링 · 진행 중인 대화 · 일정·할 일·메일 벤토)과
 // 같은 구성을 Argo 데이터로 만든다. 카드 머리 = 연한 색 원 아이콘 + 제목 + 오른쪽 칩/이동, 본문은 짧게(규칙 7-13).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { keepSide } from './split.mjs';
@@ -48,12 +48,14 @@ function useLive(url, everyMs, pick) {
 /** 토큰 수 — 3.4K·1.2M처럼 짧게 */
 const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
 
-/** 오늘 사용량 — 링 그래프 + 러너 로고 목록 + 고른 러너의 자세한 줄(유건 2026-12-09 「턴제로 나오면 안되고 남은 사용량으로 표기 되어야해…」).
-    구독 러너: 링 = 남은 사용량(가장 많이 쓴 창 기준), 아래 = 5시간·주간 한도마다 쓴 %와 리셋까지 남은 시간.
-    API 러너(한도 없음): 링 가운데 = 오늘 쓴 금액, 아래 = 토큰량과 금액. 목록에서 누르면 링과 아래 줄이 그 러너로 바뀐다. */
+/** 오늘 사용량 — 러너마다 한 장, 옆으로 넘기는 캐러셀(유건 2026-12-09 「러너별로 하나씩 쓰고 캐러셀 형태로 넘기면서 볼 수 있게 해줘. (에이미 스타일) 그래프 더 키우고」).
+    한 장: 왼쪽 큰 링 — 구독 러너는 남은 사용량(가장 많이 쓴 창 기준), API 러너(한도 없음)는 오늘 쓴 금액.
+    오른쪽 — 러너 로고·이름·표지(구독/API), 구독은 5시간·주간 한도마다 막대·사용 %·리셋까지, API는 토큰·금액. 턴 수는 보이지 않는다(유건 「턴제로 나오면 안되고」).
+    넘기기: 트랙패드·끌기(스크롤 스냅), 머리 오른쪽 점, ←·→ 키. */
 export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const { t } = useLang();
-  const [i, setI] = useState(0); // 훅은 이른 반환보다 먼저(로딩 → 로딩 끝에서 훅 순서가 바뀌던 것)
+  const [i, setI] = useState(0); // 훅은 이른 반환보다 먼저
+  const track = useRef(null);
   if (limits === undefined) return ( // 회사 정보를 불러오는 중 — 「러너를 연결하면…」 거짓 안내 대신 링 자리
     <WCard icon="pulse" tone="usage" title={t('home.usage')}><div className="wusage"><Skeleton h={140} w={140} style={{ borderRadius: 999 }} /></div></WCard>
   );
@@ -61,70 +63,63 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const by = usage?.today?.byRunner ?? {};
   const sub = (limits ?? []).filter((l) => l?.windows?.length).sort((a, b) => peak(b) - peak(a))
     .map((l) => ({ runner: l.runner, sub: true, left: Math.max(0, 100 - peak(l)), windows: [...l.windows].sort((x, y) => x.mins - y.mins) }));
-  const apiRows = Object.entries(by).filter(([id, v]) => !sub.some((c) => c.runner === id) && v.subTurns < v.turns);
-  const apiTokens = apiRows.reduce((n, [, v]) => n + v.tokens, 0);
-  const api = apiRows.sort((x, y) => y[1].tokens - x[1].tokens)
-    .map(([id, v]) => ({ runner: id, sub: false, tokens: v.tokens, cost: v.hasCost ? v.costUsd : null, share: apiTokens ? Math.round((v.tokens / apiTokens) * 100) : 0 }));
+  const api = Object.entries(by).filter(([id, v]) => !sub.some((c) => c.runner === id) && v.subTurns < v.turns).sort((x, y) => y[1].tokens - x[1].tokens)
+    .map(([id, v]) => ({ runner: id, sub: false, tokens: v.tokens, cost: v.hasCost ? v.costUsd : null }));
   const list = [...sub, ...api];
-  const cur = list[Math.min(i, list.length - 1)];
+  const k = Math.min(i, Math.max(0, list.length - 1));
   const r = 64, c = 2 * Math.PI * r;
   const name = (id) => RUNNER_LABELS[id] ?? id;
-  const logo = (id) => RUNNER_LOGO_SVG[id] ? <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[id] }} /> : <span className="runner-logo runner-logo-text" aria-hidden="true">{name(id).slice(0, 1)}</span>;
   const money = (x) => (x.cost != null ? `$${x.cost.toFixed(2)}` : '—');
-  const rowVal = (x) => (x.sub ? `${x.left}%` : money(x));
-  const rowBar = (x) => (x.sub ? x.left : x.share);
   const dur = (ms) => {
     const m = Math.max(1, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
     return d ? (h ? t('home.dur.d', { d, h }) : t('home.dur.dOnly', { d })) : h ? (mm ? t('home.dur.h', { h, m: mm }) : t('home.dur.hOnly', { h })) : t('home.dur.m', { m: mm });
   };
   const winName = (w) => (w.mins === 300 ? t('home.win5h') : w.mins === 10080 ? t('home.winWeek') : w.mins % 1440 === 0 ? t('home.winDays', { n: w.mins / 1440 }) : t('home.winHours', { n: Math.round(w.mins / 60) }));
-  const left = cur?.sub ? cur.left : 0;
-  const tone = cur?.sub ? (left <= 5 ? 'danger' : left <= 15 ? 'warn' : 'ink') : 'ink'; // 의미색은 한도에 닿을 때만(규칙 5-7)
-  return (
-    <WCard icon="pulse" tone="usage" title={t('home.usage')}>
-      {notice}
-      {cur ? (
-        <div className="wusage-wrap">
-          <div className="wusage">
-            <svg viewBox="0 0 160 160" className="wring" role="img" aria-label={`${name(cur.runner)} ${cur.sub ? t('home.usageLeftOf', { n: left }) : money(cur)}`}>
-              <circle cx="80" cy="80" r={r} className="wring-track" />
-              {cur.sub && left > 0 && <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, left)) / 100} ${c}`} transform="rotate(-90 80 80)" />}
-              <text x="80" y="72" className="wring-num" dominantBaseline="central" textAnchor="middle">{cur.sub ? `${left}%` : money(cur)}</text>
-              <text x="80" y="108" className="wring-unit" dominantBaseline="central" textAnchor="middle">{cur.sub ? t('home.usageLeft') : t('home.usageToday')}</text>
-            </svg>
-            {list.length > 1 ? (
-              <ul className={`wusage-list${list.length > 4 ? ' scroll' : ''}`} role="tablist" aria-label={t('home.usage')}>
-                {list.map((x, k) => (
-                  <li key={x.runner}>
-                    <button type="button" role="tab" aria-selected={k === i} className="wusage-row" onClick={() => setI(k)} title={`${name(x.runner)} ${rowVal(x)}`} aria-label={`${name(x.runner)} ${x.sub ? t('home.usageLeftOf', { n: x.left }) : money(x)}`}>
-                      {logo(x.runner)}
-                      <span className="wusage-name">{name(x.runner)}</span>
-                      <span className="wusage-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, rowBar(x))}%` }} /></span>
-                      <span className="wusage-pct">{rowVal(x)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="wusage-one">{logo(cur.runner)}<span className="chip wusage-sub">{cur.sub ? t('home.sub') : t('home.api')}</span></span>
-            )}
+  const go = (n) => { const el = track.current; if (!el) return; const to = Math.max(0, Math.min(list.length - 1, n)); el.scrollTo({ left: to * el.clientWidth, behavior: 'smooth' }); setI(to); };
+  const onScroll = (e) => { const el = e.currentTarget; const n = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)); if (n !== k) setI(n); };
+  const dots = list.length > 1 ? (
+    <span className="wdots" role="tablist" aria-label={t('home.usage')}>
+      {list.map((x, n) => <button key={x.runner} type="button" role="tab" aria-selected={n === k} className={n === k ? 'on' : ''} aria-label={name(x.runner)} data-tip={name(x.runner)} onClick={() => go(n)} />)}
+    </span>
+  ) : null;
+  const slide = (x) => {
+    const left = x.sub ? x.left : 0;
+    const tone = x.sub ? (left <= 5 ? 'danger' : left <= 15 ? 'warn' : 'ink') : 'ink'; // 의미색은 한도에 닿을 때만(규칙 5-7)
+    return (
+      <div key={x.runner} className="wu-slide" role="group" aria-roledescription="slide" aria-label={name(x.runner)}>
+        <svg viewBox="0 0 160 160" className="wu-ring" role="img" aria-label={`${name(x.runner)} ${x.sub ? t('home.usageLeftOf', { n: left }) : money(x)}`}>
+          <circle cx="80" cy="80" r={r} className="wring-track" />
+          {x.sub && left > 0 && <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, left)) / 100} ${c}`} transform="rotate(-90 80 80)" />}
+          <text x="80" y="74" className="wu-num" dominantBaseline="central" textAnchor="middle">{x.sub ? `${left}%` : money(x)}</text>
+          <text x="80" y="106" className="wu-unit" dominantBaseline="central" textAnchor="middle">{x.sub ? t('home.usageLeft') : t('home.usageToday')}</text>
+        </svg>
+        <div className="wu-info">
+          <div className="wu-who">
+            {RUNNER_LOGO_SVG[x.runner] ? <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[x.runner] }} /> : null}
+            <b>{name(x.runner)}</b>
+            <span className="chip wusage-sub">{x.sub ? t('home.sub') : t('home.api')}</span>
           </div>
-          {/* 고른 러너의 자세한 줄 — 구독: 한도 창마다 쓴 %·리셋까지, API: 토큰·금액 */}
-          <ul className="wusage-detail">
-            {cur.sub ? cur.windows.map((w) => (
-              <li key={w.mins}>
-                <span className="wd-name">{winName(w)}</span>
-                <span className="wd-val">{t('home.winUsed', { n: w.pct })}</span>
-                <span className="wd-sub">{w.resetsInMs != null ? t('home.resetIn', { t: dur(w.resetsInMs) }) : ''}</span>
-              </li>
-            )) : (
-              <li>
-                <span className="wd-name">{t('home.usageTokens')}</span>
-                <span className="wd-val">{fmtTokens(cur.tokens)}</span>
-                <span className="wd-sub">{cur.cost != null ? '' : t('home.usageNoCost')}</span>
-              </li>
-            )}
-          </ul>
+          {x.sub ? x.windows.map((w) => (
+            <div key={w.mins} className="wu-win">
+              <div className="wu-line"><span className="wu-k">{winName(w)}</span><span className="wu-v">{t('home.winUsed', { n: w.pct })}</span></div>
+              <span className="wu-bar" aria-hidden="true"><span className={w.pct >= 95 ? 'danger' : w.pct >= 85 ? 'warn' : ''} style={{ width: `${Math.min(100, w.pct)}%` }} /></span>
+              {w.resetsInMs != null && <span className="wu-reset">{t('home.resetIn', { t: dur(w.resetsInMs) })}</span>}
+            </div>
+          )) : (<>
+            <div className="wu-line"><span className="wu-k">{t('home.usageTokens')}</span><span className="wu-v">{fmtTokens(x.tokens)}</span></div>
+            <div className="wu-line"><span className="wu-k">{t('home.usageCost')}</span><span className="wu-v">{x.cost != null ? money(x) : t('home.usageNoCost')}</span></div>
+          </>)}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <WCard icon="pulse" tone="usage" title={t('home.usage')} aside={dots}>
+      {notice}
+      {list.length ? (
+        <div className="wu-track" ref={track} onScroll={onScroll} tabIndex={list.length > 1 ? 0 : -1}
+          onKeyDown={(e) => { if (e.key === 'ArrowRight') { e.preventDefault(); go(k + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(k - 1); } }}>
+          {list.map(slide)}
         </div>
       ) : (
         <div className="wempty">
