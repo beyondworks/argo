@@ -500,6 +500,11 @@ export function pickRunner(st, want, exclude = null, { defaultRunner = null } = 
   const credAutoOk = (id) => { const type = st[id]?.company?.type; const m = RUNNER_AUTH[id]; return !type || !m || m.methods.includes(type) || (type === 'host' && !!m.hostUsable); };
   const autoUsable = (id) => usable(id) && !isHiddenRunner(id) && credAutoOk(id);
   if (want && usable(want)) return { runner: want, fellBack: false, available: true };
+  // Claude 계열 대체(2026-12-09 구독·API 키 분리) — 카드가 claude인데 구독 칸에 연결이 아예 없고 API 키(claude-api)만 있으면, 분리 전에는 같은 claude 칸의
+  // API 키로 돌던 회사다. 같은 모델·같은 실행이라 대체로 치지 않는다(카드 모델을 지우지 않고 「대신 답함」을 매 턴 붙이지 않는다). 구독이 있는데
+  // 막히거나(invalid) 이번 턴에서 인증 실패로 뺀(exclude) 경우는 아래 일반 대체 — 사용자가 알아야 하는 전환이다.
+  const famWant = want ?? (defaultRunner === 'claude' ? 'claude' : null);
+  if (famWant === 'claude' && !st.claude?.company?.connected && !skip.has('claude') && usable('claude-api')) return { runner: 'claude-api', fellBack: false, available: true };
   // ponytail: 회사 기본 러너 — "자동일 때 이 러너부터"(K1 해소, 유건 제보 2026-08-08: Grok만
   // 연결했는데 하드코딩 순서가 claude를 먼저 잡는다). 가용하면 우선, 아니면 기존 순서 폴백.
   if (defaultRunner && autoUsable(defaultRunner)) return { runner: defaultRunner, fellBack: !!want, available: true };

@@ -68,8 +68,9 @@ test('isBilledRunner: apikey(회사 자격·env 폴백)만 청구, oauth·host·
   assert.equal(await isBilledRunner(ws, 'claude'), false, '자격 없음 + env 키 없음 = 구독(키체인 로그인)');
   await saveRunnerCred(ws, 'claude', 'oauth', 'sk-ant-oat01-xxx');
   assert.equal(await isBilledRunner(ws, 'claude'), false, 'OAuth = 구독 — 돈이 나가지 않는다');
-  await saveRunnerCred(ws, 'claude', 'apikey', 'sk-ant-api-xxx');
-  assert.equal(await isBilledRunner(ws, 'claude'), true, 'API 키만 실제 청구다');
+  await saveRunnerCred(ws, 'claude-api', 'apikey', 'sk-ant-api-xxx'); // API 키는 Claude API(2026-12-09 분리) — 구독 칸(claude)은 그대로
+  assert.equal(await isBilledRunner(ws, 'claude-api'), true, 'API 키만 실제 청구다');
+  assert.equal(await isBilledRunner(ws, 'claude'), false, '구독은 그대로 구독');
   await saveRunnerCred(ws, 'codex', 'host', 'x');
   assert.equal(await isBilledRunner(ws, 'codex'), false, '이 컴퓨터 로그인도 구독이다');
   // HIGH-1: 회사 자격이 없어도 호스트 env 키 폴백은 실제 과금 경로다 — 숨기면 예산 게이트가 꺼진다

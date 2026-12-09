@@ -12,6 +12,7 @@ import { mkdtemp } from './helpers/tmp.mjs';
 
 const ROOT = await mkdtemp(join(tmpdir(), 'argo-claude-api-'));
 process.env.ARGO_ROOT = ROOT;
+process.env.HOME = process.env.USERPROFILE = await mkdtemp(join(tmpdir(), 'argo-claude-api-home-')); // 러너 env 조립이 ~/.argo/claude-config-*를 만든다 — 실 홈에 쌓이지 않게
 delete process.env.NEXT_PUBLIC_SUPABASE_URL; delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; delete process.env.ARGO_TENANT_OWNER;
 delete process.env.ANTHROPIC_API_KEY; delete process.env.CLAUDE_CODE_OAUTH_TOKEN; delete process.env.ARGO_CLAUDE_BASE_URL;
 register(new URL('./helpers/next-esm-resolve.mjs', import.meta.url));
@@ -93,18 +94,18 @@ test('④ 옛 판 앱 호환 — claude-api만 있으면 파일의 claude 칸에
   assert.equal((await C.loadRunnerCred(ws, 'claude-api'))?.value, KEY.replace('b', 'c'));
 });
 
-test('⑤ 자동 선택 — 카드 claude + 구독 없음 + API 키만 → claude-api로 대신(fellBack), 둘 다 있으면 claude, 순서는 claude 바로 뒤', async () => {
+test('⑤ 자동 선택 — 카드 claude + 구독 없음 + API 키만 → claude-api(대체 아님), 구독 실패면 대신(fellBack), 둘 다 있으면 claude, 순서는 claude 바로 뒤', async () => {
   const ws = 'ca-pick'; await company(ws);
   await C.saveRunnerCred(ws, 'claude-api', 'apikey', KEY);
   let st = await runnerStatus(ws, { forPick: true });
-  assert.deepEqual(pickRunner(st, 'claude'), { runner: 'claude-api', fellBack: true, available: true });
+  assert.deepEqual(pickRunner(st, 'claude'), { runner: 'claude-api', fellBack: false, available: true }, '구독 칸이 비어 있으면 분리 전처럼 API 키로(대체 아님 — 카드 모델 유지, 매 턴 안내 없음)');
   assert.deepEqual(pickRunner(st, null), { runner: 'claude-api', fellBack: false, available: true }, '자동 크루');
   assert.deepEqual(pickRunner(st, 'claude-api'), { runner: 'claude-api', fellBack: false, available: true });
   await C.saveRunnerCred(ws, 'claude', 'oauth', OAT);
   st = await runnerStatus(ws, { forPick: true });
   assert.deepEqual(pickRunner(st, 'claude'), { runner: 'claude', fellBack: false, available: true });
   assert.deepEqual(pickRunner(st, null).runner, 'claude', '자동은 구독 먼저');
-  assert.deepEqual(pickRunner(st, 'claude', ['claude']).runner, 'claude-api', '구독 인증 실패면 API 키로 대신');
+  assert.deepEqual(pickRunner(st, 'claude', ['claude']), { runner: 'claude-api', fellBack: true, available: true }, '구독 인증 실패면 API 키로 대신(대신 답함 안내)');
   assert.deepEqual(Object.keys(RUNNER_AUTH).slice(0, 2), ['claude', 'claude-api']);
   assert.deepEqual(PICK_ORDER.slice(0, 2), ['claude', 'claude-api'], '화면 자동 선택 순서도 같다');
   assert.equal(RUNNERS['claude-api'].name, 'Claude API');

@@ -127,7 +127,7 @@ test(`P8. applyOverlay: 기본('') 칸은 항상 남고, add로 되살리지 않
 
 test('P9. 자격 변수 격리: 어느 러너로 돌든 남는 제공사 키는 그 러너가 주인인 것뿐이다(모든 러너 × 모든 키)', () => {
   const KEYS = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GLM_API_KEY', 'KIMI_API_KEY', 'DEEPSEEK_API_KEY'];
-  const OWNERS = { ANTHROPIC_API_KEY: ['claude'], CLAUDE_CODE_OAUTH_TOKEN: ['claude'], ANTHROPIC_AUTH_TOKEN: ['claude', 'glm', 'kimi', 'deepseek'], OPENAI_API_KEY: ['codex'], GEMINI_API_KEY: ['gemini'], GOOGLE_API_KEY: ['gemini'], GLM_API_KEY: ['glm'], KIMI_API_KEY: ['kimi'], DEEPSEEK_API_KEY: ['deepseek'] };
+  const OWNERS = { ANTHROPIC_API_KEY: ['claude', 'claude-api'], CLAUDE_CODE_OAUTH_TOKEN: ['claude'], ANTHROPIC_AUTH_TOKEN: ['claude', 'claude-api', 'glm', 'kimi', 'deepseek'], OPENAI_API_KEY: ['codex'], GEMINI_API_KEY: ['gemini'], GOOGLE_API_KEY: ['gemini'], GLM_API_KEY: ['glm'], KIMI_API_KEY: ['kimi'], DEEPSEEK_API_KEY: ['deepseek'] };
   const env = Object.fromEntries(KEYS.map((k) => [k, `v-${k}`]));
   for (const r of ids) {
     const out = scrubServerSecrets(env, r);

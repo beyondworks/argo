@@ -1,4 +1,5 @@
 // 러너 주기 건강 검진 회귀 테스트 (2026-09-01, P1-2 후속)
+// Claude 구독·API 키 분리(2026-12-09) — claude 칸은 구독이라 시험 자격도 구독 토큰(oauth)으로 둔다.
 // 절대 제약 3종을 행동으로 잠근다: ①과금 러너 스로틀·백오프 ②판정 불가 무해 스킵 ③자격 미삭제.
 import { test } from 'node:test';
 import { createServer } from 'node:http';
@@ -66,7 +67,7 @@ const stateOf = async (ws) => JSON.parse(await readFile(join(process.env.ARGO_RO
 
 test('runHealthChecks: 실패는 이벤트 + 상태, 판정 불가는 조용히, 성공은 이벤트 없음 — 그리고 자격은 그대로', async () => {
   const ws = 'hc-mix';
-  await seed(ws, { claude: ['apikey', 'sk-ant-alive'], glm: ['apikey', 'glm-dead'], kimi: ['apikey', 'kimi-offline'] });
+  await seed(ws, { claude: ['oauth', `sk-ant-oat01-${'a'.repeat(40)}`], glm: ['apikey', 'glm-dead'], kimi: ['apikey', 'kimi-offline'] });
   const verifyFn = async (runner) => ({ claude: { ok: true }, glm: { ok: false, reason: 'auth' }, kimi: { ok: null } }[runner] ?? { ok: null });
   const checked = await runHealthChecks(ws, { verifyFn, nowMs: T0 });
   assert.deepEqual(checked.map((c) => `${c.runner}:${c.ok}`).sort(), ['claude:true', 'glm:false', 'kimi:null']);
@@ -104,7 +105,7 @@ test('runHealthChecks: 미연결·host 마커는 벤더 미호출 (host는 이 �
 });
 test('runHealthChecks: verify가 던져도 판정 불가로 흡수 — 검진이 틱을 깨지 않는다', async () => {
   const ws = 'hc-throw';
-  await seed(ws, { claude: ['apikey', 'sk-ant-x'] });
+  await seed(ws, { claude: ['oauth', `sk-ant-oat01-${'b'.repeat(40)}`] });
   const checked = await runHealthChecks(ws, { verifyFn: async () => { throw new Error('boom'); }, nowMs: T0 });
   assert.deepEqual(checked, [{ runner: 'claude', ok: null, reason: null }]);
   assert.equal((await readEvents(ws, 50)).filter((e) => e.type === 'runner-health').length, 0);
@@ -112,7 +113,7 @@ test('runHealthChecks: verify가 던져도 판정 불가로 흡수 — 검진이
 
 test('이벤트는 상태 전이에서만 — 지속 실패 재적재 없음 + 회복 이벤트로 경고가 풀린다(검수 HIGH-1)', async () => {
   const ws = 'hc-edge';
-  await seed(ws, { claude: ['apikey', 'sk-ant-x'] });
+  await seed(ws, { claude: ['oauth', `sk-ant-oat01-${'b'.repeat(40)}`] });
   const evOf = async () => (await readEvents(ws, 50)).filter((e) => e.type === 'runner-health').map((e) => e.ok);
   let result = { ok: false, reason: 'auth' };
   const verifyFn = async () => result;
@@ -140,7 +141,7 @@ test('grok BYOA 만료 토큰엔 유료 프로브를 쓰지 않는다(검수 MED
 });
 test('상태 쓰기 실패는 드러나고 프로세스 폴백으로 스로틀이 유지된다(검수 MEDIUM-2)', async () => {
   const ws = 'hc-wfail';
-  await seed(ws, { claude: ['apikey', 'sk-ant-x'] });
+  await seed(ws, { claude: ['oauth', `sk-ant-oat01-${'b'.repeat(40)}`] });
   const { chmod } = await import('node:fs/promises');
   const dir = join(process.env.ARGO_ROOT, ws);
   const calls = [];
@@ -163,11 +164,11 @@ test('.runner-health.json은 기기 간 동기화 제외 — 그 기기의 자�
 });
 test('재연결(saveRunnerCred)은 검진 상태를 지운다 — 새 자격이 옛 백오프를 물려받지 않게(검수 LOW)', async () => {
   const ws = 'hc-reconnect';
-  await seed(ws, { claude: ['apikey', 'sk-ant-old'] });
+  await seed(ws, { claude: ['oauth', `sk-ant-oat01-${'c'.repeat(40)}`] });
   await runHealthChecks(ws, { verifyFn: async () => ({ ok: false, reason: 'auth' }), nowMs: T0 });
   assert.equal((await stateOf(ws)).claude.fails, 1);
   const { saveRunnerCred } = await import('../src/runners.mjs');
-  await saveRunnerCred(ws, 'claude', 'apikey', 'sk-ant-new');
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'h'.repeat(40)}`);
   assert.ok(!('claude' in await stateOf(ws)), '재연결 = 상태 초기화(즉시 재검진 가능)');
 });
 

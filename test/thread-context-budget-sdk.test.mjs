@@ -92,7 +92,7 @@ test('TBS3. 요약 원샷 비용 — 사용량 원장에 요약 행(kind summary
   const rows = (await readFile(p.usage, 'utf8')).split('\n').filter(Boolean).slice(before).map((l) => JSON.parse(l));
   const row = rows.find((x) => x.kind === 'summary');
   assert.ok(row, `요약 행(${rows.map((x) => x.kind).join(',')})`);
-  assert.equal(row.slug, 'a'); assert.equal(row.runner, 'claude'); assert.equal(row.billed, true, 'API 키 러너 — 청구');
+  assert.equal(row.slug, 'a'); assert.equal(row.runner, 'claude-api'); assert.equal(row.billed, true, 'API 키 러너(Claude API) — 청구');
   assert.equal(row.input, 4321); assert.equal(row.output, 765);
   assert.equal(typeof row.costUsd, 'number', `SDK가 낸 금액을 싣는다(${row.costUsd})`);
   assert.ok(row.costUsd > 0, `금액 > 0(${row.costUsd})`);

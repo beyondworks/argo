@@ -18,5 +18,16 @@ test('RUNNER_ORDER ↔ RUNNER_AUTH(숨김 제외) — 목록에 없는 러너는
 
 test('이름표도 함께 — 이름이 없으면 카드 제목이 빈칸으로 뜬다', () => {
   const names = src.match(/const RUNNER_NAMES = \{([^}]*)\}/)[1];
-  for (const id of Object.keys(RUNNER_AUTH)) assert.match(names, new RegExp(`\\b${id}:`), `${id} 이름표 누락`);
+  for (const id of Object.keys(RUNNER_AUTH)) assert.match(names, new RegExp(`(\\b|')${id}'?:`), `${id} 이름표 누락`);
+});
+
+test('활동·대화 화면 RUNNER_LABELS·추론 강도 — claude-api 포함 모든 표시 러너가 이름표와 추론 강도 칸을 갖는다', async () => {
+  const visible = Object.keys(RUNNER_AUTH).filter((id) => !isHiddenRunner(id));
+  for (const rel of ['../app/c/[ws]/activity/page.jsx', '../app/c/[ws]/crew/[slug]/page.jsx']) {
+    const body = await readFile(new URL(rel, import.meta.url), 'utf8');
+    const labels = body.match(/const RUNNER_LABELS = \{([^}]*)\}/)?.[1] ?? '';
+    for (const id of visible) assert.match(labels, new RegExp(`(\\b|')${id}'?:`), `${rel} ${id} 이름표 누락`);
+  }
+  const crewPage = await readFile(new URL('../app/c/[ws]/crew/[slug]/page.jsx', import.meta.url), 'utf8');
+  assert.match(crewPage, /sel\.runner === 'claude-api'/, 'claude-api 크루도 카드에서 추론 강도 선택 가능');
 });

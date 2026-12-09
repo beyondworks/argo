@@ -45,20 +45,21 @@ test('K15: 검진 도중 재연결하면 옛 자격의 실패로 새 자격 항�
 
 test('K15: 검진 도중 턴이 확정한 인증 실패를 검진 결과로 덮지 않는다', async () => {
   const ws = 'hcc-turnfail';
-  await seed(ws, { claude: ['apikey', 'sk-ant-x'] });
+  const tok = `sk-ant-oat01-${'x'.repeat(40)}`; // Claude 구독·API 키 분리(2026-12-09) — claude 칸은 구독(oauth)
+  await seed(ws, { claude: ['oauth', tok] });
   await runHealthChecks(ws, {
-    verifyFn: async () => { await markRunnerAuthFail(ws, 'claude', 'sk-ant-x', { nowMs: T0 }); return { ok: true }; },
+    verifyFn: async () => { await markRunnerAuthFail(ws, 'claude', tok, { nowMs: T0 }); return { ok: true }; },
     probeFn: noProbe, nowMs: T0, jitterMs: 0,
   });
   const claude = (await stateOf(ws)).claude;
   assert.equal(claude.ok, false, '턴 인증 실패(턴 전 게이트의 열쇠)가 사라지면 다음 턴이 같은 죽은 자격으로 또 나간다');
   assert.equal(claude.reason, 'auth');
-  assert.equal(claude.credHash, credHash('sk-ant-x'));
+  assert.equal(claude.credHash, credHash(tok));
 });
 
 test('K15: 다른 러너의 검진 결과는 그대로 저장된다(병합은 바뀐 러너만 건너뛴다)', async () => {
   const ws = 'hcc-merge';
-  await seed(ws, { claude: ['apikey', 'sk-ant-y'], glm: ['apikey', 'glm-y'] });
+  await seed(ws, { claude: ['oauth', `sk-ant-oat01-${'y'.repeat(40)}`], glm: ['apikey', 'glm-y'] });
   await runHealthChecks(ws, {
     verifyFn: async (runner) => { if (runner === 'glm') await saveRunnerCred(ws, 'glm', 'apikey', 'glm-z'); return runner === 'claude' ? { ok: false, reason: 'auth' } : { ok: true }; },
     probeFn: noProbe, nowMs: T0, jitterMs: 0,
