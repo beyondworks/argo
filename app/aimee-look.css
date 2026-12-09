@@ -1691,7 +1691,7 @@
 @container (max-width: 340px) { .wu-slide { gap: 14px; } .wu-ring { width: 100px; } .wu-info { gap: 9px; } .wu-who b { font-size: 14px; } }
 /* 듀얼 세션처럼 좁은 칸의 입력창 — 도구 줄이 줄어들어 보내기 단추가 같은 줄 오른쪽에 남는다(유건 2026-12-09 「듀얼 세션 열었을 때 입력창 UI 깨지는 오류」) */
 :root[data-theme^='aimee'] form.chat-input { container-type: inline-size; }
-:root[data-theme^='aimee'] form.chat-input > .composer-tools { min-width: 0; overflow: hidden; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools { min-width: 0; overflow: visible; } /* 자르면 위로 펼치는 모델·러너 메뉴까지 잘린다(유건 2026-12-09 「러너랑 모델 안 열려」) — 폭은 아래 글자 숨기기·줄임으로만 맞춘다 */
 :root[data-theme^='aimee'] form.chat-input > .composer-tools > div { min-width: 0; }
 :root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 600px) {
