@@ -33,16 +33,21 @@ function panes(src, ids) {
 
 test('설정 — 카드 20개가 정확히 한 탭에만, 순서는 작은 카드 → 전폭(.wide)', async () => {
   const src = await load('../app/c/[ws]/settings/page.jsx');
-  const ids = ['general', 'ai', 'connections', 'devices', 'danger'];
-  assert.match(src, /const SETTINGS_TABS = \['general', 'ai', 'connections', 'devices', 'danger'\];/);
-  assert.match(src, /useRememberedTab\('argo-settings-tab', SETTINGS_TABS, 'general', wantTab\)/, '마지막 탭 기억 + 딥링크');
+  const ids = ['general', 'ai', 'connections', 'connectors', 'secrets', 'devices', 'danger']; // 커넥터·비밀 값 탭(유건 2026-12-09 「설정에 '비밀 값', '커넥터' 추가하고 Aimee랑 똑같이」)
+  assert.match(src, /const SETTINGS_TABS = \['general', 'ai', 'connections', 'connectors', 'secrets', 'devices', 'danger'\];/);
+  // 주소에 탭이 없으면 늘 일반부터(유건 2026-12-09) — 마지막 탭 기억 대신 'general'. 딥링크(?tab=·?ai=)는 그대로
+  assert.match(src, /useRememberedTab\('argo-settings-tab', SETTINGS_TABS, 'general', wantTab \|\| 'general'\)/, '딥링크 또는 일반');
   assert.match(src, /const wantTab = sp\.get\('ai'\) \? 'ai' : sp\.get\('tab'\);/, '?ai= 딥링크는 AI 탭, ?tab=은 그 탭');
-  assert.doesNotMatch(src, /scrollIntoView/, '스크롤 딥링크 잔재 없음(탭 활성화로 대체)');
+  // 스크롤 딥링크는 탭 활성화로 대체했다. 남은 하나는 #해시(사이드바 「휴지통」 → ?tab=devices#trash)로 지정한 카드로만 내려가는 것 — 탭을 먼저 바꾼 뒤(유건 2026-12-09)
+  assert.equal((src.match(/scrollIntoView/g) ?? []).length, 1, '스크롤 딥링크는 해시 지정 카드 하나뿐');
+  assert.match(src, /window\.location\.hash\.slice\(1\)[\s\S]{0,200}document\.getElementById\(id\)[\s\S]{0,60}scrollIntoView/, '해시로 지정한 카드로만 내려간다');
   const p = panes(src, ids);
   const cards = {
     general: ["onSubmit={saveName}", "t('settings.spec')", '<LanguageCard />', '<CrewLanguageCard', '<ZoomCard />', '<FullAutoCard', '<ThemeCard />', '<LocalAssetImport'],
     ai: ['<AiConnectionCard'],
-    connections: ['<NotifyChannelsCard', 'kind="telegram"', 'kind="slack"', '<MsgrCard', '<ConnectorsCard'], // MsgrCard = 팀 메신저 조직 파견(브리지 합류 2026-09-06), NotifyChannelsCard = 알림 받을 메신저 체크박스(유건 결정 2026-09-15)
+    connections: ['<NotifyChannelsCard', 'kind="telegram"', 'kind="slack"', '<MsgrCard'], // MsgrCard = 팀 메신저 조직 파견(브리지 합류 2026-09-06), NotifyChannelsCard = 알림 받을 메신저 체크박스(유건 결정 2026-09-15)
+    connectors: ['<ConnectorsCard', '<BrowsersCard'], // 브라우저 = ego lite·Aside(2026-12-09)
+    secrets: ['<SecretsCard'],
     devices: ['<DevicesCard', '<UpdateCard />', '<SystemPermissionsCard />', '<TerminalCommandCard />', '<ExportCard', '<TrashCard', '<WorkRootsCard', '<SyncCard', '<E2eeCard />', '<ImportCard'],
     danger: ["t('settings.archive.title')", '<ArchivedCompaniesCard'], // 보관한 회사 되돌리기(F14, 2026-10-05)
   };
@@ -52,26 +57,26 @@ test('설정 — 카드 20개가 정확히 한 탭에만, 순서는 작은 카�
       assert.deepEqual(inPane, [id], `${c} → ${id} 탭에만`);
     }
   }
-  assert.equal(Object.values(cards).flat().length, 26, '카드 목록 점검용 상수(20 카드 + 회사 정보·제원·보관 = 24 항목, 풀 오토 모드 카드 2026-09-26 추가, 터미널 명령 argo 카드 2026-10-01 추가)');
+  assert.equal(Object.values(cards).flat().length, 28, '카드 목록 점검용 상수(20 카드 + 회사 정보·제원·보관 = 24 항목, 풀 오토 모드 카드 2026-09-26 추가, 터미널 명령 argo 카드 2026-10-01 추가)');
   // 행 묶음: 변동이 큰 카드(연결·커넥터·외부 폴더·동기화·E2EE·가져오기·테마·AI)는 혼자 한 행 — 이웃을 늘리지 않는다
   const rows = src.split('<div className="cardrow">').slice(1).map((chunk) => chunk.slice(0, chunk.indexOf('\n      </div>\n') === -1 ? undefined : chunk.indexOf('\n      </div>\n')));
   // form도 className="card"로 센다. 메신저 일시 중단 삼항(`pv.msgrCard === 'waitlist' ? <MsgrWaitlistCard /> : <MsgrCard …>`)은 한 번에 하나만 그리므로 출시 알림 카드는 세지 않는다(0.1.113)
   const cardCount = (chunk) => (chunk.replace(/\? <MsgrV2Card[^>]*\/> :/, '?:').replace(/\? <MsgrWaitlistCard[^>]*\/> :/, '?:').match(/<[A-Z][A-Za-z0-9]+Card\b|<ConnectionCard\b|className="card"/g) ?? []).length;
-  for (const solo of ['<NotifyChannelsCard', 'kind="telegram"', 'kind="slack"', '<MsgrCard', '<ConnectorsCard', '<WorkRootsCard', '<SyncCard', '<E2eeCard />', '<ImportCard', '<FullAutoCard', '<ThemeCard />', '<AiConnectionCard', '<TerminalCommandCard />']) {
+  for (const solo of ['<NotifyChannelsCard', 'kind="telegram"', 'kind="slack"', '<MsgrCard', '<ConnectorsCard', '<WorkRootsCard', '<SyncCard', '<E2eeCard />', '<ImportCard', '<SecretsCard', '<BrowsersCard', '<FullAutoCard', '<ThemeCard />', '<AiConnectionCard', '<TerminalCommandCard />']) {
     const row = rows.find((r) => r.includes(solo)); assert.ok(row, `${solo}는 row 안`);
     assert.equal(cardCount(row), 1, `${solo} 행에는 카드 하나`);
   }
   // 짝지은 행: 회사 정보+제원(2), 언어·크루 언어·배율(3), 기기·업데이트·권한(3), 내보내기·보관함(2)
-  assert.equal(cardCount(rows.find((r) => r.includes('onSubmit={saveName}'))), 2, '회사 정보·제원 한 행');
-  assert.equal(cardCount(rows.find((r) => r.includes('<LanguageCard />'))), 3, '언어·크루 언어·배율 한 행');
+  assert.equal(cardCount(rows.find((r) => r.includes('onSubmit={saveName}'))), 1, '회사 정보 한 행 — 제원 카드는 뺐다(유건 2026-12-08 「제원 빼」)');
+  assert.equal(cardCount(rows.find((r) => r.includes('<LanguageCard />'))), 2, '언어(화면 언어 + 에이전트 응답 언어를 한 카드로 합침, 유건 2026-12-08 「언어카드 하나에 에이전트 응답 언어까지 합쳐」)·배율 한 행');
   assert.equal(cardCount(rows.find((r) => r.includes('<DevicesCard'))), 3, '기기·업데이트·권한 한 행');
   assert.equal(cardCount(rows.find((r) => r.includes('<ExportCard'))), 2, '내보내기·보관함 한 행');
   assert.match(src, /<Tabs label=\{t\('settings\.tab\.label'\)\} value=\{tab\} onChange=\{setTab\} className="settings-tabs"/, '공용 Tabs 배선');
   // pane 게이트: `{tab === 'x' && (` 바로 뒤에 같은 id의 pane — 조건과 pane을 묶어 잠근다(검수 변이: 조건 id 바꿈·false && 앞세움이 초록이었다)
   for (const id of ids) assert.match(src, new RegExp(`\\{tab === '${id}' && \\(\\n\\s*<div className="cardcols" data-tab-pane="${id}">`), `${id} 게이트 = pane`);
-  assert.equal((src.match(/\{tab === '/g) ?? []).length, 5, '탭 조건은 정확히 5개(false && 같은 앞세움 없음)');
-  assert.equal((src.match(/<div className="cardcols" data-tab-pane="/g) ?? []).length, 5, '탭 본문 5개 전부 행 묶음(.cardcols > .cardrow)');
-  assert.equal((src.match(/<div className="cardrow">/g) ?? []).length, 20, '행 수: 일반 5(회사정보·언어묶음·풀오토·테마·가져오기)·AI 1·연결 5(알림 받을 메신저·텔레그램·슬랙·메신저·커넥터)·기기 7(터미널 명령 argo 한 행 추가)·위험 2(보관한 회사 되돌리기 2026-10-05)');
+  assert.equal((src.match(/\{tab === '/g) ?? []).length, 7, '탭 조건은 정확히 7개(false && 같은 앞세움 없음)');
+  assert.equal((src.match(/<div className="cardcols" data-tab-pane="/g) ?? []).length, 7, '탭 본문 7개 전부 행 묶음(.cardcols > .cardrow)');
+  assert.equal((src.match(/<div className="cardrow">/g) ?? []).length, 23, '행 수: 커넥터 2(커넥터·브라우저)·비밀 값 1(2026-12-09), 일반 5(회사정보·언어묶음·풀오토·테마·가져오기)·AI 2(기본 러너·모델 2026-12-08 「설정쪽에서 기본 러너와 모델 선택해놓는 기능」)·연결 4(알림 받을 메신저·텔레그램·슬랙·메신저)·기기 7(터미널 명령 argo 한 행 추가)·위험 2(보관한 회사 되돌리기 2026-10-05)');
   assert.doesNotMatch(src, /gridColumn: '1 \/ -1'/, '카드 안 전폭 인라인 잔재 없음(행이 폭을 정한다)');
   assert.doesNotMatch(src, /function Section\(/, '옛 Section 래퍼 제거');
 });
@@ -99,7 +104,8 @@ test('크루 카드 — 구간 11개가 탭 4개에 정확히 한 번(하트비�
   const lastPaneClose = src.lastIndexOf('</div>)}', footer);
   assert.ok(lastPaneClose !== -1 && lastPaneClose < footer, '푸터는 pane 밖');
   assert.match(src, /overflowY: 'auto' \}\}>\n\s*\{tab === 'overview'/, '본문 스크롤 컨테이너 안에 pane');
-  assert.match(src, /\{ id: 'ability', label: t\('chat\.card\.tab\.ability'\), count: profile\.skills\.length \+ profile\.mcp\.length \|\| undefined \}/, '능력 탭 개수');
+  assert.match(src, /\{ id: 'ability', label: t\('chat\.card\.tab\.ability'\), count: profile\.skills\.length \+ profile\.mcp\.length \|\| undefined \}/, '스킬 탭 개수(옛 능력, 유건 2026-12-09 이름 변경)');
+  assert.match(src, /<div className="crew-card-main">\n\s*<Tabs label=\{t\('chat\.card\.tab\.label'\)\}/, '구획 메뉴는 본문 왼쪽(유건 2026-12-09 「팝업 좌측에 메뉴 정렬 방식으로 개선」)');
 });
 
 test('공용 Tabs — ui.jsx 정의·크루 서랍과 같은 룩의 CSS·다단 배치·i18n ko/en', async () => {
@@ -123,7 +129,7 @@ test('공용 Tabs — ui.jsx 정의·크루 서랍과 같은 룩의 CSS·다단 
   assert.doesNotMatch(ui, /export function Cols\(/, 'JS 측정형 배치 없음(순수 CSS)');
   const i18n = await load('../app/i18n.jsx');
   for (const k of ['settings.general', 'settings.capabilities', 'settings.connections', 'settings.danger', 'settings.ai.section', 'settings.devices.section']) assert.doesNotMatch(i18n, new RegExp(`'${k.replace(/\./g, '\\.')}':`), `${k} 고아 키 제거(Section 래퍼와 함께)`);
-  for (const k of ['settings.tab.general', 'settings.tab.ai', 'settings.tab.connections', 'settings.tab.devices', 'settings.tab.danger', 'settings.tab.label', 'chat.card.tab.overview', 'chat.card.tab.ability', 'chat.card.tab.style', 'chat.card.tab.link', 'chat.card.tab.label', 'chat.card.abilityEmpty', 'chat.card.saveRaw']) {
+  for (const k of ['settings.tab.general', 'settings.tab.ai', 'settings.tab.connections', 'settings.tab.connectors', 'settings.tab.secrets', 'settings.tab.devices', 'settings.tab.danger', 'settings.tab.label', 'chat.card.tab.overview', 'chat.card.tab.ability', 'chat.card.tab.style', 'chat.card.tab.link', 'chat.card.tab.label', 'chat.card.abilityEmpty', 'chat.card.saveRaw']) {
     const m = i18n.match(new RegExp(`'${k.replace(/\./g, '\\.')}': \\['([^']+)', '([^']+)'\\]`));
     assert.ok(m, `${k} ko/en 등록`);
     assert.doesNotMatch(m[2], /[가-힣]/, `${k} 영어에 한글 없음`);

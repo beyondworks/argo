@@ -35,8 +35,9 @@ test('사전 — 카드 제목 한 줄만 새로, #1059의 쉬는 중 문구 키
 // 배선 확인(보조 — 행동은 위 판정 시험이 잠근다)
 test('배선 — 부모가 연결 탭에서 스위치를 한 번 읽고, 알림 칸·메신저 카드·회사 화면 안내가 msgrPausedView 값으로 갈린다', async () => {
   const page = await readFile(new URL('../app/c/[ws]/settings/page.jsx', import.meta.url), 'utf8');
-  assert.match(page, /if \(tab !== 'connections' \|\| msgrPaused !== null\) return;[\s\S]{0,200}api\(`\/api\/companies\/\$\{ws\}\/msgr-archive`\)/, '연결 탭에서 모를 때만 한 번');
-  assert.match(page, /<NotifyChannelsCard ws=\{ws\} showMsgr=\{pv\.showMsgrNotify\} \/>/);
+  assert.match(page, /if \(!SETTINGS_MSGR \|\| tab !== 'connections' \|\| msgrPaused !== null\) return;[\s\S]{0,200}api\(`\/api\/companies\/\$\{ws\}\/msgr-archive`\)/, '연결 탭에서 모를 때만 한 번');
+  assert.match(page, /<NotifyChannelsCard ws=\{ws\} showMsgr=\{SETTINGS_MSGR && pv\.showMsgrNotify\} \/>/);
+  assert.match(page, /const SETTINGS_MSGR = false;/, '설정 화면의 아르고 메신저는 꺼 둔다(유건 2026-12-09 「연결쪽에 \'아르고 메신저\' 빼버리고」)');
   assert.match(page, /\{pv\.msgrCard === 'pending' \? null : pv\.msgrCard === 'v2' \? <MsgrV2Card ws=\{ws\} archive=\{msgrArchive\} \/> : pv\.msgrCard === 'waitlist' \? <MsgrWaitlistCard archive=\{msgrArchive\} \/> : <MsgrCard ws=\{ws\} agents=\{data\?\.agents \?\? \[\]\} \/>\}/);
   assert.match(page, /useState\(null\); \/\/ null = 아직 모름/, '처음은 모름(null)');
   assert.match(page, /msgrPausedView\(msgrPaused, \{ known: msgrPaused !== null, v2: msgrArchive\?\.v2 === true \}\)/, '새 메신저 연결이면 v2 카드(2026-10-28 제보)');

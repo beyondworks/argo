@@ -204,23 +204,23 @@ export default function Activity({ params }) {
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
                 <div className={`row ${styles.eventRow}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 8px', cursor: expandable ? 'pointer' : 'default' }}
                   onClick={() => expandable && setOpen((o) => (o === i ? -1 : i))}>
-                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--fg-3)', width: 62, flex: 'none' }}>{timeAgo(new Date(e.ts).getTime(), lang)}</span>
+                  <span className="mono act-time" style={{ fontSize: 10.5, color: 'var(--fg-3)', width: 62, flex: 'none' }}>{timeAgo(new Date(e.ts).getTime(), lang)}</span>
                   <Avatar name={r.avatar} size={24} />
                   {/* 클리핑은 블록 컨테이너에 — 인라인 span은 overflow를 자르지 못해 긴 오류문이 레이아웃을 뚫는다 */}
                   <div className={styles.description} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.desc}>
                     <span style={{ fontSize: 12.5, fontWeight: 600 }}>{r.who}</span>
-                    <span style={{ fontSize: 11.5, color: r.danger ? 'var(--danger)' : 'var(--fg-2)', marginLeft: 8 }}>
+                    <span className="act-desc" style={{ fontSize: 11.5, color: r.danger ? 'var(--danger)' : 'var(--fg-2)', marginLeft: 8 }}>
                       {r.desc}
                     </span>
                   </div>
                   {r.href && (
-                    <Link href={r.href} className="mono" onClick={(ev) => ev.stopPropagation()} style={{ fontSize: 10.5, color: 'var(--fg-2)', textDecoration: 'underline', textUnderlineOffset: 3, flex: 'none' }}>
+                    <Link href={r.href} className="mono act-link" onClick={(ev) => ev.stopPropagation()} style={{ fontSize: 10.5, color: 'var(--fg-2)', textDecoration: 'underline', textUnderlineOffset: 3, flex: 'none' }}>
                       {t('activity.linkArrow', { label: r.linkLabel })}
                     </Link>
                   )}
-                  <span className="chip" style={{ flex: 'none', ...(r.danger ? { color: 'var(--danger)', borderColor: 'var(--danger)' } : {}) }}>{r.chip}</span>
+                  <span className={`chip act-kind${r.danger ? ' danger' : ''}`} style={{ flex: 'none', ...(r.danger ? { color: 'var(--danger)', borderColor: 'var(--danger)' } : {}) }}>{r.chip}</span>
                   <span className="mono" style={{ fontSize: 10.5, color: 'var(--fg-3)', width: 38, textAlign: 'right', flex: 'none' }}>
-                    {r.ms != null ? `${(r.ms / 1000).toFixed(0)}s` : ''}
+                    {r.ms != null && r.ms >= 1000 ? `${(r.ms / 1000).toFixed(0)}s` : ''}{/* 1초 미만은 뜻 없는 「0s」라 비운다(유건 2026-12-08 「활동 페이지도 고쳐」) */}
                   </span>
                 </div>
                 {open === i && expandable && (

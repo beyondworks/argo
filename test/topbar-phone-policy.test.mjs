@@ -253,7 +253,8 @@ test('본문 그리드 배선 — 크루(조건)·경쟁·회의실(고정)에 c
   assert.match(room, /<div className="chat-cols">/,
     '회의실 그리드가 무스타일 chat-cols 여는 태그가 아니다 — 인라인 병기는 정본 갈라짐(이 편입의 목적 자체)을 부활시킨다');
   for (const [name, src] of [['crew', crew], ['compete', compete], ['room', room]]) {
-    assert.match(src, /className="side-rail" style=\{\{ display: 'grid', gridTemplateColumns: 'minmax\(0, 1fr\)', gap: 4 \}\}/,
+    // tabIndex={-1}(aimee 테마: 접힌 세션 레일을 눌러 :focus-within으로 펼친다, app/aimee-look.css)은 기하와 무관 — 인라인 style 객체가 무position 형태인지만 본다
+    assert.match(src, /className="side-rail"(?: tabIndex=\{-1\})? style=\{\{ display: 'grid', gridTemplateColumns: 'minmax\(0, 1fr\)', gap: 4 \}\}/,
       `${name} 레일 인라인이 무position 형태가 아니다 — 인라인 sticky·width가 돌아오면 폰 스택 규칙이 인라인에 진다`);
   }
 });
@@ -272,7 +273,8 @@ test('크루 채팅 컬럼 배치 불변식 — 밴드1·스레드2·컴포저3 
   // (분리 검수 실측: 빈 대화 입력바 top 264 vs 정상 798). 행 템플릿 핀만으로는 이 결함이 초록이었다.
   assert.match(crew, /<div className="crew-phone-band"\s*\n\s*style=\{\{ gridRow: 1,/,
     '밴드에 gridRow: 1이 없다 — 자동배치로 되돌아가면 데스크톱 컴포저 상단 부양이 재발한다');
-  assert.match(crew, /className="thread" ref=\{threadRef\} style=\{\{ gridRow: 2,/,
+  // 클래스는 「아래로」 단추 자리(has-down, 유건 2026-12-08)를 위해 템플릿 — 행 번호 잠금은 그대로
+  assert.match(crew, /className=\{`thread\$\{showDown \? ' has-down' : ''\}`\} ref=\{threadRef\} style=\{\{ gridRow: 2,/,
     '스레드에 gridRow: 2가 없다');
   // 자리별 표현식 앵커 — 개수 단언(=== 2)은 "이전형" 변이에 초록이었다(재검수 MR5 실증:
   // 카드에서 떼어 스레드 레인으로 옮겨도 개수 2 유지 → 그 분기에서 부양 부활 가능).

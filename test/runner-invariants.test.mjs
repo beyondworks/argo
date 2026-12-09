@@ -363,7 +363,8 @@ test('R2·R3·R9·MEDIUM-3 배선 핀 — 이벤트·라우트 응답·UI 렌더
   assert.match(route, /Response\.json\(\{ error: failed, code: failedCode, origin: failedOrigin, aborted, cancellationIncomplete, saved \}/, 'R3: 500 응답 code/origin 및 중단 확인 상태');
   const page = await readFile(join(ROOT, 'app', 'c', '[ws]', 'crew', '[slug]', 'page.jsx'), 'utf8');
   assert.match(page, /\{m\.modelFallback && \(/, 'R9: 강등 고지 렌더 블록');
-  assert.match(page, /t\('chat\.modelFallback', \{ wanted: m\.modelFallback\.wanted/, 'R9: 사전 키 배선');
+  // 2026-12-08 회사 기본 모델(설정 › 기본 러너·모델) — 강등 출처가 회사면 다른 안내 키. 두 키 모두 원래 원한 모델(wanted)을 넘긴다
+  assert.match(page, /t\(m\.modelFallback\.source === 'company' \? 'chat\.modelFallbackCompany' : 'chat\.modelFallback', \{ wanted: m\.modelFallback\.wanted/, 'R9: 사전 키 배선');
   // 2026-10-09: 사전에 없는 코드(다른 기기의 새 버전이 남긴 코드)는 키 글자 대신 원문 표시로 — 판정은 fail-display.mjs failCodeKey(test/crew-fail-display가 행동으로 잠금)
   assert.match(page, /t\(failCodeKey\(m\.failedCode, hasMsg\), \{ msg: m\.failed \}\)/, 'R9: 실패 코드 렌더');
   // MEDIUM-3: 오버레이 소비자 전수 — RUNNERS 원목록(.models)을 직접 판정에 쓰는 곳이 남아 있으면 UI·백엔드가 갈린다

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Tabs, useRememberedTab, Icon, Avatar, Spinner, Skeleton, DangerModal, ConfirmModal, api, imeGuard, isTauriApp, artifactDownload, openBillingPortal, openFolderDialog, isFolderDialogBroken, FOLDER_DIALOG_EVENT } from '../../../ui';
 import { useLang, adjustZoom } from '../../../i18n';
 import { failureReason, responseError } from '../../../lib/error-text.mjs'; // 실패 이유 — 빈 이유·브라우저 원문 없이(UL5)
-import { useTheme, THEMES } from '../../../theme';
+import { useTheme, THEMES, readGlassAlpha, setGlassAlpha, GLASS_ALPHA_DEFAULT, readGlassSkin, setGlassSkin } from '../../../theme';
 import { AiConnectionCard, fieldStyle, usableRunnerNames } from '../../../runner-connect';
 import { useAppUpdate } from '../../../use-app-update';
 import { MOVE_REQUIRED } from '../../../update-location.mjs';
@@ -19,6 +19,7 @@ import { keepChoices, togglePick, pickReady, hereSlugs, sameAsActive, FREE_AGENT
 import MsgrArchiveSection from './msgr-archive-section';
 import { waitlistArchiveLine } from './msgr-archive-view.mjs'; // 출시 알림 카드의 '옮겨진 메신저 기록' 한 줄 // 메신저 기록 옮기기 진행·완료·다시 받기(0.1.113)
 import ArchivedCompaniesCard from '../../../archived-companies'; // 보관한 회사 되돌리기 — 홈에도 같은 카드(UM3)
+import { FolderField, ImportCard } from '../import-card'; // 옵시디언 가져오기 — 기억 화면 「기억 설정」 탭과 같이 쓴다(2026-12-08)
 import { trashFailKind } from './trash-fail.mjs'; // 보관함 항목이 이미 사라졌는지(2차 M3)
 import { saveWithRevert } from './save-revert.mjs'; // 저장 실패면 되돌린다(F9)
 import { syncErrorView } from './sync-error.mjs'; // 동기화 원문 → 사용자 문구(F10)
@@ -26,8 +27,13 @@ import { listView } from '../../../lib/list-view.mjs'; // 조회 실패 ≠ 비�
 
 const CONTACT = process.env.NEXT_PUBLIC_ARGO_CONTACT || '';
 // 설정 탭 — 각 카드는 정확히 한 탭에만 속한다(test/tabs-layout). 렌더 순서: 작은 카드 → 전폭(.wide) 카드.
-const SETTINGS_TABS = ['general', 'ai', 'connections', 'devices', 'danger'];
+// 연결 탭의 아르고 메신저(알림 받을 메신저의 '아르고 메신저' 칸·메신저 연결 카드)를 뺀다(유건 2026-12-09 「연결쪽에 '아르고 메신저' 빼버리고」). 코드는 두고 이 값만 바꾸면 돌아온다.
+const SETTINGS_MSGR = false;
+const SETTINGS_TABS = ['general', 'ai', 'connections', 'connectors', 'secrets', 'devices', 'danger']; // 커넥터·비밀 값 = 에이미 설정과 같은 두 탭(유건 2026-12-09)
 import { checkoutUrl } from './checkout-link.mjs';
+import { connectorRows, browserRows } from './connector-rows.mjs'; // 에이미 커넥터 목록 × 서버 줄(유건 2026-12-09)
+import { CONNECTOR_LOGO } from '../connector-logos.mjs';
+import SecretsCard from './secrets-card'; // 비밀 값 — 운영체제 입력 창(유건 2026-12-09, #1237)
 import { openAuthUrl } from './connector-open.mjs'; // 커넥터 인가 창 — 앱에서는 시스템 브라우저(2026-10-28 제보)
 import { gistLabel } from '../../../lib/gist-display.mjs'; // 메신저 머리말을 뗀 요약(UX-A08)
 import { nameplateOwner } from '../../../lib/nameplate-owner.mjs'; // 명패 사용자 줄 — 기본값 'captain'을 그대로 보이지 않는다(M10)
@@ -53,13 +59,25 @@ function Settings({ params }) {
   // 탭 — 딥링크 ?ai=1(데크/홈의 "연결하기")은 AI 연결 탭을, ?tab=<id>는 그 탭을 연다. 그 외엔 마지막 탭(localStorage) → 일반.
   const sp = useSearchParams();
   const wantTab = sp.get('ai') ? 'ai' : sp.get('tab');
-  const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab);
+  const { theme: curTheme } = useTheme();
+  const glassLook = String(curTheme ?? '').startsWith('aimee'); // 에이미 룩에서만 러너를 연결됨·미연결로 묶는다
+  // 주소에 탭이 없으면 늘 「일반」부터(유건 2026-12-09 「설정 페이지로 이동하면 '일반'부터 보여야하는데 항상 기기데이터부터 열리네」) — 마지막 탭 기억은 쓰지 않는다
+  const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab || 'general');
+  useEffect(() => { window.dispatchEvent(new CustomEvent('argo:settings-tab', { detail: tab })); }, [tab]);
+  // 이미 설정 화면에 있을 때 주소의 탭이 바뀌면(사이드바 「휴지통」 → ?tab=devices#trash) 그 탭으로 옮긴다 — 전에는 처음 열 때만 읽어 탭이 그대로였다(유건 2026-12-09 「휴지통 누르면 이동이 안 됨」)
+  useEffect(() => { if (wantTab && SETTINGS_TABS.includes(wantTab)) setTab(wantTab); }, [wantTab]);
+  // #trash 같은 자리 표지 — 탭 내용이 그려진 뒤 그 카드로 내린다(Next 링크의 해시 이동은 카드가 아직 없으면 놓친다)
+  useEffect(() => {
+    const go = () => { const id = window.location.hash.slice(1); if (!id) return; let n = 0; const tick = () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n++ < 20) setTimeout(tick, 100); }; tick(); };
+    go(); window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, [tab, sp]);
   // 메신저 중단 스위치 — 연결 탭을 열 때 이관 상태 GET 한 번(서버가 스위치 RPC를 10분 캐시하고 동시 요청은 한 번으로 묶는다). 켜지면 메신저 항목을 화면에서 뺀다(msgrPausedView)
   const [msgrPaused, setMsgrPaused] = useState(null); // null = 아직 모름(카드 자리를 비운다), 응답·실패 뒤 true/false
   const [msgrArchive, setMsgrArchive] = useState(null); // 같은 응답 — 출시 알림 카드의 '옮겨진 메신저 기록' 한 줄(waitlistArchiveLine)
   useEffect(() => { setMsgrPaused(null); setMsgrArchive(null); }, [ws]);
   useEffect(() => {
-    if (tab !== 'connections' || msgrPaused !== null) return; // 한 번 알면 탭을 오가도 다시 묻지 않는다
+    if (!SETTINGS_MSGR || tab !== 'connections' || msgrPaused !== null) return; // 메신저를 안 그리면 이관 상태도 묻지 않는다 // 한 번 알면 탭을 오가도 다시 묻지 않는다
     let live = true;
     api(`/api/companies/${ws}/msgr-archive`).then((d) => { if (live) { setMsgrPaused(d?.paused === true); setMsgrArchive(d ?? null); } }).catch(() => { if (live) setMsgrPaused(false); }); // 실패 = 모름 → main과 같은 카드
     return () => { live = false; };
@@ -131,13 +149,16 @@ function Settings({ params }) {
   ];
 
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 1060, margin: '0 auto', width: '100%' }}>
-      <span className="microlabel">{t('settings.head')}</span>
+    <div className="settings-page" style={{ display: 'grid', gap: 16, maxWidth: 1060, margin: '0 auto', width: '100%' }}>
+      <span className="microlabel settings-head">{t('settings.head')}</span>
+      <h1 className="settings-tab-title">{t(`settings.tab.${tab}`)}</h1>
 
       <Tabs label={t('settings.tab.label')} value={tab} onChange={setTab} className="settings-tabs" tabs={[
         { id: 'general', label: t('settings.tab.general') },
         { id: 'ai', label: t('settings.tab.ai') },
         { id: 'connections', label: t('settings.tab.connections') },
+        { id: 'connectors', label: t('settings.tab.connectors') },
+        { id: 'secrets', label: t('settings.tab.secrets') },
         { id: 'devices', label: t('settings.tab.devices') },
         { id: 'danger', label: t('settings.tab.danger'), tone: 'danger' },
       ]} />
@@ -159,7 +180,6 @@ function Settings({ params }) {
         {/* 회사 기본 러너(K1, 유건 지시 2026-08-08) — 크루에 러너 미지정 시 이 러너부터 시도.
             연결된 러너가 2개 미만이면 스스로 렌더하지 않는다(선택의 의미가 없다).
             즉시 저장이라 이 폼의 submit(회사 이름 저장)과 무관하다. */}
-        <DefaultRunnerPicker ws={ws} />
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 'auto', paddingTop: 10 }}>
           <button className="btn btn-primary sm" disabled={saving || !name.trim()}>
             {saving ? <Spinner size={12} /> : t('settings.save')}
@@ -167,7 +187,7 @@ function Settings({ params }) {
           <span style={{ fontSize: 12, color: msg === t('settings.saved') ? 'var(--fg-2)' : 'var(--danger)' }}>{msg}</span>
         </div>
       </form>
-      <div className="card" style={{ padding: 18 }}>
+      <div className="card settings-spec" style={{ padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <span className="card-title">{t('settings.spec')}</span>
           <span className="microlabel">{t('deck.snArgo')}</span>
@@ -189,8 +209,11 @@ function Settings({ params }) {
       </div>
       </div>
       <div className="cardrow">
-      <LanguageCard />
-      <CrewLanguageCard ws={ws} sysLang={data?.company?.lang} />
+      {/* 화면 언어 + 에이전트 응답 언어를 한 카드로(유건 2026-12-08 「언어카드 하나에 에이전트 응답 언어까지 합쳐」) */}
+      <div className="card lang-merged">
+        <LanguageCard />
+        <CrewLanguageCard ws={ws} sysLang={data?.company?.lang} />
+      </div>
       <ZoomCard />
       </div>
       <div className="cardrow"><FullAutoCard ws={ws} /></div>
@@ -201,14 +224,15 @@ function Settings({ params }) {
 
       {tab === 'ai' && (
       <div className="cardcols" data-tab-pane="ai">
-      <div className="cardrow"><AiConnectionCard ws={ws} accordion /></div>
+      <div className="cardrow"><DefaultEngineCard ws={ws} /></div>
+      <div className="cardrow"><AiConnectionCard ws={ws} accordion grouped={glassLook} /></div>
       </div>
       )}
 
       {tab === 'connections' && (
       <div className="cardcols" data-tab-pane="connections">
-      <div className="cardrow"><NotifyChannelsCard ws={ws} showMsgr={pv.showMsgrNotify} /></div>
-      <div className="cardrow">{pv.msgrCard === 'pending' ? null : pv.msgrCard === 'v2' ? <MsgrV2Card ws={ws} archive={msgrArchive} /> : pv.msgrCard === 'waitlist' ? <MsgrWaitlistCard archive={msgrArchive} /> : <MsgrCard ws={ws} agents={data?.agents ?? []} />}</div>
+      <div className="cardrow"><NotifyChannelsCard ws={ws} showMsgr={SETTINGS_MSGR && pv.showMsgrNotify} /></div>
+      {SETTINGS_MSGR && <div className="cardrow">{pv.msgrCard === 'pending' ? null : pv.msgrCard === 'v2' ? <MsgrV2Card ws={ws} archive={msgrArchive} /> : pv.msgrCard === 'waitlist' ? <MsgrWaitlistCard archive={msgrArchive} /> : <MsgrCard ws={ws} agents={data?.agents ?? []} />}</div>}
       <div className="cardrow">
       <ConnectionCard ws={ws} kind="telegram" title={t('activity.telegram')}
         help={t('settings.conn.tgHelp')}
@@ -219,7 +243,19 @@ function Settings({ params }) {
         help={t('settings.conn.slackHelp')}
         agents={data?.agents ?? []} />
       </div>
+      </div>
+      )}
+
+      {tab === 'connectors' && (
+      <div className="cardcols" data-tab-pane="connectors">
       <div className="cardrow"><ConnectorsCard ws={ws} /></div>
+      <div className="cardrow"><BrowsersCard ws={ws} /></div>
+      </div>
+      )}
+
+      {tab === 'secrets' && (
+      <div className="cardcols" data-tab-pane="secrets">
+      <div className="cardrow"><SecretsCard ws={ws} agents={data?.agents ?? []} /></div>
       </div>
       )}
 
@@ -481,10 +517,34 @@ const THEME_SWATCHES = {
 // 아르고 시그니처 = 라이트/다크/시스템 3-모드. 나머지 테마는 "다른 스킨"으로 분리(모드 토글과 중복 제거).
 // 기본 패밀리 3종(그래파이트=기본, 아르고=시그니처, 리넨=메신저 기본) × 모드 3종(시스템/라이트/다크). 패밀리 코드: 시스템 자동은
 // 접미 없음, 고정은 -light/-dark. 다른 스킨(목록)은 패밀리 밖이라 모드 세그먼트가 적용되지 않는다.
-const FAMILIES = [['graphite', 'settings.family.graphite'], ['argo', 'settings.family.argo'], ['linen', 'settings.family.linen']];
+const FAMILIES = [['aimee', 'settings.family.aimee'], ['graphite', 'settings.family.graphite'], ['argo', 'settings.family.argo'], ['linen', 'settings.family.linen']];
 const MODE_SUFFIX = [['', 'settings.mode.system'], ['-light', 'settings.mode.light'], ['-dark', 'settings.mode.dark']];
 const FAMILY_CODES = FAMILIES.flatMap(([f]) => MODE_SUFFIX.map(([sfx]) => `${f}${sfx}`));
 const ARGO_CODES = FAMILY_CODES;
+/** 글래스 테마 투명도 조절바 — 에이미 설정 「가운데 창 투명도」「옆 패널 투명도」와 같은 줄 구성(유건 2026-12-08). */
+function GlassRange({ which }) {
+  const { t } = useLang();
+  const [v, setV] = useState(GLASS_ALPHA_DEFAULT);
+  useEffect(() => { setV(readGlassAlpha(which)); }, [which]);
+  const set = (n) => { setV(n); setGlassAlpha(which, n); };
+  return (
+    <div className="glass-range">
+      <div>
+        <div className="glass-range-title">{t(`settings.glass.${which}`)}</div>
+        <p className="glass-range-desc">{t(`settings.glass.${which}.desc`)}</p>
+      </div>
+      <div>
+        <input type="range" min={0.4} max={1} step={0.02} value={v} onChange={(e) => set(Number(e.target.value))} aria-label={t(`settings.glass.${which}`)} />
+        <div className="glass-range-ticks">
+          <button type="button" onClick={() => set(0.4)}>{t('settings.glass.more')}</button>
+          <button type="button" onClick={() => set(GLASS_ALPHA_DEFAULT)}>{t('settings.glass.reset')}</button>
+          <button type="button" onClick={() => set(1)}>{t('settings.glass.less')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ThemeCard() {
   const { theme, setTheme } = useTheme();
   const { t } = useLang();
@@ -492,6 +552,19 @@ function ThemeCard() {
   // 현재 패밀리·모드 — 패밀리 밖 스킨이면 둘 다 비선택(세그먼트가 거짓 표시를 하지 않게)
   const family = FAMILIES.map(([f]) => f).find((f) => theme === f || theme.startsWith(`${f}-`)) ?? null;
   const mode = family ? theme.slice(family.length) : null;
+  // 글래스 테마에서 스킨을 고르면 테마를 바꾸지 않고 그 스킨의 바탕·카드·포인트 색을 글래스 모양에 입힌다(유건 2026-12-08 「원래 있던 스킨 선택해도 베리에이션 되어야 한다고」).
+  // 어두운 바탕 스킨이면 글래스 다크로, 밝은 바탕이면 글래스 라이트로 맞춘다. 같은 칩을 다시 누르면 기본 글래스로 돌아간다.
+  const [glassSkin, setGlassSkinState] = useState(null);
+  useEffect(() => { setGlassSkinState(readGlassSkin()?.code ?? null); }, []);
+  const pickGlassSkin = (code) => {
+    if (glassSkin === code) { setGlassSkin(null); setGlassSkinState(null); return; }
+    const [bg, card, primary] = THEME_SWATCHES[code] ?? [];
+    if (!bg) return;
+    const hex = bg.replace('#', ''); const lum = (parseInt(hex.slice(0, 2), 16) * 0.299 + parseInt(hex.slice(2, 4), 16) * 0.587 + parseInt(hex.slice(4, 6), 16) * 0.114) / 255;
+    setGlassSkin({ code, bg, card, primary });
+    setGlassSkinState(code);
+    setTheme(lum < 0.5 ? 'aimee-dark' : 'aimee-light');
+  };
   const segBtn = (on) => ({
     cursor: 'pointer', border: 0, borderRadius: 999, padding: '6px 18px', fontSize: 12.5, fontWeight: 600,
     background: on ? 'var(--primary)' : 'transparent', color: on ? 'var(--primary-fg)' : 'var(--fg-2)', transition: 'background 0.15s, color 0.15s',
@@ -517,23 +590,37 @@ function ThemeCard() {
           </div>
         </div>
       </div>
+      {family === 'aimee' && <GlassRange which="main" />}
+      {family === 'aimee' && <GlassRange which="side" />}
       {/* 다른 스킨 — 아르고 대신 다른 색 테마 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
         <span className="card-title">{t('settings.theme.skin')}</span>
-        <p style={{ fontSize: 12.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t('settings.theme.skin.desc')}</p>
+        <p style={{ fontSize: 12.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t(family === 'aimee' ? 'settings.theme.skin.descGlass' : 'settings.theme.skin.desc')}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {/* 글래스 기본 색으로 돌아가는 칩(유건 2026-12-08 「그냥 오리지널 스킨을 하나 추가해둬」) — 스킨 색을 지우고 시스템 밝기 글래스로 */}
+          {family === 'aimee' && (
+            <button key="original" className="chip" aria-pressed={glassSkin === null}
+              onClick={() => { setGlassSkin(null); setGlassSkinState(null); setTheme('aimee'); }}
+              style={{ cursor: 'pointer', padding: '6px 16px', fontSize: 12.5, textTransform: 'none', letterSpacing: 0, height: 'auto', minHeight: 28,
+                ...(glassSkin === null ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}) }}>
+              <span aria-hidden="true" style={{ display: 'inline-flex', gap: 2, marginRight: 6 }}>
+                {['#ebeae6', '#ffffff', '#eef26b'].map((c, i) => <span key={i} style={{ width: 8, height: 8, borderRadius: 999, background: c, border: '1px solid var(--border-soft)' }} />)}
+              </span>
+              <span>{t('settings.theme.original')}</span>
+            </button>
+          )}
           {skins.map((code) => {
             const [bg, card, primary] = THEME_SWATCHES[code] ?? [];
             return (
               <button
                 key={code}
                 className="chip"
-                onClick={() => setTheme(code)}
-                aria-pressed={theme === code}
+                onClick={() => (family === 'aimee' ? pickGlassSkin(code) : setTheme(code))}
+                aria-pressed={family === 'aimee' ? glassSkin === code : theme === code}
                 style={{
                   cursor: 'pointer', padding: '6px 16px', fontSize: 12.5, textTransform: 'none', letterSpacing: 0,
                   maxWidth: '100%', height: 'auto', minHeight: 28, whiteSpace: 'normal', textAlign: 'left', overflowWrap: 'anywhere',
-                  ...(theme === code ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}),
+                  ...((family === 'aimee' ? glassSkin === code : theme === code) ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}),
                 }}
               >
                 <span aria-hidden="true" style={{ display: 'inline-flex', gap: 2, marginRight: 6 }}>
@@ -551,53 +638,6 @@ function ThemeCard() {
   );
 }
 
-/** 폴더 지정 필드 — 데스크톱은 **버튼 하나로 Finder/탐색기**를 열고 고른 경로를 옆에 보여준다.
-    경로 입력창은 웹 전용이다(브라우저는 실경로를 주지 않는다). 유건 지시 2026-07-28:
-    "경로를 입력하는 창 자체가 필요 없이 버튼 누르면 finder 열려서 선택 가능해야 함".
-    픽커가 실패하면(구버전 바이너리에 dialog 플러그인 부재 등) 그때만 입력창을 드러낸다 —
-    감춘 채로 두면 사용자가 아무것도 못 하는 막다른 길이 된다(v0.1.32 실사고). */
-function FolderField({ value, onChange, placeholder, pickTitle, disabled }) {
-  const { t } = useLang();
-  const [isApp, setIsApp] = useState(false);
-  const [pickerDead, setPickerDead] = useState(false); // 실패 1회 → 입력 폴백 유지
-  // 다른 카드의 실패·성공을 따라간다. 세 카드가 **동시에 떠 있어** 마운트 이펙트만으론 못 배우므로
-  // 이벤트도 구독한다(재검수 LOW-2 — 안 그러면 카드마다 한 번씩 헛클릭이 그대로 남는다).
-  useEffect(() => {
-    setIsApp(isTauriApp());
-    const sync = () => setPickerDead(isFolderDialogBroken());
-    sync();
-    window.addEventListener(FOLDER_DIALOG_EVENT, sync);
-    return () => window.removeEventListener(FOLDER_DIALOG_EVENT, sync);
-  }, []);
-
-  async function pick() {
-    try {
-      const d = await openFolderDialog(pickTitle);
-      if (d) onChange(d); // null = 사용자 취소 — 고른 값을 지우지 않는다
-    } catch { setPickerDead(true); } // 사유는 아래 폴백에서 화면에 표시(warn은 openFolderDialog가 남긴다)
-  }
-
-  if (!isApp || pickerDead) {
-    return (
-      <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 4 }}>
-        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-          {...imeGuard} style={{ ...fieldStyle, width: '100%', fontSize: 12 }} />
-        {/* 데스크톱인데 입력창이 보인다 = 픽커가 죽은 것 — 말없이 바꾸면 "버튼이 사라졌다"가 된다(분리 검수 H1) */}
-        {isApp && <p style={{ fontSize: 11, color: 'var(--fg-3)', margin: 0, lineHeight: 1.5 }}>{t('common.pickerUnavailable')}</p>}
-      </div>
-    );
-  }
-  return (
-    <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-      <button className="btn" type="button" onClick={pick} disabled={disabled} style={{ flex: 'none' }}>
-        <Icon name="folder" size={13} /> {t('common.browse')}
-      </button>
-      <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: 11.5, overflowWrap: 'anywhere', color: value ? 'var(--fg-1)' : 'var(--fg-3)' }}>
-        {value || t('common.noFolderChosen')}
-      </span>
-    </div>
-  );
-}
 
 /** 회사 데이터 내보내기 — 지정 폴더로 복사(백업·이사·보관. A갈래 신고 대응 2026-07-28).
     자격 파일(.secrets·connections·mcp)·심링크는 제외된다 — 정책 정본은 src/export.mjs. */
@@ -643,138 +683,6 @@ function ExportCard({ ws }) {
   );
 }
 
-/** 옵시디언에서 가져오기 — 외부 볼트를 Argo 기억 구조로 증류 복사(분류 정본은 src/obsidian-import.mjs).
-    흐름: 폴더 선택 → 미리보기(드라이런) → 가져오기 → 진행률(실행 중에만 1초 폴링) → 결과+미분류 안내.
-    덮어쓰기가 원천 없어(충돌은 접미 번호) DangerModal 불요 — 미리보기가 실행 확인 역할을 한다. */
-function ImportCard({ ws }) {
-  const { t } = useLang();
-  const [src, setSrc] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [plan, setPlan] = useState(null);     // 드라이런 결과 — 실행 전 "몇 건이 어디로"
-  const [result, setResult] = useState(null);
-  const [progress, setProgress] = useState(null);
-  const [err, setErr] = useState('');
-
-  // 폴더가 바뀌면 이전 미리보기·결과는 무효 — 다른 볼트의 계획을 그대로 실행하는 사고를 막는다.
-  function chooseSrc(v) { setSrc(v); setPlan(null); setResult(null); setErr(''); }
-
-  function fail(ex) {
-    const code = String(ex.message || '');
-    // import 전용 코드 우선, 경로 검증 코드(workroots 재사용)는 기존 문구를 공유
-    for (const k of [`settings.import.err.${code}`, `settings.workroots.err.${code}`]) {
-      const m = t(k);
-      if (m !== k) { setErr(m); return; }
-    }
-    setErr(t('settings.import.err'));
-  }
-
-  async function preview(e) {
-    e.preventDefault();
-    if (busy || !src.trim()) return;
-    setBusy(true); setErr(''); setPlan(null); setResult(null);
-    try { setPlan(await api(`/api/companies/${ws}/import/obsidian`, { src: src.trim(), dryRun: true })); }
-    catch (ex) { fail(ex); }
-    finally { setBusy(false); }
-  }
-
-  async function run() {
-    if (busy || !plan) return;
-    setBusy(true); setErr(''); setResult(null); setProgress(null);
-    const poll = setInterval(async () => {
-      try {
-        const s = await api(`/api/companies/${ws}/import/obsidian`);
-        if (s?.phase === 'copy') setProgress(s);
-      } catch { /* 진행 표시는 장식 — 실패해도 임포트는 계속 */ }
-    }, 1000);
-    try {
-      const r = await api(`/api/companies/${ws}/import/obsidian`, { src: src.trim() });
-      setResult(r); setPlan(null);
-    } catch (ex) { fail(ex); }
-    finally { clearInterval(poll); setBusy(false); setProgress(null); }
-  }
-
-  const planVars = (x) => ({ j: x.journal, n: x.notes, f: x.files, u: x.unsorted, s: x.skipped, a: x.already });
-  return (
-    <div className="card" style={{ padding: 18, display: 'grid', gap: 8, alignContent: 'start' }}>
-      <span className="card-title">{t('settings.import.title')}</span>
-      <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t('settings.import.desc')}</p>
-      <form onSubmit={preview} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <FolderField value={src} onChange={chooseSrc} placeholder={t('settings.import.placeholder')}
-          pickTitle={t('settings.import.pickTitle')} disabled={busy} />
-        <button className="btn" type="submit" disabled={busy || !src.trim()} style={{ flex: 'none' }}>{busy && !plan ? <Spinner /> : t('settings.import.preview')}</button>
-      </form>
-      {plan && (
-        <div style={{ display: 'grid', gap: 6 }}>
-          <p style={{ fontSize: 12, color: 'var(--fg-1)', margin: 0 }}>{t('settings.import.plan', planVars(plan))}</p>
-          {plan.filesItems?.length > 0 && (
-            // 첨부로 "무엇이" 들어오는지 실행 전에 보여준다 — 개수만으로는 볼트 아닌 폴더를 고른
-            // 오조작(문서 폴더 통째 등)을 알아챌 지점이 없다(분리 검수 HIGH-1의 UI 축)
-            <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>
-              {t('settings.import.filesPreview', { n: plan.files })}{' '}
-              <span className="mono" style={{ fontSize: 10.5, overflowWrap: 'anywhere' }}>
-                {plan.filesItems.slice(0, 5).join(', ')}{plan.files > 5 ? ` … (+${plan.files - 5})` : ''}
-              </span>
-            </p>
-          )}
-          <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: 0 }}>{t('settings.import.planGo')}</p>
-          <div>
-            <button className="btn btn-primary" type="button" onClick={run} disabled={busy}>
-              {busy ? <Spinner /> : t('settings.import.run')}
-            </button>
-          </div>
-        </div>
-      )}
-      {progress && (
-        <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: 0 }}>{t('settings.import.progress', { done: progress.done ?? 0, total: progress.total ?? 0 })}</p>
-      )}
-      {err && <p style={{ fontSize: 11.5, color: 'var(--danger)', margin: 0 }}>{err}</p>}
-      {result && (
-        <div style={{ display: 'grid', gap: 4 }}>
-          <p style={{ fontSize: 12, color: 'var(--fg-1)', margin: 0 }}>{t('settings.import.done', planVars(result))}</p>
-          {result.unsorted > 0 && (
-            <div style={{ fontSize: 11.5, color: 'var(--fg-2)', lineHeight: 1.6 }}>
-              {t('settings.import.unsorted', { n: result.unsorted })}
-              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                {result.unsortedItems.slice(0, 6).map((u) => (
-                  <li key={u.rel} className="mono" style={{ fontSize: 10.5, overflowWrap: 'anywhere' }}>
-                    {u.rel} — {t(`settings.import.reason.${u.reason}`)}
-                  </li>
-                ))}
-              </ul>
-              {result.unsorted > 6 && <span>{t('settings.import.unsortedMore', { n: result.unsorted - 6 })}</span>}
-            </div>
-          )}
-          {result.skipped > 0 && result.skippedItems?.length > 0 && (
-            // "무엇을 안 가져왔는지"가 오조작 감지의 핵심 — 숫자만 보여주면 이유는 리포트를 열어야
-            // 안다(재검수 관찰 반영). 미분류와 같은 규격으로 상위 6건 + 이유를 그 자리에서 노출.
-            <div style={{ fontSize: 11.5, color: 'var(--fg-2)', lineHeight: 1.6 }}>
-              {t('settings.import.skippedList', { n: result.skipped })}
-              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                {result.skippedItems.slice(0, 6).map((s) => (
-                  <li key={s.rel} className="mono" style={{ fontSize: 10.5, overflowWrap: 'anywhere' }}>
-                    {s.rel} — {t(`settings.import.reason.${s.reason}`)}
-                  </li>
-                ))}
-              </ul>
-              {result.skipped > 6 && <span>{t('settings.import.unsortedMore', { n: result.skipped - 6 })}</span>}
-            </div>
-          )}
-          {result.reportRel && (
-            <p style={{ fontSize: 11, color: 'var(--fg-3)', margin: 0 }}>
-              {t('settings.import.report')}:{' '}
-              <a href={`/api/companies/${ws}/files?rel=${encodeURIComponent(result.reportRel.replace(/^vault\//, ''))}&download=1`}
-                onClick={artifactDownload(`/api/companies/${ws}/files?rel=${encodeURIComponent(result.reportRel.replace(/^vault\//, ''))}`, result.reportRel.split('/').pop())}
-                target="_blank" rel="noopener noreferrer" className="mono"
-                style={{ fontSize: 10.5, overflowWrap: 'anywhere', color: 'var(--fg-2)' }}>
-                {result.reportRel}
-              </a>
-            </p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** 보관함 — 삭제된 대화(회사 전체)를 모아 복구·영구삭제. 삭제=chats/.trash/로 이동(비파괴). */
 function TrashCard({ ws }) {
@@ -813,7 +721,7 @@ function TrashCard({ ws }) {
   }
   const view = listView(items, loadFailed);
   return (
-    <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div id="trash" className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <span className="card-title">{t('settings.trash')}{items?.length ? ` · ${items.length}` : ''}</span>
       <p style={{ fontSize: 12.5, color: 'var(--fg-2)', margin: 0, lineHeight: 1.6 }}>{t('settings.trash.desc')}</p>
       {view === 'error' ? (
@@ -1311,17 +1219,44 @@ function withMailto(text) {
     : part));
 }
 
+// 커넥터 — 에이미 설정 › 커넥터와 같은 줄(유건 2026-12-09). 연결 안 된 줄 = 로고·이름·한 줄 설명·[연결],
+// 연결된 줄과 여러 서비스를 묶은 줄(구글) = 접힌 머리(로고·이름·상태 배지·›)를 누르면 아래에 자세히가 열린다.
+// 서버가 연결 방법을 모르는 줄은 [연결] 대신 「준비 중」(누르면 오류가 나는 거짓 버튼 금지). 목록·병합은 connector-rows.mjs.
+function ConnectorLogo({ id, name, png }) {
+  if (png) return <img className="conn-logo app-tile" src={png} alt="" width={24} height={24} aria-hidden="true" />; // 앱 아이콘 그대로(에이지트)
+  const svg = CONNECTOR_LOGO[id];
+  if (id === 'jev' && svg) return <span className="conn-logo app-tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+  if (svg) return <span className="conn-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <span className={`conn-logo${name ? ' letter' : ' blank'}`} aria-hidden="true">{name ? name.trim().charAt(0).toUpperCase() : null}</span>;
+}
+
+function ConnStateBadge({ status }) {
+  const { t } = useLang();
+  if (status === 'connected') return <span className="set-badge ok">{t('settings.connectors.status.connected')}</span>;
+  if (status === 'reauth') return <span className="set-badge bad">{t('settings.connectors.expired')}</span>;
+  if (status === 'error') return <span className="set-badge bad">{t('settings.connectors.status.error')}</span>;
+  if (status === 'connecting') return <span className="set-badge">{t('settings.connectors.status.connecting')}</span>;
+  return null;
+}
+
 function ConnectorsCard({ ws }) {
   const { t, lang } = useLang();
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [waiting, setWaiting] = useState('');
+  const [open, setOpen] = useState({});
+  const [note, setNote] = useState('');
+  const [tsOpen, setTsOpen] = useState(false); // Tailscale — tailnet 칸을 펼친 뒤 입력 창을 연다(#1237)
+  const [tailnet, setTailnet] = useState('');
+  const [adding, setAdding] = useState(false); // MCP 서버 추가(#1237 add-custom)
+  const [mcpName, setMcpName] = useState('');
+  const [mcpUrl, setMcpUrl] = useState('');
+  const [removing, setRemoving] = useState(null);
 
-  // ?lang = UI 언어 — 카탈로그 문구(name·note)를 화면 언어로 받는다. 안 보내면 서버가 회사 언어로
-  // 골라 en 화면에 ko 문구가 섞인다. 언어 전환(cmd+/) 시 lang 의존성이 재조회까지 이어 준다.
+  // ?lang = UI 언어 — 서버 줄의 문구(note·오류)를 화면 언어로 받는다(2026-08-29 실측: en 화면에 ko 문구가 섞임).
   const load = useCallback(() => api(`/api/companies/${ws}/connectors?lang=${lang}`)
-    // 로드 실패를 "연결할 게 없음"과 구분한다 — 일시 장애가 카탈로그 소실처럼 읽히면 안 된다.
+    // 로드 실패를 "연결할 게 없음"과 구분한다 — 에이미 목록은 그대로 그리고, 연결 버튼만 「준비 중」으로 둔다.
     .then((d) => setRows(d.connectors ?? []))
     .catch(() => { setRows([]); setErr(t('settings.connectors.err.load')); }), [ws, t, lang]);
   useEffect(() => { load(); }, [load]);
@@ -1337,11 +1272,15 @@ function ConnectorsCard({ ws }) {
     if (waiting && rows?.find((r) => r.id === waiting)?.status === 'connected') setWaiting('');
   }, [rows, waiting]);
 
-  async function act(id, action) {
-    if (busy) return;
-    setBusy(id); setErr('');
+  // API 키 줄(Jev·Tailscale)은 서버가 입력 창을 띄우고 닫힐 때까지 기다린다 — { ok, result: saved|cancelled, warning? }
+  async function act(id, action, extra = {}) {
+    if (busy) return false;
+    setBusy(id); setErr(''); setNote('');
     try {
-      const d = await api(`/api/companies/${ws}/connectors`, { id, action });
+      const d = await api(`/api/companies/${ws}/connectors`, { id, action, ...extra });
+      if (d.result === 'saved') setNote(d.warning || t('settings.connectors.saved'));
+      else if (d.result === 'cancelled') setNote(t('settings.connectors.cancelled'));
+      else if (action === 'add-custom') setNote(t('settings.connectors.added'));
       if (action === 'connect' && d.authUrl) {
         // 앱 웹뷰는 window.open을 무시한다 — 시스템 브라우저로 연다(connector-open.mjs, 2026-10-28 제보)
         const opened = await openAuthUrl(d.authUrl, { tauri: isTauriApp(), openUrl: (u) => import('@tauri-apps/plugin-opener').then((m) => m.openUrl(u)), windowOpen: (...a) => window.open(...a) });
@@ -1349,52 +1288,181 @@ function ConnectorsCard({ ws }) {
         else setErr(t('login.openFailed'));
       }
       await load();
+      return true;
     } catch (e) {
       setErr(String(e.message));
+      return false;
     } finally { setBusy(''); }
   }
 
+  const view = rows === null ? null : connectorRows(rows, lang);
+  const keyKind = view?.find((r) => r.id === busy)?.kind === 'api-key';
+  const removeBtn = (x) => x.custom && (
+    <button type="button" className="icon-pill" aria-label={t('settings.connectors.removeOf', { name: x.name })} title={t('settings.connectors.remove')} disabled={!!busy}
+      onClick={(e) => { e.stopPropagation(); setRemoving(x); }}>
+      <Icon name="trash" size={14} />
+    </button>
+  );
+  // 한 서비스(서버 줄)의 [연결]·[다시 연결]·[연결 끊기]
+  const partButton = (p, primary) => (p.notReady ? <span className="set-badge">{t('settings.connectors.soon')}</span>
+    : p.status === 'connected'
+      ? <button type="button" className="btn sm pill ghost" disabled={busy === p.id} onClick={() => act(p.id, 'disconnect')}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="unplug" size={12} /> {t('settings.connectors.disconnect')}</>}</button>
+      : <button type="button" className={`btn sm pill${primary ? ' btn-primary' : ''}`} disabled={busy === p.id} onClick={() => (p.id === 'tailscale' ? setTsOpen((v) => !v) : act(p.id, 'connect'))} aria-expanded={p.id === 'tailscale' ? tsOpen : undefined}>{busy === p.id ? <Spinner size={12} /> : <><Icon name="plug" size={12} /> {t(p.status === 'reauth' ? 'settings.connectors.reconnect' : 'settings.connectors.connect')}</>}</button>);
+
   return (
-    <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <strong style={{ fontSize: 14 }}>{t('settings.connectors.title')}</strong>
-      </div>
-      <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: 0, lineHeight: 1.7 }}>{t('settings.connectors.help')}</p>
-      {rows === null && <Skeleton h={44} />}
-      {rows?.length === 0 && <p style={{ fontSize: 12, color: 'var(--fg-3)', margin: 0 }}>{t('settings.connectors.empty')}</p>}
-      {rows?.map((r) => (
-        <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--border-soft)' }}>
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>{r.name}</span>
-              <span className="chip" style={{ fontSize: 10 }}>{t(`settings.connectors.status.${r.status}`)}</span>
+    <>
+    <div className="card set-card conn-card">
+      {view === null && <div className="set-row"><Skeleton h={40} /></div>}
+      {view?.map((x) => {
+        const fold = x.status !== 'disconnected' || (x.ready && x.parts.length > 1); // 연결 수단이 없는 묶음 줄은 펼칠 것이 없다 — 「준비 중」 한 줄
+        if (!fold) return (
+          <div key={x.id} className="set-row conn-row" data-connector={x.id}>
+            <ConnectorLogo id={x.id} name={x.name} png={x.png} />
+            <div className="set-row-text">
+              <div className="set-row-title">{x.name}{x.beta && <span className="set-badge">{t('settings.connectors.beta')}</span>}</div>
+              <div className="set-row-desc">{x.summary}</div>
+              {x.error && <div className="set-row-desc tone-danger">{withMailto(x.error)}</div>}
+              {x.id === 'tailscale' && tsOpen && (
+                <form className="conn-key-form" onSubmit={(e) => { e.preventDefault(); act('tailscale', 'connect', { tailnet: tailnet.trim() }).then((ok) => { if (ok) setTsOpen(false); }); }}>
+                  <input className="set-input" value={tailnet} placeholder="example.com" aria-label={t('settings.connectors.tailnet')}
+                    onChange={(e) => setTailnet(e.target.value)} {...imeGuard} />
+                  <div className="set-row-desc">{busy === 'tailscale' ? t('settings.connectors.keyWaiting') : `${t('settings.connectors.tailnet')} · ${t('settings.connectors.keyHelp')}`}</div>
+                  <div className="conn-key-foot">
+                    <button type="button" className="btn sm pill ghost" disabled={busy === 'tailscale'} onClick={() => setTsOpen(false)}>{t('common.cancel')}</button>
+                    <button type="submit" className="btn sm pill btn-primary" disabled={!!busy}>{busy === 'tailscale' ? <Spinner size={12} /> : <><Icon name="key" size={12} /> {t('settings.connectors.openWindow')}</>}</button>
+                  </div>
+                </form>
+              )}
             </div>
-            <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: '3px 0 0', lineHeight: 1.6 }}>{r.note}</p>
-            {/* 연결 뒤에도 결재가 필요한 것을 미리 알린다 — 눌러 보고서야 알면 "왜 안 되지"가 된다. */}
-            {!!r.dangerous?.length && (
-              <p style={{ fontSize: 11, color: 'var(--fg-3)', margin: '3px 0 0' }}>
-                {t('settings.connectors.approvalNote', { n: r.dangerous.length })}
-              </p>
-            )}
-            {r.error && <p style={{ fontSize: 11.5, color: 'var(--danger)', margin: '3px 0 0' }}>{withMailto(r.error)}</p>}
+            <div className="set-row-ctl">
+              {!(x.id === 'tailscale' && tsOpen) && (x.ready ? partButton(x.parts.find((p) => !p.notReady), false) : <span className="set-badge">{t('settings.connectors.soon')}</span>)}
+              {removeBtn(x)}
+            </div>
           </div>
-          {r.notReady ? (
-            /* 이 빌드에 연결 자격이 안 실렸다 — 버튼을 그리면 눌렀을 때 개발자용 오류가 뜬다.
-               못 하는 것은 화면에 정직하게 적는다(조용한 무동작·거짓 버튼 금지). */
-            <span className="chip" style={{ flex: 'none' }}>{t('settings.connectors.notReady')}</span>
-          ) : r.status === 'connected' ? (
-            <button type="button" className="btn sm" disabled={busy === r.id} onClick={() => act(r.id, 'disconnect')}>
-              {busy === r.id ? <Spinner size={12} /> : t('settings.connectors.disconnect')}
-            </button>
-          ) : (
-            <button type="button" className="btn sm btn-primary" disabled={busy === r.id} onClick={() => act(r.id, 'connect')}>
-              {busy === r.id ? <Spinner size={12} /> : t(r.status === 'reauth' ? 'settings.connectors.reconnect' : 'settings.connectors.connect')}
-            </button>
-          )}
+        );
+        const isOpen = !!open[x.id];
+        const dangerous = x.parts.reduce((n, p) => n + (p.dangerous?.length ?? 0), 0);
+        return (
+          <div key={x.id} className={`set-row conn-row conn-fold${isOpen ? ' open' : ''}`} data-connector={x.id}>
+            <div className="conn-head" role="button" tabIndex={0} aria-expanded={isOpen} aria-controls={`conn-detail-${x.id}`}
+              aria-label={t('settings.connectors.more', { name: x.name })}
+              onClick={() => setOpen((o) => ({ ...o, [x.id]: !o[x.id] }))}
+              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); setOpen((o) => ({ ...o, [x.id]: !o[x.id] })); } }}>
+              <ConnectorLogo id={x.id} name={x.name} png={x.png} />
+              <div className="set-row-text">
+                <div className="set-row-title">
+                  {x.name}
+                  {x.parts.filter((p) => p.status === 'connected').length > 1 && <span className="conn-count">{t('settings.connectors.services', { n: x.parts.filter((p) => p.status === 'connected').length })}</span>}
+                  <ConnStateBadge status={x.status} />
+                  {x.beta && <span className="set-badge">{t('settings.connectors.beta')}</span>}
+                </div>
+                <div className="set-row-desc">{x.summary}{x.tailnet && ` · ${t('settings.connectors.tailnetOf', { name: x.tailnet })}`}</div>
+              </div>
+              {removeBtn(x)}
+              <Icon name="chevronRight" size={16} className="conn-chevron" />
+            </div>
+            {isOpen && (
+              <div id={`conn-detail-${x.id}`} className="conn-detail">
+                <div className="conn-sec">
+                  <div className="conn-sec-h">{t('settings.connectors.serviceList')}</div>
+                  <ul className="conn-accounts">
+                    {(x.parts.length ? x.parts : []).map((p) => (
+                      <li key={p.id} className="conn-account">
+                        <span className="conn-account-id">{p.name ?? p.id}</span>
+                        <ConnStateBadge status={p.notReady ? 'disconnected' : p.status} />
+                        <span className="conn-account-end">{partButton(p, false)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {dangerous > 0 && <p className="conn-sec-note">{t('settings.connectors.approvalNote', { n: dangerous })}</p>}
+                {x.error && <p className="conn-sec-note tone-danger">{withMailto(x.error)}</p>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {view && (
+        <div className="set-row conn-row" data-connector-add>
+          {/* 로고 칸은 비워 둔다 — 글자가 다른 줄과 같은 자리에서 시작한다(에이미 에드나 M15) */}
+          <span className="conn-logo blank" aria-hidden="true" />
+          <div className="set-row-text">
+            <div className="set-row-title">{t('settings.connectors.addMcp')}</div>
+            <div className="set-row-desc">{t('settings.connectors.addMcpDesc')}</div>
+            {adding && (
+              <form className="conn-key-form" onSubmit={(e) => {
+                e.preventDefault();
+                act('__add', 'add-custom', { name: mcpName.trim(), url: mcpUrl.trim() }).then((ok) => { if (ok) { setAdding(false); setMcpName(''); setMcpUrl(''); } });
+              }}>
+                <div className="secret-add-fields">
+                  <input className="set-input" autoFocus value={mcpName} placeholder={t('settings.connectors.addMcpName')} aria-label={t('settings.connectors.addMcpName')}
+                    onChange={(e) => setMcpName(e.target.value)} {...imeGuard} />
+                  <input className="set-input mono" type="url" value={mcpUrl} placeholder="https://mcp.example.com/mcp" aria-label={t('settings.connectors.addMcpUrl')}
+                    onChange={(e) => setMcpUrl(e.target.value)} {...imeGuard} />
+                </div>
+                <div className="conn-key-foot">
+                  <button type="button" className="btn sm pill ghost" onClick={() => { setAdding(false); setMcpName(''); setMcpUrl(''); }}>{t('common.cancel')}</button>
+                  <button type="submit" className="btn sm pill btn-primary" disabled={!!busy || !mcpName.trim() || !/^https?:\/\//i.test(mcpUrl.trim())}>{t('settings.connectors.add')}</button>
+                </div>
+              </form>
+            )}
+          </div>
+          {!adding && <div className="set-row-ctl"><button type="button" className="btn sm pill" onClick={() => setAdding(true)}><Icon name="plus" size={12} /> {t('settings.connectors.add')}</button></div>}
         </div>
-      ))}
-      {waiting && <p style={{ fontSize: 11.5, color: 'var(--fg-2)', margin: 0 }}>{t('settings.connectors.waiting')}</p>}
-      {err && <p style={{ fontSize: 11.5, color: 'var(--danger)', margin: 0 }}>{err}</p>}
+      )}
+      {(waiting || err || note || keyKind) && (
+        <div className="set-row set-row-foot">
+          {keyKind && <span className="set-row-desc">{t('settings.connectors.keyWaiting')}</span>}
+          {waiting && <span className="set-row-desc">{t('settings.connectors.waiting')}</span>}
+          {note && !keyKind && <span className="set-row-desc">{note}</span>}
+          {err && <span className="set-row-desc tone-danger">{err}</span>}
+        </div>
+      )}
+    </div>
+      {/* 확인 창은 카드 밖 — 카드의 backdrop-filter가 position:fixed의 기준이 되어 창이 카드 안에 갇힌다 */}
+      {removing && (
+        <ConfirmModal title={t('settings.connectors.removeTitle', { name: removing.name })} description={t('settings.connectors.removeDesc')} confirmLabel={t('settings.connectors.remove')}
+          busy={busy === removing.id} onClose={() => setRemoving(null)}
+          onConfirm={() => act(removing.id, 'remove-custom').then(() => setRemoving(null))} />
+      )}
+    </>
+  );
+}
+
+// 브라우저 — 에이미 커넥터 아래 「브라우저」 묶음(유건 2026-12-09 「커넥터에 어사이드 이고라이트까지 추가해줘」).
+// 서버(/api/companies/{ws}/browsers)가 상태를 주면 준비됨·사용 중을 달고, 아직 없으면 줄마다 「준비 중」.
+function BrowsersCard({ ws }) {
+  const { t, lang } = useLang();
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api(`/api/companies/${ws}/browsers?lang=${lang}`).then((d) => { if (live) setRows(d?.browsers ?? []); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [ws, lang]);
+  const view = browserRows(rows, lang);
+  return (
+    <div className="set-group">
+      <h2 className="set-h">{t('settings.browsers.title')}</h2>
+      <div className="card set-card">
+        {view.map((b) => (
+          <div key={b.id} className="set-row conn-row" data-browser={b.id}>
+            <img className="conn-logo app-tile" src={b.logo} alt="" width={24} height={24} aria-hidden="true" />
+            <div className="set-row-text">
+              <div className="set-row-title">
+                {b.name}
+                {b.recommended && <span className="set-badge accent">{t('settings.browsers.recommended')}</span>}
+                {b.ready && <span className="set-badge ok">{t('settings.browsers.ready')}</span>}
+                {b.inUse && <span className="set-badge">{t('settings.browsers.inUse')}</span>}
+                {b.state === 'missing' && <span className="set-badge">{t('settings.browsers.missing')}</span>}
+                {b.state === 'installed-needs-link' && <span className="set-badge warn">{t('settings.browsers.needsLink')}</span>}
+                {b.state === 'unsupported' && <span className="set-badge">{t('settings.browsers.unsupported')}</span>}
+              </div>
+              <div className="set-row-desc">{b.summary}</div>
+            </div>
+            {!b.known && <div className="set-row-ctl"><span className="set-badge">{t('settings.connectors.soon')}</span></div>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -2521,38 +2589,69 @@ function DevicesCard({ ws }) {
 }
 
 // ponytail: 회사 기본 러너 셀렉터(K1). "크루에 러너 미지정일 때 이 러너부터 시도"
-function DefaultRunnerPicker({ ws }) {
+/** 기본 러너·모델 — 러너를 정하지 않은 에이전트가 쓰는 회사 기본값(유건 2026-12-08 「설정쪽에서 기본 러너와 모델 선택해놓는 기능 넣어줘」).
+    러너는 PUT { defaultRunner }(서버가 pickRunner에 이미 씀). 모델은 PUT { defaultModel } — 서버 저장은 백엔드 작업(argo-17에 요청). */
+function DefaultEngineCard({ ws }) {
   const { t } = useLang();
   const [runners, setRunners] = useState(null);
-  const [val, setVal] = useState('');
-  useEffect(() => {
-    api(`/api/runners?ws=${ws}`).then((d) => {
-      setRunners(d.runners ?? []);
-    }).catch(() => {});
-    api(`/api/companies/${ws}`).then((d) => setVal(d.company?.defaultRunner ?? '')).catch(() => {});
-  }, [ws]);
+  const [runner, setRunner] = useState('');
+  const [model, setModel] = useState('');
   const [err, setErr] = useState('');
-  // 저장 실패면 이전 값으로 되돌리고 안내한다(F9)
-  const save = async (v) => {
-    setErr('');
-    const ok = await saveWithRevert({ prev: val, next: v, apply: setVal,
-      save: async (x) => (await fetch(`/api/companies/${ws}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ defaultRunner: x }) })).ok });
-    if (!ok) setErr(t('settings.saveFailReverted'));
+  useEffect(() => {
+    const loadRunners = () => api(`/api/runners?ws=${ws}`).then((d) => setRunners(d.runners ?? [])).catch(() => setRunners((cur) => cur ?? []));
+    loadRunners();
+    api(`/api/companies/${ws}`).then((d) => { setRunner(d.company?.defaultRunner ?? ''); setModel(d.company?.defaultModel ?? ''); }).catch(() => {});
+    // 아래 AI 연결 카드에서 러너를 연결·해제하면 바로 다시 읽는다(전에는 화면을 옮겼다 와야 새 러너가 보였다)
+    window.addEventListener('argo:runners', loadRunners);
+    return () => window.removeEventListener('argo:runners', loadRunners);
+  }, [ws]);
+  // 저장 뒤 화면 값은 서버 GET 값으로 맞춘다(#1230: 단종 id는 대체 id로 바뀌어 저장된다). 거절이면 서버 문구(errorCode 번역)를 보여 주고 되돌린다.
+  const reload = () => api(`/api/companies/${ws}`).then((d) => { setRunner(d.company?.defaultRunner ?? ''); setModel(d.company?.defaultModel ?? ''); }).catch(() => {});
+  const put = async (body) => {
+    const r = await fetch(`/api/companies/${ws}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.ok) return '';
+    const d = await r.json().catch(() => ({}));
+    return d.error || t('settings.saveFailReverted');
   };
-  if (!runners) return null;
-  // 숨김 러너(gemini)는 선택지에서 뺀다 — 현재 기본값이 그것이면 남겨 정직 표기(검수 LOW-4: 낡은 값을 보지도 고치지도 못하던 상태)
-  const connected = runners.filter((r) => r.authed && (!r.hidden || r.id === val));
-  if (connected.length < 2 && !(connected.length === 1 && connected[0].hidden)) return null; // 1개 이하면 선택의 의미 없음(숨김이 기본값이면 되돌릴 수 있게 보인다)
-  // 카드가 아니라 **필드**다 — 회사 정보 카드 안에 회사 이름과 같은 리듬(마이크로라벨 + 컨트롤)으로
-  // 들어간다(유건 지시 2026-08-19: 러너 한 줄짜리 카드가 따로 떠 있고 회사 정보 카드는 비어 있었다).
+  const pickRunner = async (v) => {
+    setErr(''); setRunner(v); setModel('');
+    const e = await put({ defaultRunner: v, defaultModel: '' });
+    if (e) setErr(e);
+    reload();
+  };
+  const pickModel = async (v) => {
+    setErr(''); setModel(v);
+    const e = await put({ defaultModel: v });
+    if (e) setErr(e);
+    reload();
+  };
+  const list = (runners ?? []).filter((r) => !r.hidden || r.id === runner);
+  const cur = list.find((r) => r.id === runner);
+  const models = cur?.models ?? [];
   return (
-    <label style={{ display: 'grid', gap: 5 }}>
-      <span className="microlabel">{t('settings.defaultRunner')}</span>
-      <select value={val} onChange={(e) => save(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
-        <option value="">{t('settings.defaultRunnerAuto')}</option>
-        {connected.map((r) => <option key={r.id} value={r.id}>{r.name}{r.hidden ? ` — ${t('runner.retiredShort')}` : ''}</option>)}
-      </select>
+    <div className="card default-engine">
+      <span className="card-title">{t('settings.defaultEngine')}</span>
+      <p className="default-engine-desc">{t('settings.defaultEngine.desc')}<br />{t('settings.defaultEngine.costNote')}</p>
+      {!runners ? <Skeleton h={40} /> : (
+        <div className="default-engine-row">
+          <label>
+            <span className="microlabel">{t('composer.runner')}</span>
+            <select value={runner} onChange={(e) => pickRunner(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
+              <option value="">{t('settings.defaultRunnerAuto')}</option>
+              {list.map((r) => <option key={r.id} value={r.id} disabled={!r.authed}>{r.name}{r.authed ? '' : ` (${t('runner.needConnect')})`}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="microlabel">{t('composer.model')}</span>
+            <select value={model} disabled={!cur} onChange={(e) => pickModel(e.target.value)} style={{ ...fieldStyle, width: '100%' }}>
+              <option value="">{cur ? t('settings.defaultModelAuto') : t('settings.defaultEngine.pickRunnerFirst')}</option>
+              {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
       {err && <span role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>{err}</span>}
-    </label>
+    </div>
   );
 }
+

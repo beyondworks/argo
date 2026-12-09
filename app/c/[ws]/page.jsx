@@ -3,7 +3,7 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Avatar, Icon, Bars, Dial, Num, Spinner, Skeleton, useScrollLock, InputModal, api, imeGuard, timeAgo, tsFromRel } from '../../ui';
+import { Avatar, Icon, Orb, Bars, Dial, Num, Spinner, Skeleton, useScrollLock, InputModal, api, imeGuard, timeAgo, tsFromRel } from '../../ui';
 import { Graph2D } from './graph2d'; // 데크 별자리도 기억 페이지와 같은 2D 그래프(유건 지시 2026-08-21: 옛 3D 잔존 지적)
 import { keepSide } from './split.mjs'; // 주 화면 이동은 현재 ?side=(옆에 열기 패널)를 유지 — 생 router.push는 패널을 닫는다
 import { subscribeSearch } from './search-bus.mjs'; // 상단 검색 받기(UL10)
@@ -13,12 +13,19 @@ import { useLang } from '../../i18n';
 import { failureReason } from '../../lib/error-text.mjs'; // 실패 이유 — 빈 이유·브라우저 원문 없이(UL5)
 import { approvalExpandDefault, approvalOwnerMayDecide } from '../../lib/approval-display.mjs';
 import styles from './deck.module.css';
+import { Board, AddWidget, useDeckBoard } from './board.jsx'; // 데크 위젯 보드(에이미 보드, 2026-12-08)
+import { installDeckMock } from './deck-mock.mjs'; // 시안용 ?mock=1(개발 서버 전용)
+import { UsageWidget, TasksWidget, RoutinesWidget, MemoryWidget, RecentActivity, TodoWidget, QueueWidget } from './deck-widgets.jsx';
+import { SleepButton, AwaySummary, ApprovalQueue, Suggestions } from './deck-side.jsx';
+import { useTheme } from '../../theme';
+import { tidy as tidyRows } from './board-layout.mjs';
 import { gistLabel } from '../../lib/gist-display.mjs'; // 메신저 머리말을 뗀 요약(UX-A08)
 import { nameplateOwner } from '../../lib/nameplate-owner.mjs'; // 명패 사용자 줄 — 기본값 'captain'을 그대로 보이지 않는다(M10)
 import { linkedPercent, learnedThisWeek } from '../../../src/deck-metrics.mjs'; // 데크 지표 셈법 — 에이전트 상태 도구(argo_status)가 같은 함수로 같은 숫자를 낸다
 
 export default function Deck({ params }) {
   const { ws } = use(params);
+  installDeckMock(ws); // 개발 서버 + ?mock=1일 때만(운영 빌드에서는 아무것도 안 한다)
   const { t, lang } = useLang();
   const HIRE_STAGES = [t('deck.hireStage1'), t('deck.hireStage2'), t('deck.hireStage3')];
   const router = useRouter();
@@ -32,6 +39,10 @@ export default function Deck({ params }) {
   const [stage, setStage] = useState(0);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
+  const [editing, setEditing] = useState(false); // 배치 편집(에이미 보드)
+  const { theme } = useTheme();
+  const glass = String(theme).startsWith('aimee'); // 글래스(에이미 룩) 테마 — 생산성에 안 닿는 카드는 뺀다(유건 2026-12-08)
+  const board = useDeckBoard(ws);
   const hireRef = useRef(null); // 사이드바 '크루 추가'가 포커스+깜빡 대상으로 삼는 입력창
 
 
@@ -105,42 +116,16 @@ export default function Deck({ params }) {
   // 연결된 기억 비율 — 셈법 설명은 src/deck-metrics.mjs linkedPercent(에이전트 상태 도구와 같은 함수)
   const linkedPct = linkedPercent(stats);
 
-  return (
-    <div className="deck-page" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
-      <div className="page-head" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <span className="microlabel">{t('deck.crewControl', { name: data?.company?.name ?? '' })}</span>
-        <span className="microlabel">{new Date().toLocaleDateString('sv-SE')}</span>
-      </div>
-
-      <AiKeyBanner ws={ws} agents={data?.agents ?? []} />
-
-      <div className="deck-grid">
-        {/* ── 본 계기 열 — 지표 4장·크루 영입이 맨 위(유건 2026-08-23), 그 아래 아침 조회·결재함·최근 기억 ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, minWidth: 0 }}>
-          {/* 검색 결과 — 데크엔 크루 목록이 없어 맞는 크루가 있어도 아무것도 안 보였다(UX-A03). 맞는 크루를 바로 열 수 있게.
-              맨 위에 둔다(UL8): 지표 4장·크루 영입 아래(1100×700에서 top 523)에 있으면 입력해도 첫 화면에 아무 반응이 안 보였다. 링크는 keepSide를 지나 옆 패널이 닫히지 않는다 */}
-          {data && q && agents.length === 0 && (
-            <p role="status" className="card fade-up" style={{ margin: 0, padding: '12px 14px', color: 'var(--fg-2)', fontSize: 13 }}>{t('deck.noCrewMatch')}</p>
-          )}
-          {data && q && agents.length > 0 && (
-            <div className="card fade-up" role="region" aria-label={t('deck.searchCrew', { n: agents.length })} style={{ padding: '12px 14px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6 }}>
-              <span className="microlabel">{t('deck.searchCrew', { n: agents.length })}</span>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {agents.slice(0, 12).map((a) => {
-                  const href = `/c/${ws}/crew/${a.slug}`;
-                  return (
-                    <Link key={a.slug} href={href} className="chip" style={{ textDecoration: 'none', textTransform: 'none', gap: 6 }}
-                      onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); router.push(keepSide(href, window.location.search)); }}>
-                      <Avatar name={a.name} sm />{a.name}{a.role ? ` · ${a.role}` : ''}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 12 }}>
-            {stats ? (
-              <>
+  // 위젯 — 지금 데크의 블록을 그대로 하나씩 감싼다(마크업 변경 없음). 배치·끌기·크기 조절은 board.jsx(에이미 보드).
+  const metricSkel = <Skeleton h={150} style={{ borderRadius: 18 }} />;
+  const agentsAll = data?.agents ?? [];
+  const widgets = {
+    usage: { title: t('home.usage'), render: () => <UsageWidget ws={ws} limits={data?.limits} usage={data?.usage} notice={glass ? <AiKeyBanner ws={ws} agents={agentsAll} inline /> : null} /> },
+    tasks: { title: t('home.tasks'), render: () => <TasksWidget ws={ws} agents={agentsAll} /> },
+    routines: { title: t('home.routines'), render: () => <RoutinesWidget ws={ws} agents={agentsAll} /> },
+    todos: { title: t('home.todo'), render: () => <TodoWidget ws={ws} /> }, // 유건 2026-12-08 「모듈에 '대기 작업', '할 일' 추가」
+    queue: { title: t('home.queue'), render: () => <QueueWidget ws={ws} agents={agentsAll} /> },
+    memory: { title: t('deck.memory'), render: () => (glass ? <MemoryWidget ws={ws} count={data?.memoryCount} learned={learnedThisWeek(docs)} memories={memories} /> : stats ? (
                 <div className="metric card invert fade-up">
                   <div className="metric-top">
                     <span className="microlabel">{t('deck.memory')}</span>
@@ -155,6 +140,8 @@ export default function Deck({ params }) {
                     })()}
                   </div>
                 </div>
+    ) : metricSkel) },
+    crew: { title: t('deck.crew'), render: () => (stats ? (
                 <div className="metric card fade-up" style={{ animationDelay: '0.04s' }}>
                   <div className="metric-top">
                     <span className="microlabel">{t('deck.crew')}</span>
@@ -164,6 +151,8 @@ export default function Deck({ params }) {
                   <div className="metric-sub">{t('deck.allStandby')}</div>
                   <div className="metric-sub2">{t('deck.hireByPrompt')}</div>
                 </div>
+    ) : metricSkel) },
+    links: { title: t('deck.linkDensity'), render: () => (stats ? (
                 <div className="metric card fade-up" style={{ animationDelay: '0.08s', alignItems: 'center' }}>
                   <div className="metric-top" style={{ width: '100%' }}>
                     <span className="microlabel">{t('deck.linkDensity')}</span>
@@ -171,6 +160,8 @@ export default function Deck({ params }) {
                   </div>
                   <Dial value={linkedPct} label={t('deck.linked')} />
                 </div>
+    ) : metricSkel) },
+    mix: { title: t('deck.composition'), render: () => (stats ? (
                 <div className="metric card fade-up" style={{ animationDelay: '0.12s' }}>
                   <div className="metric-top">
                     <span className="microlabel">{t('deck.composition')}</span>
@@ -193,76 +184,8 @@ export default function Deck({ params }) {
                     </div>
                   </div>
                 </div>
-              </>
-            ) : (
-              [0, 1, 2, 3].map((i) => <Skeleton key={i} h={150} style={{ borderRadius: 18 }} />)
-            )}
-          </div>
-
-          <form ref={hireRef} onSubmit={hire} className={`input-bar ${styles.hireForm}`}>
-            <span className={styles.hireIcon} style={{ color: 'var(--fg-3)' }}><Icon name="bolt" size={15} /></span>
-            <input suppressHydrationWarning
-              placeholder={t('deck.hirePlaceholder')}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              disabled={hiring}
-              {...imeGuard}
-            />
-            {!hiring && <span className="kbd">↵</span>}
-            <button type="button" className="btn sm" onClick={() => setHireOpts((v) => !v)} disabled={hiring}>
-              {t('deck.options')} {hireOpts ? '▴' : '▾'}
-            </button>
-            <button className="btn btn-primary" disabled={hiring || !prompt.trim()}>
-              {hiring ? <Spinner /> : <Icon name="plus" size={14} />}
-              {t('deck.hireBtn')}
-            </button>
-          </form>
-          {/* 페르소나 예시 — "뭐라고 써야 하지?"의 빈 화면을 없앤다(사용자 피드백 2026-07-25: 유튜브
-              설명처럼 예제가 있으면 초보자가 쓰기 편하다). 클릭하면 입력창에 채워지고 바로 수정 가능. */}
-          {!hiring && !prompt.trim() && (
-            <div className={styles.hireExamples} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '0 4px' }}>
-              <span className="microlabel" style={{ flex: 'none' }}>{t('deck.hireExamples')}</span>
-              {[t('deck.hireEx1'), t('deck.hireEx2'), t('deck.hireEx3')].map((ex) => (
-                <button key={ex} type="button" className="chip" style={{ cursor: 'pointer' }}
-                  onClick={() => { setPrompt(ex); hireRef.current?.querySelector('input')?.focus(); }}>
-                  {ex}
-                </button>
-              ))}
-            </div>
-          )}
-          {hireOpts && (
-            <div className="card fade-up" style={{ padding: 14, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="microlabel">{t('deck.optionsLabel')}</span>
-              <input suppressHydrationWarning
-                placeholder={t('deck.namePlaceholder')}
-                value={hireName}
-                onChange={(e) => setHireName(e.target.value)}
-                {...imeGuard}
-                style={{ flex: 1, minWidth: 'min(150px, 100%)', height: 32, padding: '0 12px', background: 'var(--card-2)', border: '1px solid var(--border)', borderRadius: 8, outline: 'none', fontSize: 13 }}
-              />
-              <input suppressHydrationWarning
-                placeholder={t('deck.teamPlaceholder')}
-                value={hireTeam}
-                onChange={(e) => setHireTeam(e.target.value)}
-                list="argo-teams"
-                {...imeGuard}
-                style={{ flex: 1, minWidth: 'min(130px, 100%)', height: 32, padding: '0 12px', background: 'var(--card-2)', border: '1px solid var(--border)', borderRadius: 8, outline: 'none', fontSize: 13 }}
-              />
-              <datalist id="argo-teams">
-                {[...new Set((data?.agents ?? []).map((a) => a.team).filter(Boolean))].map((tm) => <option key={tm} value={tm} />)}
-              </datalist>
-            </div>
-          )}
-          {hiring && <p style={{ fontSize: 12.5, color: 'var(--fg-2)', fontWeight: 600, padding: '0 4px' }}>{t('deck.hiringStage', { stage: HIRE_STAGES[stage] })}</p>}
-          {error && <p style={{ fontSize: 13, color: 'var(--danger)', padding: '0 4px' }}>{error}</p>}
-
-          {/* 크루 목록은 사이드바가 단일 진실(영입 즉시 거기 생긴다) — 데크엔 빈 상태 안내만 남긴다 */}
-          {data && agents.length === 0 && !q && (
-            <p style={{ color: 'var(--fg-2)', fontSize: 13, padding: '0 4px' }}>{t('deck.noCrewYet')}</p>
-          )}
-          <MorningBrief ws={ws} agents={data?.agents ?? []} />
-          <ApprovalsCard ws={ws} agents={data?.agents ?? []} />
-
+    ) : metricSkel) },
+    recent: { title: t('deck.recentMemory'), render: () => (
           <div className={`card ${styles.memoryCard}`} style={{ overflow: 'hidden' }}>
             <div className="card-head">
               <span className="card-title"><Icon name="doc" size={14} />{t('deck.recentMemory')}</span>
@@ -293,7 +216,8 @@ export default function Deck({ params }) {
               </table>
             )}
           </div>
-
+    ) },
+    daily: { title: t('deck.dailyMemory'), render: () => (
           <div className="card">
             <div className="card-head" style={{ alignItems: 'flex-start' }}>
               <div>
@@ -317,10 +241,8 @@ export default function Deck({ params }) {
               {stats ? <Bars data={stats.daily} /> : <Skeleton h={100} />}
             </div>
           </div>
-        </div>
-
-        {/* ── 우측 보조 계기 레일 ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
+    ) },
+    graph: { title: t('deck.constellation'), render: () => (
           <div className="card" style={{ padding: '15px 18px 8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span className="card-title">{t('deck.constellation')}</span>
@@ -340,11 +262,170 @@ export default function Deck({ params }) {
                 : ''}
             </p>
           </div>
-          <Nameplate company={data?.company} userName={data?.userName} memoryCount={data?.memoryCount} links={stats?.links} crew={data?.agents?.length} />
-          <TokenPanel usage={data?.usage} />
+    ) },
+    nameplate: { title: t('deck.nameplateTitle'), render: () => <Nameplate company={data?.company} userName={data?.userName} memoryCount={data?.memoryCount} links={stats?.links} crew={data?.agents?.length} /> },
+    tokens: { title: t('deck.token'), render: () => <TokenPanel usage={data?.usage} /> },
+  };
+
+  // 글래스 테마 위젯 목록 — 사장님이 할 행동으로 이어지는 것만(유건 2026-12-08 「실질적으로 생산성에 도움 안되는 것들은 이 테마에서 제외하자」).
+  // 뺀 것: 명패(내부 키 노출)·토큰(사용량과 겹침)·에이전트 수(에이전트 위젯과 겹침)·기억 연결·구성·일별 기억·별자리(기억 화면에 있음).
+  // 다른 테마는 종전 카드를 그대로 고를 수 있다.
+  const GLASS_ONLY = ['usage', 'tasks', 'routines', 'memory', 'todos', 'queue']; // 에이전트·쪽지함은 뺐다(유건 2026-12-08 표 1)
+  const shownWidgets = glass ? Object.fromEntries(Object.entries(widgets).filter(([id]) => GLASS_ONLY.includes(id))) : widgets;
+  const boardRows = glass ? tidyRows(board.rows.map((r) => r.map((c) => ({ ...c, items: c.items.filter((i) => GLASS_ONLY.includes(i.id)) })).filter((c) => c.items.length))) : board.rows;
+  const hour = new Date().getHours();
+  const greet = t(hour < 5 ? 'home.greetNight' : hour < 12 ? 'home.greetMorning' : hour < 18 ? 'home.greetAfternoon' : 'home.greetEvening');
+
+  return (
+    <div className="deck-page deck-home">
+      {/* ── 가운데 열: 인사말 · 위젯 보드 · 아래 큰 입력(에이미 홈과 같은 자리) ── */}
+      <div className="deck-main">
+        <div className="deck-head">
+          <h1 className="deck-title">{greet}</h1>
+          <span className="deck-date">{new Date().toLocaleDateString(lang === 'en' ? 'en-US' : 'ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</span>
+          <span style={{ flex: 1 }} />
+          <button type="button" className={`deck-tool${editing ? ' on' : ''}`} aria-pressed={editing} aria-label={t('board.edit')} data-tip={editing ? t('board.editDone') : t('board.edit')} onClick={() => setEditing((v) => !v)}>
+            {editing ? t('board.doneShort') : t('board.editShort')}
+          </button>
+          <AddWidget rows={boardRows} commit={board.commit} widgets={shownWidgets} onReset={board.reset} />
+          {glass && <SleepButton ws={ws} />}{/* 에이미 「잠자기」(표 2 B-4) */}
+        </div>
+
+        {!glass && <AiKeyBanner ws={ws} agents={data?.agents ?? []} />}{/* 글래스는 「오늘 사용량」 안에서 말한다(띠 배너 대신 주인 위젯, 규칙 7-9) */}
+          {/* 검색 결과 — 데크엔 크루 목록이 없어 맞는 크루가 있어도 아무것도 안 보였다(UX-A03). 맞는 크루를 바로 열 수 있게.
+              맨 위에 둔다(UL8): 지표 4장·크루 영입 아래(1100×700에서 top 523)에 있으면 입력해도 첫 화면에 아무 반응이 안 보였다. 링크는 keepSide를 지나 옆 패널이 닫히지 않는다 */}
+          {data && q && agents.length === 0 && (
+            <p role="status" className="card fade-up" style={{ margin: 0, padding: '12px 14px', color: 'var(--fg-2)', fontSize: 13 }}>{t('deck.noCrewMatch')}</p>
+          )}
+          {data && q && agents.length > 0 && (
+            <div className="card fade-up" role="region" aria-label={t('deck.searchCrew', { n: agents.length })} style={{ padding: '12px 14px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6 }}>
+              <span className="microlabel">{t('deck.searchCrew', { n: agents.length })}</span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {agents.slice(0, 12).map((a) => {
+                  const href = `/c/${ws}/crew/${a.slug}`;
+                  return (
+                    <Link key={a.slug} href={href} className="chip" style={{ textDecoration: 'none', textTransform: 'none', gap: 6 }}
+                      onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); router.push(keepSide(href, window.location.search)); }}>
+                      <Avatar name={a.name} sm />{a.name}{a.role ? ` · ${a.role}` : ''}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        <Board rows={boardRows} commit={board.commit} widgets={shownWidgets} editing={editing} />
+
+        {/* 큰 입력 — 에이전트 영입(데크의 일 시작점). 에이미의 「Ask Aimee —」 자리 */}
+        <div className="deck-ask">
+          <form ref={hireRef} onSubmit={hire} className={`input-bar ${styles.hireForm}`}>
+            <span className={styles.hireIcon}><Orb size={56} index={4} className="ask-orb" /></span>{/* 검정 페이드 원(유건 2026-12-08 「Ask Argo 앞에 넣어보고」) */}
+            <input suppressHydrationWarning
+              placeholder={t('home.askPlaceholder')}
+              aria-label={t('deck.hirePlaceholder')}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              disabled={hiring}
+              {...imeGuard}
+            />
+            <button className="btn btn-primary" disabled={hiring || !prompt.trim()}>
+              {hiring ? <Spinner /> : <Icon name="plus" size={14} />}
+              {t('deck.hireBtn')}
+            </button>
+          </form>
+          {/* 아래 한 줄은 늘 같은 높이(30px) — 글을 쓰기 시작해도 줄이 사라지지 않아 입력이 바닥으로 밀리지 않는다(유건 2026-12-08
+              「글 쓰면 아래 예시 없어지면서 바닥으로 내려가는 인터페이스 별로」). 비었을 때 = 예시, 쓰는 중 = 이름·팀(숨은 「옵션」 대신 그 자리에서 보인다
+              — 「옵션이 이름이랑 팀 설정인데 숨어 있어서 좀 햇갈릴 수 있겠어」), 영입 중 = 진행 단계. */}
+          <div className="ask-sub">
+            {hiring ? (
+              <span className="ask-sub-label">{t('deck.hiringStage', { stage: HIRE_STAGES[stage] })}</span>
+            ) : !prompt.trim() ? (
+              <>
+                <span className="ask-sub-label">{t('deck.hireExamples')}</span>
+                {[t('deck.hireEx1'), t('deck.hireEx2'), t('deck.hireEx3')].map((ex) => (
+                  <button key={ex} type="button" className="chip" style={{ cursor: 'pointer' }}
+                    onClick={() => { setPrompt(ex); hireRef.current?.querySelector('input')?.focus(); }}>
+                    {ex}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <label className="ask-field"><span>{t('home.askName')}</span>
+                  <input suppressHydrationWarning placeholder={t('home.askNameHint')} value={hireName} onChange={(e) => setHireName(e.target.value)} {...imeGuard} />
+                </label>
+                <TeamField value={hireTeam} onChange={setHireTeam} teams={[...new Set((data?.agents ?? []).map((a) => a.team).filter(Boolean))]} />
+              </>
+            )}
+          </div>
+          {error && <p style={{ fontSize: 13, color: 'var(--danger)', padding: '0 4px', margin: 0 }}>{error}</p>}
         </div>
       </div>
 
+      {/* ── 오른쪽 열: 회사 · 결재 대기 · 아침 조회 · 최근 활동(에이미 홈 오른쪽 열과 같은 순서) ── */}
+      <aside className="deck-insight" aria-label={t('home.insight')}>
+        <div className="insight-head">
+          <Orb size={44} index={1} className="insight-orb orb-ink" />{/* 검정 페이드 원(유건 2026-12-08 「우측 패널 Lean Studio 앞에도 똑같이」) */}
+          <span className="wrow-main"><span className="insight-name">{data?.company?.name ?? ''}</span>
+            <span className="wrow-sub">{data ? t('home.crewSummary', { n: agentsAll.length }) : <Skeleton h={10} w={120} />}</span></span>
+        </div>
+        {glass ? (<>
+          {/* 3판(유건 2026-12-08 표 1·2): 자리 비운 사이(잠자기와 한 묶음) · 결재 대기(그 자리에서 처리) · 제안. 아침 조회·최근 활동은 이 둘로 바꿨다 */}
+          <AwaySummary ws={ws} />
+          <ApprovalQueue ws={ws} agents={agentsAll} />
+          <Suggestions ws={ws} agents={agentsAll} />
+        </>) : (<>
+        <section className="insight-sec">
+          <h2 className="insight-title"><Icon name="check" size={15} />{t('deck.approvalsTitle')}</h2>
+          <ApprovalsCard ws={ws} agents={agentsAll} />
+          <p className="insight-empty only-when-alone">{t('home.approvalsEmpty')}</p>
+        </section>
+        <section className="insight-sec brief">
+          <h2 className="insight-title"><Icon name="clock" size={15} />{t('home.briefTitle')}</h2>
+          <MorningBrief ws={ws} agents={agentsAll} />
+        </section>
+        <section className="insight-sec">
+          <h2 className="insight-title"><Icon name="pulse" size={15} />{t('home.activity')}</h2>
+          <RecentActivity ws={ws} agents={agentsAll} />
+        </section>
+        </>)}
+      </aside>
+    </div>
+  );
+}
+
+/** 팀 칸 — 브라우저 기본 드롭다운(datalist) 대신 테마 메뉴(유건 2026-12-08 「드롭박스 스타일이나 화살표 스타일…신경 써」).
+    직접 써도 되고, 있는 팀을 고를 수도 있다. 메뉴는 입력 위로 뜬다(입력이 화면 바닥에 있어서). */
+function TeamField({ value, onChange, teams }) {
+  const { t } = useLang();
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', away); window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc); };
+  }, [open]);
+  const shown = teams.filter((tm) => !value || tm.toLowerCase().includes(value.toLowerCase()));
+  return (
+    <div className="ask-field team" ref={box}>
+      <span>{t('home.askTeam')}</span>
+      <input suppressHydrationWarning placeholder={t('home.askTeamHint')} value={value} onFocus={() => setOpen(true)}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); }} {...imeGuard} aria-expanded={open} aria-haspopup="listbox" />
+      {teams.length > 0 && (
+        <button type="button" className="ask-field-chev" aria-label={t('home.askTeam')} onClick={() => setOpen((v) => !v)}>
+          <span style={{ display: 'inline-flex', transition: 'transform 0.16s', transform: open ? 'rotate(180deg)' : 'none' }}><Icon name="chevron" size={13} strokeWidth={2} /></span>
+        </button>
+      )}
+      {open && shown.length > 0 && (
+        <span className="board-menu ask-menu" role="listbox">
+          {shown.map((tm) => (
+            <button key={tm} type="button" role="option" aria-selected={tm === value} className="board-menu-item" onClick={() => { onChange(tm); setOpen(false); }}>
+              {tm === value ? <Icon name="check" size={14} /> : <span style={{ width: 14 }} />}{tm}
+            </button>
+          ))}
+        </span>
+      )}
     </div>
   );
 }
@@ -352,7 +433,7 @@ export default function Deck({ params }) {
 /** AI 러너 배너 — 쓸 수 있는 러너가 하나도 없으면(첫 실행·재로그인·연결 끊김) 데크 상단에 안내.
     Claude만 보던 옛 판정은 Codex 등 다른 러너 연결자에게 오경보를 냈다(실사용 신고) — 러너 전체 판정으로 교체.
     클릭 시 설정의 러너 연결 섹션으로 직행(?ai=1 딥링크), 연결 직후 argo:refresh로 자동 소거. */
-function AiKeyBanner({ ws, agents = [] }) {
+function AiKeyBanner({ ws, agents = [], inline = false }) {
   const { t, lang } = useLang();
   // 외부 에이전트(카드 runner: http)만 있는 회사 — "연결된 AI가 없다"는 반쪽 사실이라 에이전트 이름·인원으로 갈라 말한다(유건 2026-09-08)
   const router = useRouter();
@@ -381,9 +462,15 @@ function AiKeyBanner({ ws, agents = [] }) {
     return () => { alive = false; window.removeEventListener('argo:refresh', check); };
   }, [ws]);
   if (!state) return null;
+  const msg = state === 'authLost' ? t('deck.runner.authLost', { names: lostNames }) : t(state === 'retired' ? 'deck.runner.retired' : state === 'invalid' ? 'deck.runner.reconnect' : 'deck.runner.banner');
+  const go = () => router.push(keepSide(`/c/${ws}/settings?ai=1`, window.location.search));
+  // 위젯 안 짧은 안내(글래스 「오늘 사용량」) — 같은 판정·같은 문구, 카드 테두리 없이
+  if (inline) return (
+    <div className="wnotice" role="status"><p>{msg}</p><button type="button" className="btn btn-primary sm" onClick={go}>{t('deck.aiKey.cta')}</button></div>
+  );
   // 테두리·아이콘 = 테마 액센트 — 경고색 고정 링이 테마와 무관하게 튀던 것 교정(유건 지시 2026-07-19)
   return (
-    <div className="card fade-up" style={{ padding: '13px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderColor: 'var(--accent)' }}>
+    <div className="card fade-up runner-banner" style={{ padding: '13px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderColor: 'var(--accent)' }}>
       <span style={{ color: 'var(--accent)', display: 'inline-flex' }}><Icon name="bolt" size={15} /></span>
       <span style={{ fontSize: 13, flex: '1 1 200px', minWidth: 0 }}>{state === 'authLost' ? t('deck.runner.authLost', { names: lostNames }) : t(state === 'retired' ? 'deck.runner.retired' : state === 'invalid' ? 'deck.runner.reconnect' : 'deck.runner.banner')}</span>
       <button className="btn btn-primary sm" style={{ flex: 'none' }} onClick={() => router.push(keepSide(`/c/${ws}/settings?ai=1`, window.location.search))}>
@@ -482,7 +569,9 @@ function MorningBrief({ ws, agents }) {
   const { t, lang } = useLang();
   const [ev, setEv] = useState(null);
   const [pending, setPending] = useState(0);
+  const [mailDead, setMailDead] = useState(0); // 배달 실패한 쪽지 — 있을 때만 쪽지함으로 잇는 단추(레일·기본 위젯에서 쪽지함을 뺀 대신, 유건 2026-12-08)
   useEffect(() => {
+    api(`/api/companies/${ws}/mail`).then((d) => setMailDead(d.dead?.length ?? 0)).catch(() => {});
     api(`/api/companies/${ws}/activity`).then((d) => setEv(d.events ?? [])).catch(() => setEv([]));
     api(`/api/companies/${ws}/approvals`).then((d) => setPending((d.approvals ?? []).filter((a) => (a.status ?? 'pending') === 'pending').length)).catch(() => {});
   }, [ws]);
@@ -492,7 +581,7 @@ function MorningBrief({ ws, agents }) {
   const turns = recent.filter((e) => e.type === 'turn' && e.ok !== false);
   const errors = recent.filter((e) => e.ok === false);
   const learned = recent.filter((e) => e.type === 'memory' && e.ok !== false);
-  if (!recent.length && !pending) return null; // 보고할 게 없으면 조용히 — 노이즈 금지
+  if (!recent.length && !pending && !mailDead) return null; // 보고할 게 없으면 조용히 — 노이즈 금지
   const nameOf = (slug) => agents.find((a) => a.slug === slug)?.name ?? slug ?? '';
   return (
     <div className="card fade-up" style={{ padding: '14px 18px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
@@ -501,7 +590,17 @@ function MorningBrief({ ws, agents }) {
         <span className="rule" />
         <span className="microlabel">{t('deck.brief.window')}</span>
       </div>
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5 }}>
+      {/* 글래스: 숫자 칸 대신 한 문장 + 오류가 있을 때만 단추(유건 2026-12-08 「다 있을 필요 있는지 고민해봐」 — 결재 대기는 바로 위 결재함과 중복이라 뺐다) */}
+      <div className="brief-line">
+        <p>{t('home.briefLine', { turns: turns.length, learned: learned.length })}</p>
+        {(errors.length > 0 || mailDead > 0) && (
+          <span className="brief-errs">
+            {errors.length > 0 && <Link href={`/c/${ws}/activity`} className="chip danger brief-err">{t('home.briefErrors', { n: errors.length })} <Icon name="arrow" size={11} /></Link>}
+            {mailDead > 0 && <Link href={`/c/${ws}/mail`} className="chip danger brief-err">{t('home.mailDead', { n: mailDead })} <Icon name="arrow" size={11} /></Link>}
+          </span>
+        )}
+      </div>
+      <div className="brief-stats" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5 }}>
         <span><b className="mono">{turns.length}</b> {t('deck.brief.turns')}</span>
         <span><b className="mono">{learned.length}</b> {t('deck.brief.learned')}</span>
         <span style={errors.length ? { color: 'var(--danger)' } : { color: 'var(--fg-3)' }}><b className="mono">{errors.length}</b> {t('deck.brief.errors')}</span>

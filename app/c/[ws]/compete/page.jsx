@@ -152,7 +152,7 @@ export default function Compete({ params }) {
       {/* offset 100 = topbar56+상단26+하단여백18, marginBottom -70 = .content 하단 패딩(88) 상쇄로 body 스크롤 방지(입력창 하향·대화영역 확대). 본문 컬럼 minHeight:0과 한 세트(회의실·DM 동일). */}
       {/* 경쟁 레일 — 지난 경쟁이 적재된다. 무템플릿 grid 함정 방지: minmax(0,1fr).
           sticky·폭 216은 .chat-cols > .side-rail(globals) — 폰 폭에서 static·전폭 스택으로 뒤집힌다 */}
-      <div className="side-rail" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
+      <div className="side-rail" tabIndex={-1} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
         <span className="microlabel" style={{ padding: '2px 6px 4px' }}>
           {t('compete.sessions.title')}{list?.length ? ` · ${list.length}` : ''}
         </span>
@@ -221,7 +221,7 @@ export default function Compete({ params }) {
         {/* 좁은 유효 폭 축소 규칙 — 라벨은 한 줄 ellipsis(단어별 세로 쌓임 방지), 상태 칩(nowrap)은
             안 들어가면 wrap으로 아랫줄에(회의실 헤더와 동일 문법). */}
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <span className="microlabel" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('compete.header')}</span>
+          <span className="microlabel page-intro" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('compete.header')}</span>
           <span className="rule" style={{ flex: 1 }} />
           {comp?.status === 'running' && <span className="chip" style={{ flex: 'none' }}><ArgoSpinner size={11} /> {t('compete.running')}</span>}
           {comp?.winner && <span className="chip" style={{ borderColor: 'var(--warn)', color: 'var(--warn)', fontWeight: 700, flex: 'none' }}>{t('compete.adopted')}</span>}
@@ -315,7 +315,7 @@ export default function Compete({ params }) {
           /* 새 경쟁 컴포저 — 회의실 컴포저와 동일 문법: input-bar → 아래 줄(픽커 · 힌트) */
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, width: '100%', maxWidth: LANE, margin: '0 auto' }}> {/* 열 잠금 — 본문 열과 같은 이유(한 층 아래 같은 함정: textarea 고유폭). 레인 = 회의실 컴포저와 동일 */}
             {error && <p style={{ fontSize: 12.5, color: 'var(--danger)', margin: 0 }}>{error}</p>}
-            <form onSubmit={start} className="input-bar" style={{ background: 'var(--card-2)', alignItems: 'flex-end', borderRadius: 22 }}>
+            <form onSubmit={start} className="input-bar chat-input" style={{ background: 'var(--card-2)', alignItems: 'flex-end', borderRadius: 22 }}>
               <textarea suppressHydrationWarning
                 ref={composerRef}
                 rows={1}
@@ -331,28 +331,25 @@ export default function Compete({ params }) {
               <button className="btn btn-primary btn-icon" disabled={busy || !prompt.trim() || !pickedCrew || pickedModels.length < 2} aria-label={t('compete.start')}>
                 {busy ? <ArgoSpinner size={14} /> : <Icon name="send" size={15} />}
               </button>
-            </form>
-            {/* 입력창 아래 슬림 줄 — 왼쪽 크루·모델 픽커(DropUp은 위로 열려 입력창을 덮는다), 오른쪽 비용 안내(모델 2개 이상).
-                회의실·크루 채팅의 입력창 아래 줄과 같은 골격(유건 지시 2026-09-02). 폴더·클립은 경쟁에 없다. */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px 14px', flexWrap: 'wrap', padding: '0 6px', minWidth: 0 }}>
+            <div className="composer-tools compete-tools" style={{ display: 'flex', alignItems: 'center', gap: '6px 14px', flexWrap: 'wrap', minWidth: 0 }}>
               {/* 라벨 열 공유 grid — 두 행의 박스 좌측 라인이 정렬된다(모델 선택 왼편 기준, 유건 지시 2026-07-21).
                   드롭다운은 전부 DropUp(위로 열림) — 하단 배치라 네이티브 select 팝업이 아래로 열려 잘렸다. */}
               {/* 크루·모델 선택을 한 줄로(유건 2026-08-23) — 좁으면 줄바꿈 */}
               {/* 그룹 minWidth:0 — flex 아이템 자동 최소치(내용 min-content)가 좁은 유효 폭(배율 2,
                   1280 창 실측 열 106 CSS px)에서 DropUp 바닥(148)을 그대로 전파해 문서 가로 넘침을
                   만든다(실측 1283>1264 → 해제 후 1264=1264). DropUp 자체 클램프(ui.jsx)와 한 세트. */}
-              <div style={{ display: 'flex', gap: '6px 14px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
-                <span className="microlabel">{t('compete.pick')}</span>
+              <div className="compete-picks" style={{ display: 'flex', gap: '6px 14px', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+                <span className="ce-k compete-k">{t('compete.pick')}</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
                   {/* 크루 1명 — 등록된 모든 크루 중 선택 */}
                   <DropUp value={pickedCrew} disabled={busy} width={220} placeholder="—"
-                    groups={[{ items: agents.map((a) => ({ value: a.slug, label: `${a.name} — ${a.role}` })) }]}
+                    groups={[{ items: agents.map((a) => ({ value: a.slug, label: `${a.name} · ${a.role}` })) }]}
                     onChange={setPickedCrew} />
                   {agents.length === 0 && (
                     <Link href={`/c/${ws}`} style={{ fontSize: 12, color: 'var(--primary-strong)', fontWeight: 650 }}>{t('nav.hire')} →</Link>
                   )}
                 </div>
-                <span className="microlabel">{t('compete.pickModels')}</span>
+                <span className="ce-k compete-k">{t('compete.pickModels')}</span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', minWidth: 0 }}>
                   {/* 슬롯 — 연결된 러너의 모델만, 러너별 그룹. 다른 슬롯이 고른 모델은 비활성(중복 방지). */}
                   {runners === null ? <Skeleton h={28} w={220} /> : (() => {
@@ -377,7 +374,7 @@ export default function Compete({ params }) {
                     return (<>
                       <DropUp value={pickedModels[0] ?? ''} disabled={busy} width={210} placeholder={t('compete.modelSlotPh')}
                         groups={slotGroups(0, false)} onChange={(v) => setModelSlot(0, v)} />
-                      <span className="microlabel" aria-hidden>vs</span>
+                      <span className="ce-k compete-vs" aria-hidden>vs</span>
                       <DropUp value={pickedModels[1] ?? ''} disabled={busy} width={210} placeholder={t('compete.modelSlotPh')}
                         groups={slotGroups(1, false)} onChange={(v) => setModelSlot(1, v)} />
                       {/* 3번째는 선택 — 앞 2개를 고른 뒤에만 열린다. 빈 값 선택 = 슬롯 비우기 */}
@@ -389,11 +386,15 @@ export default function Compete({ params }) {
               </div>
               {/* 안내 문장은 없앴다(유건 2026-09-02) — 비용 안내만 모델 2개 이상일 때 */}
               {pickedModels.length >= 2 && (
-                <p style={{ fontSize: 11, color: 'var(--warn)', margin: 0, minWidth: 0, flex: '1 1 200px', textAlign: 'right' }}>
+                <p className="compete-cost" style={{ fontSize: 12, color: 'var(--warn)', margin: '0 4px 0 auto', minWidth: 0, flex: 'none', whiteSpace: 'nowrap' }}>
                   {t('compete.costNote', { n: pickedModels.length })}
                 </p>
               )}
             </div>
+            </form>
+            {/* 입력창 아래 슬림 줄 — 왼쪽 크루·모델 픽커(DropUp은 위로 열려 입력창을 덮는다), 오른쪽 비용 안내(모델 2개 이상).
+                회의실·크루 채팅의 입력창 아래 줄과 같은 골격(유건 지시 2026-09-02). 폴더·클립은 경쟁에 없다. */}
+            
           </div>
         )}
       </div>

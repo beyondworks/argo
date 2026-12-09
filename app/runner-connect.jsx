@@ -4,6 +4,7 @@
 // 회사 생성 시 seedRunnerCreds가 새 회사 .secrets.json으로 복사한다(codex 구독은 첫 회사로 이동 — 백엔드 src/runners/creds.mjs 참조).
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Skeleton, Spinner, ConfirmModal, api } from './ui';
+import { RUNNER_LOGO_SVG } from './runner-logos.mjs'; // 러너 공식 로고 심볼(LobeHub Icons, MIT)
 import { useLang } from './i18n';
 
 /** 계정 스코프 라우팅 토큰 — keysBase가 이 값이면 /api/account/keys로 보낸다(경로 분기용).
@@ -28,10 +29,11 @@ const RUNNER_NAMES = { claude: 'Claude', 'claude-api': 'Claude API', codex: 'Cod
 // test/runner-order-sync.test.mjs가 RUNNER_AUTH(숨김 제외)와의 동기화를 잠근다. gemini는 숨김(카탈로그 hidden — 유건 결정 2026-09-03).
 const RUNNER_ORDER = ['claude', 'claude-api', 'codex', 'gemini', 'antigravity', 'glm', 'kimi', 'deepseek', 'openrouter', 'grok']; // gemini 복귀(2026-09-06 — API 키만, 구독 CLI는 Google 정책으로 외부 앱 차단)
 
-export function AiConnectionCard({ ws, accordion = false }) {
+export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
   const { t } = useLang();
   const [runners, setRunners] = useState(null); // { [id]: status } | null(로딩)
   const [openId, setOpenId] = useState(null);   // accordion 모드 — 한 번에 한 러너만 펼친다
+  const [restOpen, setRestOpen] = useState(false); // grouped — 미연결 러너 묶음 펼침
 
   // 마지막 턴 상태(P1-1) — 활동 이벤트의 type:turn + runner에서 러너별 최신 1건.
   // "연결됨" 초록불이 실사용 실패를 가리던 갭(계획서 P1): 카드가 실측 사실을 함께 보여준다.
@@ -47,19 +49,47 @@ export function AiConnectionCard({ ws, accordion = false }) {
     }).catch(() => {});
   }
   useEffect(load, [ws]);
+  // 연결·해제·키 저장 뒤 — 같은 화면의 기본 러너·모델 카드도 바로 다시 읽게 알린다(유건 2026-12-09 「화면 이동 했다가 와야 떠 있음」)
+  const changed = () => { load(); window.dispatchEvent(new Event('argo:runners')); };
 
+  // 에이미 러너 화면 결(유건 2026-12-08 「AI 연결쪽 에이미처럼 바꿔」): 연결된 러너만 흰 목록으로, 나머지는 「아직 연결 안 된 러너 N개」 알약 안에 접는다.
+  if (grouped) {
+    const row = (id, i) => (
+      <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
+        open={openId === id} onToggle={() => setOpenId(openId === id ? null : id)} />
+    );
+    const on = runners ? RUNNER_ORDER.filter((id) => runners[id]?.company?.connected) : [];
+    const off = runners ? RUNNER_ORDER.filter((id) => !runners[id]?.company?.connected) : [];
+    return (
+      <div className="runner-groups">
+        <p className="runner-groups-help">{t('settings.runners.help')}</p>
+        {!runners ? <Skeleton h={180} /> : (<>
+          {on.length > 0 && <>
+            <span className="runner-groups-label">{t('settings.runners.groupOn', { n: on.length })}</span>
+            <div className="card runner-list">{on.map(row)}</div>
+          </>}
+          {off.length > 0 && <>
+            <button type="button" className="runner-groups-more" aria-expanded={restOpen || on.length === 0} onClick={() => setRestOpen(!restOpen)}>
+              <Icon name="chevron" size={12} strokeWidth={2} />{t('settings.runners.groupOff', { n: off.length })}
+            </button>
+            {(restOpen || on.length === 0) && <div className="card runner-list">{off.map(row)}</div>}
+          </>}
+        </>)}
+      </div>
+    );
+  }
   return (
     <div className="card" style={{ padding: 18, gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 2 }}>
       <span className="card-title">{t('settings.runners.title')}</span>
       <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: '4px 0 6px', lineHeight: 1.6 }}>{t('settings.runners.help')}</p>
       {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.map((id, i) => (
-        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={load} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
+        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}
       {/* 숨김 러너(gemini)는 카드가 없다 — 단, 저장된 연결이 남아 있으면 "제공 종료 · 해제만" 행으로 보인다(검수 MEDIUM-4:
           벤더 자격을 앱에서 볼 수도 지울 수도 없던 상태 방지). 해제하면 이 행도 사라진다. */}
       {runners && Object.keys(runners).filter((id) => runners[id]?.hidden && runners[id]?.company?.connected).map((id) => (
-        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={load} first={false} lastTurn={lastTurns[id]} healthFail={healthFails[id]} retired={!!runners[id]?.retired} /* 제공 종료 행만 폼을 숨긴다 — 카드 전용 숨김(http)은 재저장·검진 표시가 있는 정상 행(2차 검수 HIGH-B) */
+        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={false} lastTurn={lastTurns[id]} healthFail={healthFails[id]} retired={!!runners[id]?.retired} /* 제공 종료 행만 폼을 숨긴다 — 카드 전용 숨김(http)은 재저장·검진 표시가 있는 정상 행(2차 검수 HIGH-B) */
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}
     </div>
@@ -446,10 +476,12 @@ function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, 
   const header = (
     <>
       {accordion && (
-        <span aria-hidden style={{ display: 'inline-flex', color: 'var(--fg-3)', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 0.18s ease' }}>
-          <Icon name="play" size={10} />
+        <span aria-hidden className="rr-chevron" style={{ display: 'inline-flex', color: 'var(--fg-3)', transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform 0.18s ease' }}>
+          {/* 선 쉐브론 — 채운 삼각형(▷) 금지(유건 2026-12-08 「화살표 이거 쓰지 말랬잖아」) */}
+          <Icon name="chevron" size={14} strokeWidth={2} />
         </span>
       )}
+      {RUNNER_LOGO_SVG[id] && <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[id] }} />}
       <span style={{ fontSize: 13.5, fontWeight: 650 }}>{RUNNER_NAMES[id]}</span>
       {chip}
       {st?.month?.turns > 0 && (
@@ -498,7 +530,7 @@ function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, 
         </div>
       ) : (<>
       {hasOauth && (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div className="rr-seg" role="group" style={{ display: 'flex', gap: 6 }}>
           {methods.map((m) => (
             <button key={m} className="chip" onClick={() => { setMethod(m); setMsg(''); busyWasHost.current = false; }} aria-pressed={method === m}
               style={{ cursor: 'pointer', padding: '4px 12px', fontSize: 12, ...(method === m ? { background: 'var(--fg)', color: 'var(--bg)', borderColor: 'var(--fg)' } : {}) }}>
@@ -621,8 +653,15 @@ function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, 
               )}
             </div>
           )}
-          <input suppressHydrationWarning type="password" value={value} onChange={(e) => setValue(e.target.value)}
-            placeholder={method === 'oauth' ? t('settings.runners.tokenPlaceholder') : t('settings.runners.keyPlaceholder')} style={fieldStyle} />
+          {/* 입력과 저장 단추를 한 줄에(유건 2026-12-08 「이 창도 좀 보기 좋게 깔끔하게 정돈해봐」) */}
+          <div className="rr-keyrow" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input suppressHydrationWarning type="password" value={value} onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && value.trim() && !busy) { e.preventDefault(); save(); } }}
+              placeholder={method === 'oauth' ? t('settings.runners.tokenPlaceholder') : t('settings.runners.keyPlaceholder')} style={{ ...fieldStyle, flex: 1, minWidth: 0 }} />
+            <button className="btn btn-primary sm" style={{ flex: 'none' }} disabled={!!busy || !value.trim()} onClick={save}>
+              {busy === 'verify' ? <Spinner size={12} /> : t('settings.runners.saveVerify')}
+            </button>
+          </div>
           <p style={{ fontSize: 11.5, color: 'var(--fg-3)', margin: 0, lineHeight: 1.6 }}>
             {method === 'oauth' ? (
               t('settings.runners.oauthGuide')
@@ -642,9 +681,6 @@ function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {/* 단일 버튼 — '저장만'(무검증 저장)은 무효 자격을 '연결됨'으로 저장해 전 턴이 API 오류로만
                 드러나는 함정이었다(실사용 2026-07-20). 서버도 실검증을 강제하므로 우회 경로 자체가 없다. */}
-            <button className="btn btn-primary sm" disabled={!!busy || !value.trim()} onClick={save}>
-              {busy === 'verify' ? <Spinner size={12} /> : t('settings.runners.saveVerify')}
-            </button>
             {removeBtn}
             {msg && <span style={{ fontSize: 12, color: ok ? 'var(--fg-2)' : 'var(--danger)' }}>{msg}</span>}
           </div>

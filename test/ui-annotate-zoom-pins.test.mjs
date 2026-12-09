@@ -8,14 +8,20 @@ import { readFile } from 'node:fs/promises';
 const crewSrc = await readFile(new URL('../app/c/[ws]/crew/[slug]/page.jsx', import.meta.url), 'utf8');
 const settingsSrc = await readFile(new URL('../app/c/[ws]/settings/page.jsx', import.meta.url), 'utf8');
 
-test('빨간펜 항목 행: grid 자식 minWidth 0 잠금 (없으면 nowrap 인용·무공백 노트가 행을 패널 밖 ~1000px 돌출)', () => {
-  // 구간: annotItems.map 렌더 블록 전체 — 행 여는 태그에 minWidth: 0이 있어야 한다.
+// 2026-12-08 빨간펜을 빼고 「인용」 칩으로 바꿨다(유건 「'빨간펜' 기능 빼고 하이라이트 하면 '인용' 버튼 뜨면서 … 채팅창에 차곡차곡 쌓이게」).
+// 같은 불변식 — 긴 인용·무공백 메모가 입력창(칩 더미) 밖으로 돌출하지 않는다 — 을 새 구조(.quote-stack > .quote-chip, globals.css)에서 잠근다.
+const globalsSrc = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
+const rule = (sel) => globalsSrc.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ?? '';
+
+test('인용 칩 행: 글 칸은 minmax(0, 1fr) + 한 줄 말줄임 (없으면 nowrap 인용·무공백 메모가 입력창 밖으로 돌출)', () => {
   const start = crewSrc.indexOf('{annotItems.map((a, j) => (');
   assert.ok(start > 0, 'annotItems.map 렌더 블록이 존재해야 한다');
   const block = crewSrc.slice(start, crewSrc.indexOf('))}', start));
-  const rowTag = block.match(/<div key=\{j\} style=\{\{[^}]*\}\}/)?.[0];
-  assert.ok(rowTag, '항목 행 여는 태그');
-  assert.match(rowTag, /minWidth: 0/, '항목 행(grid 자식)에 minWidth: 0 — 암묵 min-width:auto 차단');
+  assert.match(block, /<div key=\{j\} className="quote-chip">/, '항목 행은 quote-chip 클래스(인라인 기하 없음)');
+  assert.match(block, /className="quote-chip-q"/); assert.match(block, /className="quote-chip-n"/);
+  assert.match(rule('.quote-chip'), /grid-template-columns: minmax\(0, 1fr\) auto/, '글 칸 트랙이 0까지 줄어든다 — 암묵 min-width:auto 차단');
+  for (const sel of ['.quote-chip-q', '.quote-chip-n']) assert.match(rule(sel), /overflow: hidden; text-overflow: ellipsis; white-space: nowrap/, `${sel} 한 줄 말줄임`);
+  assert.match(rule('.quote-stack'), /width: 100%/, '칩 더미는 입력창 폭을 넘지 않는다');
 });
 
 test('빨간펜 노트 줄바꿈의 원천: globals.css `.thread .card` 상속 (분리 검수 F3 — 인라인은 무동작 중복이라 두지 않는다)', async () => {
@@ -25,13 +31,12 @@ test('빨간펜 노트 줄바꿈의 원천: globals.css `.thread .card` 상속 (
   assert.match(css, /\.thread \.card, \.msg-user \{ overflow-wrap: anywhere; min-width: 0; \}/, '상속 원천 규칙 존재');
 });
 
-test('빨간펜 인용 대기 블록: grid 자식 minWidth 0 잠금', () => {
-  const start = crewSrc.indexOf('{pendQuote ? (');
-  assert.ok(start > 0);
-  const block = crewSrc.slice(start, start + 400);
-  const tag = block.match(/<div style=\{\{ display: 'grid', gap: 6[^}]*\}\}/)?.[0];
-  assert.ok(tag, 'pendQuote 컨테이너 여는 태그');
-  assert.match(tag, /minWidth: 0/, 'pendQuote 컨테이너(grid 자식)에 minWidth: 0');
+test('인용 메모 창: 메모 칸 minWidth 0 + 폭 상한 (옛 빨간펜 인용 대기 블록의 대체)', () => {
+  assert.match(crewSrc, /className=\{`quote-pop\$\{quotePop\.writing \? ' writing' : ''\}`\}/, '선택 자리에 뜨는 인용 창');
+  assert.match(rule('.quote-pop-form'), /grid-template-columns: minmax\(0, 1fr\) auto/, '메모 칸 트랙이 0까지 줄어든다');
+  assert.match(rule('.quote-pop-form'), /width: min\(360px, calc\(100vw - 32px\)\)/, '창 폭이 화면 폭을 넘지 않는다');
+  assert.match(rule('.quote-pop-form input'), /min-width: 0/, '메모 입력(grid 자식)에 min-width: 0');
+  assert.match(rule('.quote-pop-q'), /overflow: hidden/, '인용 미리보기는 칸 안에서 자른다');
 });
 
 test('배율 −/+ 버튼: flex 컨테이너 가운데 정렬 (justifyContent — textAlign은 flex 자식에 무효)', () => {

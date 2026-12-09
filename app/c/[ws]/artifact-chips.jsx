@@ -109,7 +109,7 @@ function ArtifactPreview({ ws, rel, large = false }) {
 
 /** 파일 보기 창 — 칩을 누르면 미리볼 수 있는 파일은 앱 안에서 연다(유건 2026-09-17: "다운로드만 되고 열리지 않는다").
     닫기 버튼·ESC·바깥 클릭으로 닫고, 저장은 창 안 버튼으로. 창 전체를 파일로 항해시키지 않는다(같은 날 앱이 이미지에 갇힌 실사고). */
-function ArtifactViewer({ ws, rel, onClose }) {
+export function ArtifactViewer({ ws, rel, onClose }) {
   const { t } = useLang();
   useScrollLock();
   // ESC — 캡처 단계에서 받아 끝낸다(같은 ESC로 뒤의 패널·메뉴까지 닫히지 않게, 2차 검수 LOW). 보기 창이 겹치면 맨 위 창만(ui.jsx useEscapeClose)
