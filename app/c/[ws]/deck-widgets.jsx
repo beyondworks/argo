@@ -78,7 +78,10 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   for (const [id, v] of Object.entries(by)) if (!sub.some((x) => x.runner === id) && !rest.has(id) && v.subTurns < v.turns) rest.set(id, 'apikey');
   const others = [...rest.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([id, type]) => {
     const v = by[id];
-    return { runner: id, sub: false, key: type === 'apikey' || type === '', tokens: v?.tokens ?? 0, cost: v?.hasCost ? v.costUsd : type === 'apikey' ? 0 : null };
+    const key = type === 'apikey' || type === '';
+    // 구독·로그인(oauth·host) — 남은 사용량은 한도 자료가 있어야 안다. Claude는 이 기기에서 한 번 대화하면 응답에 실려 와 채워진다(runner-limits.mjs)
+    if (!key) return { runner: id, sub: true, pending: true, left: null, windows: [{ mins: 300, pct: null }, { mins: 10080, pct: null }] };
+    return { runner: id, sub: false, key: true, tokens: v?.tokens ?? 0, cost: v?.hasCost ? v.costUsd : 0 };
   });
   const list = [...sub, ...others];
   const k = Math.min(i, Math.max(0, list.length - 1));
@@ -98,29 +101,32 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
     </span>
   ) : null;
   const slide = (x) => {
-    const left = x.sub ? x.left : 0;
+    const left = x.sub && !x.pending ? x.left : 0;
     const tone = x.sub ? (left <= 5 ? 'danger' : left <= 15 ? 'warn' : 'ink') : 'ink'; // 의미색은 한도에 닿을 때만(규칙 5-7)
     return (
       <div key={x.runner} className="wu-slide" role="group" aria-roledescription="slide" aria-label={name(x.runner)}>
-        <svg viewBox="0 0 160 160" className="wu-ring" role="img" aria-label={`${name(x.runner)} ${x.sub ? t('home.usageLeftOf', { n: left }) : x.key ? money(x) : fmtTokens(x.tokens)}`}>
+        <svg viewBox="0 0 160 160" className="wu-ring" role="img" aria-label={`${name(x.runner)} ${x.sub ? (x.pending ? t('home.limitUnknown') : t('home.usageLeftOf', { n: left })) : money(x)}`}>
           <circle cx="80" cy="80" r={r} className="wring-track" />
           {x.sub && left > 0 && <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, left)) / 100} ${c}`} transform="rotate(-90 80 80)" />}
-          <text x="80" y="74" className="wu-num" dominantBaseline="central" textAnchor="middle">{x.sub ? `${left}%` : x.key ? money(x) : fmtTokens(x.tokens)}</text>
-          <text x="80" y="106" className="wu-unit" dominantBaseline="central" textAnchor="middle">{x.sub ? t('home.usageLeft') : x.key ? t('home.usageToday') : t('home.usageTokensToday')}</text>
+          <text x="80" y="74" className="wu-num" dominantBaseline="central" textAnchor="middle">{x.sub ? (x.pending ? '—' : `${left}%`) : money(x)}</text>
+          <text x="80" y="106" className="wu-unit" dominantBaseline="central" textAnchor="middle">{x.sub ? t('home.usageLeft') : t('home.usageToday')}</text>
         </svg>
         <div className="wu-info">
           <div className="wu-who">
             {RUNNER_LOGO_SVG[x.runner] ? <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[x.runner] }} /> : null}
             <b>{name(x.runner)}</b>
-            <span className="chip wusage-sub">{x.sub ? t('home.sub') : x.key ? t('home.api') : t('home.login')}</span>
+            <span className="chip wusage-sub">{x.sub ? t('home.subTag') : t('home.api')}</span>
           </div>
-          {x.sub ? x.windows.map((w) => (
-            <div key={w.mins} className="wu-win">
-              <div className="wu-line"><span className="wu-k">{winName(w)}</span><span className="wu-v">{t('home.winUsed', { n: w.pct })}</span></div>
-              <span className="wu-bar" aria-hidden="true"><span className={w.pct >= 95 ? 'danger' : w.pct >= 85 ? 'warn' : ''} style={{ width: `${Math.min(100, w.pct)}%` }} /></span>
-              {w.resetsInMs != null && <span className="wu-reset">{t('home.resetIn', { t: dur(w.resetsInMs) })}</span>}
-            </div>
-          )) : x.key ? (<>
+          {x.sub ? (<>
+            {x.windows.map((w) => (
+              <div key={w.mins} className="wu-win">
+                <div className="wu-line"><span className="wu-k">{winName(w)}</span><span className="wu-v">{w.pct == null ? '—' : t('home.winUsed', { n: w.pct })}</span></div>
+                <span className="wu-bar" aria-hidden="true"><span className={w.pct >= 95 ? 'danger' : w.pct >= 85 ? 'warn' : ''} style={{ width: `${Math.min(100, w.pct ?? 0)}%` }} /></span>
+                {w.resetsInMs != null && <span className="wu-reset">{t('home.resetIn', { t: dur(w.resetsInMs) })}</span>}
+              </div>
+            ))}
+            {x.pending && <p className="wu-note">{x.runner === 'claude' || x.runner === 'codex' ? t('home.limitAfterTurn', { name: name(x.runner) }) : t('home.limitUnknown')}</p>}
+          </>) : x.key ? (<>
             <div className="wu-line"><span className="wu-k">{t('home.usageTokens')}</span><span className="wu-v">{fmtTokens(x.tokens)}</span></div>
             <div className="wu-line"><span className="wu-k">{t('home.usageCost')}</span><span className="wu-v">{x.cost != null ? money(x) : t('home.usageNoCost')}</span></div>
           </>) : (<>
