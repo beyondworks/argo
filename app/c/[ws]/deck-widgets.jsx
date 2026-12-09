@@ -297,9 +297,10 @@ function TaskRow({ x, lead, sub, extra, onEdit, onRemove }) {
       )}
       {!editing && (
         <span className="task-acts">
-          {extra}
+          {/* 수정·삭제는 올렸을 때만, 그 왼쪽에 — 맡기기·기한 표지는 늘 줄 끝(유건 2026-12-09 「맡기기 끝에 붙이고」) */}
           {!x.done && <button type="button" className="icon-pill" aria-label={t('home.taskEdit')} data-tip={t('home.taskEdit')} onClick={() => { setV(x.text); setEditing(true); }}><Icon name="edit" size={13} /></button>}
           <button type="button" className="icon-pill" aria-label={t('home.taskRemove')} data-tip={t('home.taskRemove')} onClick={onRemove}><Icon name="trash" size={13} /></button>
+          {extra}
         </span>
       )}
     </li>
@@ -340,10 +341,13 @@ export function TodoWidget({ ws }) {
     <WCard icon="checkSquare" tone="tasks" title={t('home.todo')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
       {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>
         <form className="wadd wide" onSubmit={add}><Icon name="plus" size={14} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('home.todoAdd')} aria-label={t('home.todoAdd')} /></form>
-        <UndoLine gone={gone} undo={undo} />
-        {open.length ? <ul className="wlist">{open.slice(0, 6).map(row)}</ul> : !showDone && <div className="wempty left"><p>{t('home.todoEmpty')}</p></div>}
-        {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
-        {showDone && <ul className="wlist done">{done.slice(0, 10).map(row)}</ul>}
+        {/* 머리·입력칸은 고정, 아래 목록만 스크롤(위아래 살짝 흐리게) — 유건 2026-12-09 「고정될 부분은 고정되고 나머지 내용은 스크롤」 */}
+        <div className="wscroll">
+          <UndoLine gone={gone} undo={undo} />
+          {open.length ? <ul className="wlist">{open.map(row)}</ul> : !showDone && <div className="wempty left"><p>{t('home.todoEmpty')}</p></div>}
+          {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
+          {showDone && <ul className="wlist done">{done.map(row)}</ul>}
+        </div>
       </>)}
     </WCard>
   );
@@ -381,10 +385,12 @@ export function QueueWidget({ ws, agents }) {
             </select>
           </label>
         </form>
-        <UndoLine gone={gone} undo={undo} />
-        {open.length > 0 && <ul className="wlist">{open.slice(0, 6).map(row)}</ul>}
-        {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
-        {showDone && <ul className="wlist done">{done.slice(0, 10).map(row)}</ul>}
+        <div className="wscroll">
+          <UndoLine gone={gone} undo={undo} />
+          {open.length > 0 && <ul className="wlist">{open.map(row)}</ul>}
+          {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
+          {showDone && <ul className="wlist done">{done.map(row)}</ul>}
+        </div>
       </>)}
     </WCard>
   );

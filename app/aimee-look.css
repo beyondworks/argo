@@ -1750,3 +1750,10 @@
 :root[data-theme^='aimee'] .side-scroll::-webkit-scrollbar { display: none; }
 :root[data-theme^='aimee'] .side-divider { display: block; flex: none; height: 1px; margin: 6px 12px; background: var(--border-soft, var(--border)); opacity: 0.7; }
 :root[data-theme^='aimee'] aside.side > :not(.side-scroll):not(.side-divider) { flex: none; }
+/* 카드 안 목록 스크롤 — 머리·입력칸은 고정, 목록만 스크롤하고 위아래 끝을 살짝 흐리게(스크롤 막대 없음) */
+.wscroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -8px; padding: 6px 8px 10px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%); }
+.wscroll::-webkit-scrollbar { display: none; }
+.wscroll > .wmore-btn { flex: none; }
+.wcard:has(.wscroll) .wcard-body { display: flex; flex-direction: column; }
+.wcard:has(.wscroll) .wadd.wide { flex: none; }
