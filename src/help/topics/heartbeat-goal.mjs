@@ -30,7 +30,7 @@ export default {
 - 카드 번호·비밀번호 같은 결제·신원 정보는 에이전트가 입력하지 않습니다. 그 단계는 주인이 직접 합니다.
 
 **확인·멈추기**
-- 루틴 화면 "내 하트비트 → 목표 하트비트"에서 목표·상태·다음 확인·기한·최근 메모를 보고, 일시 정지·다시 켜기·끄기를 합니다.
+- 루틴 화면 맨 위 "목표 하트비트" 카드에서 목표·상태·다음 확인·기한·최근 메모를 보고, 일시 정지·다시 켜기·끄기를 합니다.
 - 에이전트에게 "그 티켓 하트비트 멈춰 줘", "다시 켜 줘", "꺼 줘"라고 말해도 됩니다(주인 1:1이면 바로, 그 밖은 결재).
 - 메신저 알림 종류에서 하트비트 알림을 끄면 목표 알림도 메신저로 가지 않습니다(데스크톱 대화에는 남습니다).
 
@@ -66,7 +66,7 @@ export default {
 - The agent never types payment or identity details such as card numbers or passwords — you do that step yourself.
 
 **Checking and pausing**
-- Routines → My heartbeat → Goal heartbeats shows the goal, status, next check, deadline and latest note, with Pause / Resume / Turn off.
+- The "Goal heartbeats" card at the top of Routines shows the goal, status, next check, deadline and latest note, with Pause / Resume / Turn off.
 - You can also tell the agent "pause the ticket heartbeat", "resume it", "turn it off" (immediate in your 1:1, otherwise an approval).
 - Muting heartbeat notifications in the messenger also stops goal messages there (they still appear in the desktop chat).
 

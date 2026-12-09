@@ -4,10 +4,10 @@ export default {
   ko: {
     title: '루틴 — 예약 실행',
     keywords: ['루틴', '예약', '반복 작업', '스케줄', '매일', '매주', 'N분마다', '루프', '자동 실행', '알림 받을 곳', '놓친 회차', '완료 조건', '목표 하트비트'],
-    body: `루틴은 에이전트에게 반복(또는 1회) 지시를 예약해 두는 기능입니다. 예약 시각이 되면 담당 에이전트가 새 턴으로 실행하고 결과는 회사 기억에 남습니다. 사이드바 "루틴"에서 엽니다.
+    body: `루틴은 에이전트에게 반복(또는 1회) 지시를 예약해 두는 기능입니다. 예약 시각이 되면 담당 에이전트가 새 턴으로 실행하고 결과는 회사 기억에 남습니다. 왼쪽 레일의 "루틴"(다른 테마는 사이드바 "회사" 메뉴)에서 엽니다. 데크의 "루틴" 위젯은 켜진 루틴 3개를 보여 주고, 머리의 개수를 누르면 이 화면으로 옵니다.
 
-**내 하트비트(맨 위)**
-- 루틴 화면 맨 위에 개인 기능인 "목표 하트비트" 목록이 회사 루틴 목록과 따로 있습니다. 에이전트에게 목표를 말해 만든 목표 하트비트를 보고 일시 정지·다시 켜기·끄기를 합니다. 자세한 동작은 목표 하트비트 도움말에 있습니다.
+**목표 하트비트(맨 위)**
+- 루틴 화면 맨 위에 개인 기능인 "목표 하트비트" 카드가 회사 루틴 목록과 따로 있습니다. 에이전트에게 목표를 말해 만든 목표 하트비트를 보고 일시 정지·다시 켜기·끄기를 합니다. 자세한 동작은 목표 하트비트 도움말에 있습니다.
 
 **만들기**
 - 템플릿: "매일 아침 브리핑", "주간 콘텐츠 초안", "기억 정리 노트"를 누르면 양식이 채워집니다(저장 전 수정 가능).
@@ -23,7 +23,7 @@ export default {
 **목록에서**
 - 상태 알약 "가동"/"정지"를 눌러 켜고 끕니다. 헤더의 "n 가동"은 실제로 돌 루틴 수입니다.
 - "실행"(지금 즉시 실행)으로 바로 돌려 결과를 볼 수 있습니다. 결과는 기억에도 남습니다.
-- 담당 에이전트를 해고하면 "에이전트 없음"으로 건너뜁니다. 편집에서 다른 에이전트를 고르면 다시 돕니다.
+- 담당 에이전트를 삭제하면 "에이전트 없음"으로 건너뜁니다. 편집에서 다른 에이전트를 고르면 다시 돕니다.
 
 **완료 조건 (매일·매주, 선택)**
 - 산출물 파일 경로(회사 기억 안의 상대 경로, 최대 5개)와 필수 포함 문구를 적으면, 그 파일이 실제로 생겨야 완료로 칩니다. 못 채우면 1~3회(기본 2회) 자동 재시도 뒤 실패로 표시합니다.
@@ -42,7 +42,7 @@ export default {
   en: {
     title: 'Routines — scheduled runs',
     keywords: ['routine', 'schedule', 'recurring task', 'daily', 'weekly', 'every N minutes', 'loop', 'automation', 'notify me in', 'missed run', 'completion check', 'goal heartbeat'],
-    body: `Routines schedule recurring (or one-time) instructions for an agent. At the scheduled time the assigned agent runs it as a new turn, and the result is saved to company memory. Open it from "Routines" in the sidebar.
+    body: `Routines schedule recurring (or one-time) instructions for an agent. At the scheduled time the assigned agent runs it as a new turn, and the result is saved to company memory. Open it from "Routines" in the left rail (in other themes, the sidebar "Company" menu). The Deck's "Routines" widget shows 3 enabled routines; its header count opens this screen.
 
 **My heartbeat (top)**
 - The top of the Routines screen has the "Goal heartbeats" list, a personal feature kept apart from the company routine list. See the goal heartbeats you created by telling an agent a goal, and pause, resume or turn them off. See the goal heartbeat help topic for how it works.
@@ -61,7 +61,7 @@ export default {
 **In the list**
 - Click the "On"/"Off" pill to toggle. "{n} active" in the header counts routines that will actually run.
 - "Run" (Run now) runs it immediately and shows the result, which is also saved to memory.
-- If the assigned agent is fired, the routine is skipped as "Agent missing"; pick another agent in Edit to resume it.
+- If the assigned agent is deleted, the routine is skipped as "Agent missing"; pick another agent in Edit to resume it.
 
 **Completion check (daily/weekly, optional)**
 - Enter deliverable file paths (relative paths inside company memory, up to 5) and optional required text. The run counts as done only if those files exist; otherwise it retries 1–3 times (default 2) and is then marked failed.

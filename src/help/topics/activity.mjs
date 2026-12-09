@@ -4,12 +4,12 @@ export default {
   ko: {
     title: '활동 · 백그라운드 작업',
     keywords: ['활동', '기록', '타임라인', '다시 실행', '반복 실패', '오류 기록', '백그라운드 작업', '작업 독', '장시간 작업', '진행 중'],
-    body: `활동 화면은 내가 없는 동안 무슨 일이 있었는지 한눈에 보여 주는 타임라인입니다. 사이드바 "활동"에서 엽니다.
+    body: `활동 화면은 내가 없는 동안 무슨 일이 있었는지 한눈에 보여 주는 타임라인입니다. 왼쪽 레일의 "활동"(다른 테마는 사이드바 "회사" 메뉴)에서 엽니다. 데크 "진행 중인 작업"의 "실행 N · 오늘 N"을 눌러도 옵니다.
 
 **필터와 행**
 - 필터: "주요"(정상 처리된 턴을 뺀 결재·오류·기억·에이전트 변경 등), "결재", "기억", "오류", "전체". 정상 턴은 "전체"에서만 보입니다.
 - 행에는 시각, 누가(위임·쪽지는 "A → B"), 무엇을, 관련 화면으로 가는 링크, 출처 칩, 걸린 시간이 보입니다.
-- 출처 칩: 데크·메신저·루틴·위임·쪽지·세션 메시지·시운전·회의실·경쟁 시안.
+- 출처 칩: 데크·메신저·루틴·위임·쪽지·시운전·회의실. 그 밖에서 온 턴(경쟁 시안·세션 메시지 등)은 "대화"로 보입니다.
 - 위쪽 검색칸으로 활동을 거를 수 있습니다. 오른쪽에는 "오늘" 요약과 "오늘 에이전트별" 턴 수가 있습니다.
 
 **행 펼치기와 다시 실행**
@@ -37,7 +37,7 @@ export default {
   en: {
     title: 'Activity and background tasks',
     keywords: ['activity', 'log', 'timeline', 're-run', 'repeated failure', 'errors', 'background tasks', 'task dock', 'long task', 'running'],
-    body: `Activity is a timeline of what happened while you were away. Open it from "Activity" in the sidebar.
+    body: `Activity is a timeline of what happened while you were away. Open it from "Activity" in the left rail (in other themes, the sidebar "Company" menu). "N running · N today" on the Deck's "Active work" also leads here.
 
 **Filters and rows**
 - Filters: "Main" (approvals, errors, memory, agent changes and more, without normal turns), "Approval", "Memory", "Error", "All". Normal turns appear only under "All".

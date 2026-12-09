@@ -26,8 +26,9 @@ export default {
 
 에이전트가 바꾸지 못하는 것(사용자가 화면에서 직접)
 - 결제·요금제·지출 한도, 풀 오토 모드, 컴퓨터 유즈, 자격 증명 동기화.
-- API 키·토큰·로그인 연결(설정 → AI 연결, 설정 → 연결의 텔레그램·슬랙·외부 서비스 연결).
-- 삭제·해고(회사 삭제, 에이전트 해고, 기억·데이터 삭제).
+- API 키·토큰·로그인 연결(설정 → AI 연결, 설정 → 연결의 텔레그램·슬랙, 설정 → 커넥터, 설정 → 비밀 값의 값).
+- 삭제(회사 삭제, 에이전트 삭제, 기억·데이터 삭제).
+- 에이전트별 권한 모드(대화 입력창 아래 권한 단추).
 - 권한·공유 범위(에이전트의 스킬·MCP 사용 범위, 누구와 나눌지, 조직 멤버).`,
   },
   en: {
@@ -55,8 +56,9 @@ When a change applies immediately vs. goes to approval
 
 What agents can never change (the user does it on screen)
 - Billing, plan, and spending limit; Full auto mode; computer use; credential sync.
-- API keys, tokens, and login connections (Settings → AI connection; Telegram, Slack, and external service connections under Settings → Connections).
-- Deletion and firing (deleting the company, firing agents, deleting memory or data).
+- API keys, tokens, and login connections (Settings → AI connection; Telegram and Slack under Settings → Connections; Settings → Connectors; values in Settings → Secrets).
+- Deletion (deleting the company, deleting agents, deleting memory or data).
+- Per-agent permission mode (the permission button under the chat composer).
 - Permissions and sharing scope (an agent's skill/MCP scope, who things are shared with, organization members).`,
   },
 };

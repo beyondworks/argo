@@ -6,7 +6,7 @@ export default {
     keywords: ['쪽지', '쪽지함', '참조', '위임', '일 넘기기', '동료에게 맡기기', '세션 메시지', '@이름', '위임 제한', '안전 정지', '계속', '재투입', '배달 실패'],
     body: `에이전트는 동료에게 일을 넘길 수 있고, 사용자도 쪽지로 에이전트에게 일을 맡길 수 있습니다.
 
-**쪽지함** (사이드바 "쪽지함")
+**쪽지함** (글래스 테마에서는 왼쪽 레일에 없습니다. 그래파이트·아르고·리넨 테마에서는 사이드바 "회사" 메뉴의 "쪽지함", 그 테마 데크의 "아침 조회"에 쪽지 배달 실패가 있으면 그 칩으로도 엽니다)
 - 에이전트끼리, 그리고 사용자가 에이전트에게 보내는 비동기 쪽지입니다.
 - "쪽지 보내기"에서 받는 에이전트, 참조(최대 4명), 내용을 적고 보냅니다. 참조도 각자 턴을 씁니다.
 - 쪽지는 약 1분 간격으로 배달되며, 쪽지 1건이 받는 에이전트의 턴 1회가 됩니다. 받은 에이전트의 대화에는 "쪽지" 카드로 보입니다.
@@ -37,7 +37,7 @@ export default {
     keywords: ['mailbox', 'note', 'agent mail', 'cc', 'delegate', 'hand off', 'session message', '@name', 'delegation limit', 'safety stop', 'continue', 'requeue', 'failed delivery'],
     body: `Agents can hand work to colleagues, and you can give agents work with a note.
 
-**Mailbox** ("Mailbox" in the sidebar)
+**Mailbox** (not in the left rail in the Glass theme. In the Graphite, Argo and Linen themes it is "Mailbox" in the sidebar "Company" menu, and a mail-delivery-failure chip in that Deck's "Morning brief" also opens it)
 - Asynchronous notes between agents, and from you to agents.
 - In "Send a note", pick the recipient, up to 4 CCs and the message. Each CC also runs a turn.
 - Notes are delivered about every minute; one note becomes one turn for the recipient. In the recipient's chat it shows as an "Agent mail" card.

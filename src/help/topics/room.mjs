@@ -4,7 +4,7 @@ export default {
   ko: {
     title: '회의실',
     keywords: ['회의실', '회의', '여러 에이전트', '멘션', '@all', '이어받기', '반응 라운드', '회의록', '회의 마치기', '새 회의'],
-    body: `회의실은 사용자와 여러 에이전트가 한 방에서 이야기하는 곳입니다. 사이드바 "회의실"에서 엽니다.
+    body: `회의실은 사용자와 여러 에이전트가 한 방에서 이야기하는 곳입니다. 왼쪽 레일의 "회의실"(다른 테마는 사이드바 "회사" 메뉴)에서 엽니다.
 
 **부르는 법**
 - "@이름 안건": 부른 에이전트가 발언합니다. 여러 명을 부르면 동시에 발언하고, 반응 라운드에서 서로의 발언에 답합니다.
@@ -29,7 +29,7 @@ export default {
   en: {
     title: 'Meeting Room',
     keywords: ['meeting room', 'meeting', 'multiple agents', 'mention', '@all', 'relay', 'reaction round', 'minutes', 'end meeting', 'new meeting'],
-    body: `The Meeting Room is where you and several agents talk in one thread. Open it from "Meeting Room" in the sidebar.
+    body: `The Meeting Room is where you and several agents talk in one thread. Open it from "Meeting Room" in the left rail (in other themes, the sidebar "Company" menu).
 
 **How to call agents**
 - "@name topic": the mentioned agent speaks. Mention several and they speak at once, then reply to each other in a reaction round.

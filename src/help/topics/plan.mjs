@@ -20,7 +20,7 @@ export default {
 - 사용량을 줄이려면: 긴 대화는 "새 대화로 아끼기", 회의실은 "1라운드만", 경쟁 시안은 모델 수를 줄입니다.
 
 **사용량 보기**
-- 데크의 "토큰" 카드: 입력(읽은 맥락)·출력(생성)·캐시 적중률·누적. 금액은 표시하지 않습니다. 첫 턴 전에는 "다음 턴부터 사용량이 기록됩니다"가 보입니다.
+- 데크의 "오늘 사용량": 구독 러너는 남은 한도(%)와 "5시간 한도"·"주간 한도", API 키 러너는 오늘 쓴 토큰과 금액을 러너마다 보여 줍니다(오늘 사용량 도움말). 그래파이트·아르고·리넨 테마에서는 "추가"로 "토큰" 카드(입력·출력·캐시 적중률·누적)를 더할 수 있습니다.
 - 에이전트 카드 → 개요 → 상세 정보: 그 에이전트가 처리한 턴, 읽은 맥락/생성, 평균 턴 시간, 많이 쓴 도구.
 - 설정 → AI 연결: 러너마다 "이번 달 n턴".
 - 사용 한도 막대: Claude 구독·Codex(ChatGPT 로그인)·GLM 코딩 플랜으로 도는 에이전트는 대화 입력창 오른쪽에 작은 막대가 보입니다. 누르면 창(예: 5시간·7일)별 사용률과 "리셋까지 남은 시간"이 나오고, 90%를 넘으면 빨갛게 바뀝니다. 오래된 값이면 "n시간 전 기준"이 붙습니다.`,
@@ -44,7 +44,7 @@ export default {
 - To use less: start a fresh chat when a chat gets long ("Save with a fresh chat"), use "One round only" in the Meeting Room, and pick fewer models in Contest.
 
 **Seeing usage**
-- The "Token" card on the Deck: In (context read), Out (generated), cache hit rate and cumulative totals. No money amounts are shown. Before the first turn it says "Usage will be tracked starting next turn".
+- "Today's usage" on the Deck: for subscription runners the remaining limit (%) with "5-hour limit" and "Weekly limit"; for API key runners today's tokens and cost, one slide per runner (see the Today's usage topic). In the Graphite, Argo and Linen themes you can also add the "Token" card (in, out, cache hit rate, totals) with "Add".
 - Agent card → Overview → Details: that agent's turns, context/output, average turn time and top tools.
 - Settings → AI connection: "{n} turns this month" per runner.
 - Usage-limit bar: agents running on a Claude subscription, Codex (ChatGPT sign-in) or the GLM coding plan show a small bar to the right of the chat input. Click it for usage per window (for example 5 hours, 7 days) and time until reset; it turns red above 90%. Older readings are marked "as of {n}h ago".`,

@@ -4,7 +4,7 @@ export default {
   ko: {
     title: '경쟁 시안',
     keywords: ['경쟁 시안', '경쟁', '시안 비교', '모델 비교', '여러 모델', '채택', '초안 비교', '새 경쟁'],
-    body: `경쟁 시안은 같은 과제를 에이전트 1명에게 모델 2~3개로 동시에 맡기고, 나온 시안을 나란히 비교해 하나를 채택하는 화면입니다. 사이드바 "경쟁 시안"에서 엽니다.
+    body: `경쟁 시안은 같은 과제를 에이전트 1명에게 모델 2~3개로 동시에 맡기고, 나온 시안을 나란히 비교해 하나를 채택하는 화면입니다. 왼쪽 레일의 "경쟁 시안"(다른 테마는 사이드바 "회사" 메뉴)에서 엽니다.
 
 **시작하기**
 - 왼쪽 "새 경쟁"을 누르고 과제를 적습니다. 예: "신제품 출시 공지문 초안 작성".
@@ -25,7 +25,7 @@ export default {
   en: {
     title: 'Contest',
     keywords: ['contest', 'compare drafts', 'compare models', 'multiple models', 'adopt', 'side by side', 'new contest'],
-    body: `Contest runs the same brief on one agent with 2–3 models at once, shows the drafts side by side, and lets you adopt one. Open it from "Contest" in the sidebar.
+    body: `Contest runs the same brief on one agent with 2–3 models at once, shows the drafts side by side, and lets you adopt one. Open it from "Contest" in the left rail (in other themes, the sidebar "Company" menu).
 
 **Starting**
 - Click "New contest" on the left and write the brief, e.g. "Draft the launch announcement".

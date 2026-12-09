@@ -4,7 +4,7 @@ export default {
   ko: {
     title: '러너 연결 (AI 연결)',
     keywords: ['러너', 'AI 연결', 'API 키', '구독 연결', 'Claude 연결', 'Codex 연결', '재연결 필요', '기본 러너', '대체 실행', '사용 한도', '러너 없음'],
-    body: `러너는 에이전트를 실제로 움직이는 AI 엔진입니다. 사용자가 연결한 러너만 에이전트가 씁니다. 설정 → AI 연결 → "러너 연결" 카드에서 연결합니다. 데크의 "설정에서 연결하기", 대화 실패 때의 "AI 연결 열기", 모델 메뉴의 "연결하기 →"도 같은 곳으로 갑니다.
+    body: `러너는 에이전트를 실제로 움직이는 AI 엔진입니다. 사용자가 연결한 러너만 에이전트가 씁니다. 설정 → AI 연결의 러너 목록에서 연결합니다(글래스 테마에서는 "연결됨 N"과 접힌 "아직 연결 안 된 러너 N개"로 묶여 보입니다). 데크 "오늘 사용량"의 "설정에서 연결하기", 대화 실패 때의 "AI 연결 열기", 모델 메뉴의 "연결하기 →"도 같은 곳으로 갑니다.
 
 **러너 종류와 연결 방식**
 - Claude: API 키, 또는 구독(OAuth) 토큰. 터미널에서 claude setup-token을 실행해 마지막에 나오는 토큰을 붙여넣습니다. 맥 데스크톱 앱에서는 "브라우저로 바로 연결"도 됩니다. 구독은 Pro·Max·Team·Enterprise 대상입니다.
@@ -21,21 +21,21 @@ export default {
 - "연결 해제"는 이 회사의 모든 기기·모든 에이전트에서 그 러너 연결을 없앱니다.
 
 **어떤 러너로 도나**
-- 에이전트 카드나 모델 단추에서 러너를 지정합니다. "자동"이면 회사 기본 러너, 없으면 연결 순서(Claude → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity)로 고릅니다.
-- 회사 기본 러너: 설정 → 일반 → 회사 정보 카드의 "기본 러너". 러너가 2개 이상 연결됐을 때만 보입니다.
+- 에이전트 카드나 대화 입력창 아래 "러너" 단추에서 러너를 지정합니다. "자동 — 첫 연결 러너"면 회사 기본 러너, 없으면 연결 순서(Claude → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity)로 고릅니다.
+- 회사 기본 러너·모델: 설정 → AI 연결 → "기본 러너·모델". 러너는 "자동 (연결 순서)" 또는 연결한 러너, 모델은 "러너 기본" 또는 그 러너의 모델입니다. 영입 카드·루틴 초안 같은 배경 작업도 이 모델을 씁니다.
 - 지정 러너가 연결돼 있지 않거나 인증 오류가 나면 다른 연결 러너가 대신 답하고 "…이(가) 대신 답했습니다"로 알립니다. 반복되면 그 러너를 다시 연결하세요.
 - 사용 한도·잔액 소진이나 구독 사용 차단은 다른 러너로 넘기지 않고 이유를 보여 줍니다. 잠시 뒤 다시 보내거나 다른 러너를 지정합니다.
-- 연결된 러너가 하나도 없으면 데크에 안내가 뜨고, 대화는 "연결된 AI 러너가 없어요"와 "AI 연결 열기"를 보여 줍니다.
+- 연결된 러너가 하나도 없으면 데크 "오늘 사용량"에 안내가 뜨고, 대화는 "연결된 AI 러너가 없어요"와 "AI 연결 열기"를 보여 줍니다.
 
 **사용량**
 - 구독으로 연결하면 사용량이 그 구독의 한도에서 차감됩니다. API 키는 발급처가 사용량만큼 청구합니다.
-- Claude 구독·Codex(ChatGPT 로그인)·GLM 코딩 플랜은 입력창 오른쪽에 사용 한도 막대가 보입니다. 누르면 창별 사용률과 리셋까지 남은 시간이 나오고, 90%를 넘으면 빨갛게 바뀝니다.
+- Claude 구독·Codex(ChatGPT 로그인)·GLM 코딩 플랜은 대화 입력창 아래 오른쪽에 사용 한도 막대가 보입니다. 데크 "오늘 사용량"에서도 러너별 남은 한도를 봅니다. 누르면 창별 사용률과 리셋까지 남은 시간이 나오고, 90%를 넘으면 빨갛게 바뀝니다.
 - Antigravity 연결에서는 동료 답을 기다리는 위임·도구 설치·장시간 작업·에이전트 영입·루틴 취소를 쓸 수 없습니다.`,
   },
   en: {
     title: 'Runner connections (AI connection)',
     keywords: ['runner', 'AI connection', 'API key', 'subscription', 'connect Claude', 'connect Codex', 'reconnect needed', 'default runner', 'fallback', 'usage limit', 'no runner'],
-    body: `A runner is the AI engine that actually powers an agent. Agents use only runners you connect. Connect them in Settings → AI connection → "Runner connections". "Connect in Settings" on the Deck, "Open AI connections" after a failed turn, and "Connect →" in the model menu all lead there.
+    body: `A runner is the AI engine that actually powers an agent. Agents use only runners you connect. Connect them in the runner list in Settings → AI connection (in the Glass theme it is grouped as "Connected N" and a collapsed "N runners not connected yet"). "Connect in Settings" in the Deck's "Today's usage", "Open AI connections" after a failed turn, and "Connect →" in the model menu all lead there.
 
 **Runners and how to connect**
 - Claude: an API key, or a subscription (OAuth) token. Run claude setup-token in a terminal and paste the token it prints at the end. In the Mac desktop app, "Connect via browser" also works. Subscriptions require Pro, Max, Team or Enterprise.
@@ -52,15 +52,15 @@ export default {
 - "Disconnect" removes that runner for every device and every agent in this company.
 
 **Which runner runs**
-- Assign a runner in the agent card or the model button. "Auto" uses the company default runner, otherwise the connection order (Claude → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity).
-- Company default runner: "Default runner" in Settings → General → Company Info. It appears only with two or more runners connected.
+- Assign a runner in the agent card or the "Runner" button under the chat composer. "Auto — first connected runner" uses the company default runner, otherwise the connection order (Claude → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity).
+- Company default runner & model: Settings → AI connection → "Default runner & model". Runner is "Auto (connection order)" or a connected runner; model is "Runner default" or one of that runner's models. Background work such as hiring cards and routine drafts also uses this model.
 - If the assigned runner is not connected or hits an authentication error, another connected runner answers and a note says it "answered instead". If it repeats, reconnect that runner.
 - An exhausted usage limit or balance, or a vendor block on subscription use, does not switch runners; you see the reason. Try again later or assign another runner.
-- With no runner connected at all, the Deck shows a notice and chats show "No AI runner is connected" with "Open AI connections".
+- With no runner connected at all, the Deck's "Today's usage" shows a notice and chats show "No AI runner is connected" with "Open AI connections".
 
 **Usage**
 - With a subscription, usage counts against that subscription's limits. With an API key, the provider bills you for usage.
-- Claude subscriptions, Codex (ChatGPT sign-in) and the GLM coding plan show a usage-limit bar to the right of the input. Click it for per-window usage and time until reset; it turns red above 90%.
+- Claude subscriptions, Codex (ChatGPT sign-in) and the GLM coding plan show a usage-limit bar at the bottom right of the chat composer. The Deck's "Today's usage" also shows the remaining limit per runner. Click it for per-window usage and time until reset; it turns red above 90%.
 - On an Antigravity connection, waiting delegation, tool installs, long tasks, hiring agents and cancelling routines are not available.`,
   },
 };
