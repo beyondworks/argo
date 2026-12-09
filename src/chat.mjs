@@ -56,6 +56,7 @@ import { leaseRole } from './lease-role.mjs'; // 예비 실행 기기(argo run -
 import { item } from './record-block.mjs'; import { msgrAuthorBody } from './inbound-marks.mjs'; // 메신저 줄은 글쓴이 본문만 항목에(5차 검수 MEDIUM-1) // 스레드 맥락 한 줄 = 항목 하나(구조로 화자를 가른다) // 스레드 맥락 토큰 예산 + 누적 요약(최근 6개 고정을 대체) · argv 러너 길이 맞춤
 import { runOneShot } from './oneshot.mjs';
 import { linkJournal, linkScopeOf, linkEventScrub } from './link-memory.mjs'; // 메신저 v2 링크 범위 턴의 기억 칸(조직 방 = 조직 칸, 모르면 일지 0)
+import { turnAnswerField } from './task-answer.mjs'; // 업무 현황 답변 요약 — 턴 끝에 활동 이벤트에 함께 적는다(5초 폴링이 대화 파일을 다시 읽지 않게)
 import { readInstalledSkills, planSkillInjection, SKILL_INJECT_CAP } from './market.mjs'; // 주입·마켓 표기 공용 규칙(단일 진실)
 import { snapshotArtifacts, diffArtifacts, servableArtifact, capLatest, openTurnLedger, closeTurnLedger, overlappingTurns, attributeArtifacts } from './artifacts.mjs'; // 러너 무관 산출물 수집(제보 2026-07-30)
 
@@ -2080,7 +2081,7 @@ ${lang === 'en'
       });
       await clearTurnStatus(wsId, agentSlug);
       const handover = await journalWrite(reply, meta.name || agentSlug);
-      await appendEvent(wsId, { ...evBase, ok: true, ms: Date.now() - t0, ...(handover ? { journalRel: relative(p.vault, handover.file) } : {}), ...(usedModel !== effModel ? { downgradedFrom: effModel } : {}) });
+      await appendEvent(wsId, { ...evBase, ok: true, ms: Date.now() - t0, ...(handover ? { journalRel: relative(p.vault, handover.file) } : {}), ...(usedModel !== effModel ? { downgradedFrom: effModel } : {}), ...turnAnswerField(reply, evScrub) });
       // 산출물 diff — CLI 턴도 SDK와 같은 칩을 받는다(이전: "관측 불가"로 미수집 = 러너별 편파.
       // 검수 CRITICAL-2: 변이 복원 오타겟으로 이 줄이 예산 분기에 가 있었다 — 행동 테스트로 잠금).
       return { reply, sessionId: null, handover, artifacts: await artDiff(reply), ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), ...fellBackInfo, ...modelFallbackInfo };
@@ -2736,6 +2737,7 @@ ${lang === 'en'
   await appendEvent(wsId, {
     ...evBase, ok: true, ms: Date.now() - t0, ...(evScrub ? {} : { steps: stepsNow() }), stepsTotal: traceRec.toolCount, ...(__downgradedFrom ? { downgradedFrom: __downgradedFrom } : {}),
     ...(handover ? { journalRel: relative(p.vault, handover.file) } : {}), // 산출물 — 활동 행에서 일지 원문으로 드릴다운
+    ...(creditTurn ? {} : turnAnswerField(reply, evScrub)), // 402 턴의 답은 오류 안내라 요약으로 남기지 않는다(일지와 같은 판정)
   });
   // diff와 합집합 — 도구 관측(즉시성)과 파일시스템 diff(Bash·MCP 포함 완전성)를 합친다. 필터는
   // servableArtifact 하나로 통일(칩=서빙 일치 — 탐색 G8), 상한·정렬은 artDiff와 같은 규칙.

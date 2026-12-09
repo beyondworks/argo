@@ -39,6 +39,8 @@ const masked = (v) => {
   }
   return maskSecrets(s);
 };
+/** 같은 가림(64KB 상한을 공백에서 자른 뒤 원문 전체를 가림)을 다른 저장 요약이 쓴다 — 업무 현황의 답변 요약(task-board.mjs answerSummary). 규칙을 한 곳에 둔다. */
+export const maskBounded = masked;
 /** 도구 입력에서 "무엇을" 하는지 한 조각 — 클로드코드의 도구 라벨처럼. 비밀은 가린 값만 돌려준다. */
 export function detailForTool(toolName, input = {}, { display = false } = {}) {
   try {

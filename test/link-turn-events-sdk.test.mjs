@@ -44,6 +44,7 @@ const srv = http.createServer((req, res) => {
     if (!(body.tools ?? []).length) return sse(res, { text: '네' }); // SDK 제목 생성 등
     if (raw.includes('[FAIL]')) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'fixture failure' } })); }
     if (raw.includes('[BASH]') && !raw.includes('tool_result')) return sse(res, { bash: 'echo STEP_SECRET_CMD' });
+    if (raw.includes('[KEY]')) return sse(res, { text: `끝 — 토큰 ghp_${'K'.repeat(36)} 확인\nMSGR: done` });
     return sse(res, { text: '네' });
   });
 });
@@ -127,4 +128,17 @@ test('팀 공간 링크 SDK 턴 — 실패 행도 고정 라벨, msg·steps 없�
   await assert.rejects(chat(ws2, 'sd', '[FAIL] LOCAL_FAIL', null, {}));
   const e2 = (await readEvents(ws2, 50)).find((x) => x.type === 'turn' && x.ok === false);
   assert.match(e2.msg, /LOCAL_FAIL/, '핀: 로컬 실패는 원문을 남긴다(재실행의 원천)');
+});
+
+// 업무 현황 답변 요약(task-answer.mjs) — SDK 성공 행에 answer(가림·메신저 판정 줄 제거), 링크 범위 턴은 없음.
+test('SDK 턴 답변 요약 — 로컬 성공 행에 answer, 팀 방 링크 행에는 없음', async () => {
+  const ws = await company();
+  await chat(ws, 'sd', '[KEY] 토큰 보여 줘', null, {});
+  const e = await turnRow(ws);
+  assert.equal(e.answer, '끝 — 토큰 sk-*** 확인', '비밀은 가리고 MSGR 판정 줄은 뺀다');
+  const ws2 = await company();
+  await chat(ws2, 'sd', '[KEY] 팀 회의록', null, { source: 'messenger', mirrorCtx: link({ space: SPACE, spaceKind: 'team' }) });
+  const t = await turnRow(ws2);
+  assert.equal('answer' in t, false);
+  assert.doesNotMatch(await rawEvents(ws2), /KKKK/);
 });
