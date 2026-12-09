@@ -1,6 +1,6 @@
 // 홈 모듈 「할 일」·「대기 작업」(유건 2026-12-08 「모듈에 '대기 작업', '할 일' 추가.」) — 엔진은 src/todos.mjs.
 // GET  → { items }  (?removed=1이면 지운 항목만 — 되돌리기용)
-// POST → 화면 api()가 POST만 쓴다. op: add·done·remove(표시만)·restore → { ok, item }
+// POST → 화면 api()가 POST만 쓴다. op: add·done·edit(준 칸만)·remove(표시만)·restore → { ok, item }
 import { listTodos, applyTodoOp } from '../../../../../src/todos.mjs';
 import { guardCompany, requestLang, csrfDenied } from '../../../../auth.mjs';
 import { apiError, apiErrorFrom } from '../../../../apimsg.mjs';

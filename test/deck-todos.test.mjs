@@ -93,7 +93,7 @@ test('지움(표시)·되살림 — GET 기본에서 빠지고 ?removed=1에 보
 test('검사 — 형식이 틀린 요청은 400 + errorCode + 사람 문구, 파일을 만들거나 바꾸지 않는다', async () => {
   const ws = 'td-bad'; await seed(ws);
   const cases = [
-    ['모르는 op', { op: 'edit' }, 'todo_op_invalid'],
+    ['모르는 op', { op: 'update' }, 'todo_op_invalid'],
     ['op 없음', { kind: 'todo', text: 'a' }, 'todo_op_invalid'],
     ['배열 본문', [], 'todo_op_invalid'],
     ['null 본문', null, 'todo_op_invalid'],
@@ -146,6 +146,46 @@ test('모르는 id — done·remove·restore 모두 404 todo_not_found, 지운 �
   await post(ws, { op: 'remove', id: item.id });
   const r = await post(ws, { op: 'done', id: item.id, done: true });
   assert.equal(r.status, 404, '지운 항목은 되살린 뒤에 끝낸다');
+});
+
+test('고치기(op edit) — 준 칸만 바뀌고 id·createdAt·done은 그대로, updatedAt만 앞으로 간다', async () => {
+  const ws = 'td-edit'; await seed(ws, { agents: ['alpha', 'beta'] });
+  const { body: { item: td } } = await post(ws, { op: 'add', kind: 'todo', text: '견적서', due: '2026-12-31' });
+  const { body: { item: q } } = await post(ws, { op: 'add', kind: 'queue', text: '조사', slug: 'alpha' });
+  await post(ws, { op: 'done', id: td.id, done: true });
+  const u0 = (await rawItems(ws)).find((x) => x.id === td.id).updatedAt;
+  const r1 = await post(ws, { op: 'edit', id: td.id, text: '  견적서 다시  ' });
+  assert.equal(r1.status, 200);
+  assert.deepEqual({ ...r1.body.item, doneAt: undefined }, { ...td, text: '견적서 다시', done: true, doneAt: undefined }, '글만 바뀐다(add 모양 그대로)');
+  assert.ok((await rawItems(ws)).find((x) => x.id === td.id).updatedAt > u0, 'updatedAt이 앞으로 간다');
+  const r2 = await post(ws, { op: 'edit', id: td.id, due: '' });
+  assert.equal('due' in r2.body.item, false, '빈 기한은 기한을 지운다');
+  assert.equal((await post(ws, { op: 'edit', id: td.id, due: '2027-01-05' })).body.item.due, '2027-01-05');
+  assert.equal((await post(ws, { op: 'edit', id: q.id, slug: 'beta' })).body.item.slug, 'beta');
+  assert.equal('slug' in (await post(ws, { op: 'edit', id: q.id, slug: null })).body.item, false, 'null 대상은 대상을 지운다');
+  // 종류에 안 맞는 칸·형식 오류·없는 항목
+  for (const [body, code, st] of [
+    [{ op: 'edit', id: td.id, slug: 'alpha' }, 'todo_bad_request', 400],
+    [{ op: 'edit', id: q.id, due: '2027-01-05' }, 'todo_bad_request', 400],
+    [{ op: 'edit', id: td.id }, 'todo_bad_request', 400],
+    [{ op: 'edit', id: td.id, text: '' }, 'todo_text_invalid', 400],
+    [{ op: 'edit', id: td.id, text: 'z'.repeat(501) }, 'todo_text_invalid', 400],
+    [{ op: 'edit', id: td.id, due: '2027-02-29' }, 'todo_due_invalid', 400],
+    [{ op: 'edit', id: q.id, slug: 'ghost' }, 'todo_agent_not_found', 400],
+    [{ op: 'edit', id: 'td_nope', text: 'a' }, 'todo_not_found', 404],
+    [{ op: 'edit', text: 'a' }, 'todo_not_found', 404],
+  ]) {
+    const r = await post(ws, body);
+    assert.equal(r.status, st, JSON.stringify(body)); assert.equal(r.body.errorCode, code, JSON.stringify(body));
+  }
+  await post(ws, { op: 'remove', id: q.id });
+  const rr = await post(ws, { op: 'edit', id: q.id, text: 'x' });
+  assert.equal(rr.status, 404, '지운 항목은 되돌린 뒤에 고친다');
+  // 같은 값으로 고치기는 쓰지 않는다
+  const before = await readFile(fileOf(ws), 'utf8'); const m0 = (await stat(fileOf(ws))).mtimeMs;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await post(ws, { op: 'edit', id: td.id, text: '견적서 다시', due: '2027-01-05' })).status, 200);
+  assert.equal(await readFile(fileOf(ws), 'utf8'), before); assert.equal((await stat(fileOf(ws))).mtimeMs, m0, '바뀐 것이 없으면 쓰지 않는다');
 });
 
 // ── ④ 상한 ─────────────────────────────────────────────────────────────
@@ -312,13 +352,26 @@ test('성질 — 시드 고정 무작위 동작 열 600개(동시 묶음 포함)
           batch.push({ body: { op: 'add', kind, text, due, slug }, expect, add: { kind, text: textOut, due: due || null, slug: slug || null } });
         } else if (r < 0.92) {
           const id = rnd() < 0.08 ? 'td_unknown' : pick(rnd, ids); used.add(id);
-          const op = pick(rnd, ['done', 'undone', 'remove', 'restore']);
+          const op = pick(rnd, ['done', 'undone', 'remove', 'restore', 'edit', 'edit']);
           const m = model.get(id);
+          if (op === 'edit') {
+            // 고치기 — text·due·slug를 각각 반반 확률로 싣는다. 서버 검사 순서(빈 본문 → 글 → 기한 → 대상 형식 → 대상 존재 → 항목 → 종류)를 모델이 그대로 따른다.
+            const body = { op: 'edit', id }; const ch = {};
+            let textOut, dueOk = true, slugOk = true;
+            if (rnd() < 0.5) { const [t, o] = pick(rnd, TEXTS); body.text = t; textOut = o; ch.text = true; }
+            if (rnd() < 0.5) { const [d, ok] = pick(rnd, DUES); body.due = d; dueOk = ok; if (d !== undefined) ch.due = true; }
+            if (rnd() < 0.5) { const [sl, ok] = pick(rnd, SLUGS); body.slug = sl; slugOk = ok; if (sl !== undefined) ch.slug = true; }
+            const expect = !Object.keys(ch).length ? 'todo_bad_request' : ch.text && textOut == null ? 'todo_text_invalid'
+              : !dueOk ? 'todo_due_invalid' : !slugOk ? 'todo_agent_not_found' : (!m || m.removed) ? 'todo_not_found'
+              : (ch.due && body.due !== '' && m.kind !== 'todo') || (ch.slug && body.slug !== '' && m.kind !== 'queue') ? 'todo_bad_request' : 'ok';
+            batch.push({ body, expect, id, op, edit: { text: ch.text ? textOut : undefined, due: ch.due ? (body.due || null) : undefined, slug: ch.slug ? (body.slug || null) : undefined } });
+            continue;
+          }
           const body = op === 'done' || op === 'undone' ? { op: 'done', id, done: op === 'done' } : { op, id };
           const expect = !m ? 'todo_not_found' : (body.op === 'done' && m.removed) ? 'todo_not_found' : 'ok';
           batch.push({ body, expect, id, op });
         } else {
-          batch.push({ body: { op: pick(rnd, ['edit', 'purge', undefined]) }, expect: 'todo_op_invalid' });
+          batch.push({ body: { op: pick(rnd, ['update', 'purge', undefined]) }, expect: 'todo_op_invalid' });
         }
       }
       const res = await Promise.all(batch.map((b) => post(ws, b.body)));
@@ -330,6 +383,7 @@ test('성질 — 시드 고정 무작위 동작 열 600개(동시 묶음 포함)
         assert.equal(r.status, 200, `${tag} ${JSON.stringify(r.body)}`);
         if (b.add) { assert.ok(!model.has(r.body.item.id), `${tag}: id 중복`); model.set(r.body.item.id, { ...b.add, done: false, removed: false }); continue; }
         const m = model.get(b.id);
+        if (b.op === 'edit') { for (const k of ['text', 'due', 'slug']) if (b.edit[k] !== undefined) m[k] = b.edit[k]; continue; }
         if (b.op === 'done') m.done = true; else if (b.op === 'undone') m.done = false; else if (b.op === 'remove') m.removed = true; else m.removed = false;
       }
       // 매 묶음 뒤 — 파일이 있으면 올바른 JSON이고, 모델과 항목 수·내용이 같다
