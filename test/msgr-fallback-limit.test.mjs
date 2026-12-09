@@ -84,7 +84,7 @@ async function turn({ codex = () => new Error('codex should not run'), chain = [
   await mkdir(paths(ws).agents, { recursive: true });
   await writeFile(join(paths(ws).agents, 'davinci.md'), '---\nname: 다빈치\nrole: 검증\nrunner: codex\n---\n검증용.\n');
   await saveRunnerCred(ws, 'codex', 'apikey', `sk-proj-${'y'.repeat(40)}`);
-  await saveRunnerCred(ws, 'claude', 'apikey', `sk-ant-api03-${'x'.repeat(80)}`); // 형식만 맞춘 가짜 — 요청은 로컬 가짜 엔드포인트로만
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'x'.repeat(80)}`); // 주간 한도는 구독(claude)의 것 — 2026-12-09 분리로 API 키는 claude-api. 형식만 맞춘 가짜, 요청은 로컬 가짜 엔드포인트로만
   globalThis.__argoFbChain = chain; globalThis.__argoFbDown = down; vendor = claude;
   const calls = [];
   globalThis.__argoFbExec = async (o) => { calls.push(o?.runner ?? o); throw codex(); };

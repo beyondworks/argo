@@ -1174,9 +1174,9 @@ const DICT = {
   'settings.runners.setupConnect': ['브라우저로 바로 연결', 'Connect via browser'],
   'settings.runners.setupHint': ['클릭하면 브라우저가 열립니다 — 로그인을 승인하면 토큰이 자동 저장됩니다 (Claude 구독 필요)', 'Opens your browser — approve the sign-in and the token is saved automatically (Claude subscription required)'],
   // 구독 연결의 과금 주체를 화면에서 밝힌다 — 앤트로픽 헬프센터 'Use the Claude Agent SDK with your Claude plan'(2026-06-16)
-  'settings.runners.subNote': ['구독으로 연결하면 사용량이 Claude 구독 한도에서 차감됩니다 (Pro·Max·Team·Enterprise 대상, 무료 플랜 제외). 한도와 무관하게 쓰려면 API 키로 연결하세요.', 'Connecting with a subscription draws usage from your Claude plan limits (Pro, Max, Team, Enterprise; not Free). Use an API key if you want usage billed separately.'],
+  'settings.runners.subNote': ['구독으로 연결하면 사용량이 Claude 구독 한도에서 차감됩니다 (Pro·Max·Team·Enterprise 대상, 무료 플랜 제외). 한도와 무관하게 쓰려면 Claude API(API 키)를 연결하세요 — 구독과 함께 연결해 둘 수 있습니다.', 'Connecting with a subscription draws usage from your Claude plan limits (Pro, Max, Team, Enterprise; not Free). Connect Claude API (API key) for usage billed separately — it can stay connected alongside the subscription.'],
   'settings.runners.setupWaiting': ['브라우저에서 로그인을 승인해 주세요 — 완료되면 자동으로 저장됩니다…', 'Approve the sign-in in your browser — it saves automatically when done…'],
-  'settings.runners.setupHosted': ['이 서버 환경에서는 브라우저 대행 연결을 쓸 수 없습니다 — 아래에 OAuth 토큰을 붙여넣거나 API 키로 연결해 주세요. (데스크톱 앱에서는 원클릭이 됩니다)', 'Browser-assisted connect is unavailable in this server environment — paste an OAuth token below or use an API key. (One-click works in the desktop app)'],
+  'settings.runners.setupHosted': ['이 서버 환경에서는 브라우저 대행 연결을 쓸 수 없습니다 — 아래에 OAuth 토큰을 붙여넣거나 Claude API(API 키)를 연결해 주세요. (데스크톱 앱에서는 원클릭이 됩니다)', 'Browser-assisted connect is unavailable in this server environment — paste an OAuth token below or connect Claude API (API key). (One-click works in the desktop app)'],
   'settings.runners.setupRetry': ['브라우저 다시 열기', 'Reopen browser'],
   'settings.runners.setupOpenLink': ['브라우저가 안 열렸나요? 이 링크로 로그인', "Browser didn't open? Sign in via this link"],
   'settings.runners.setupCodeHint': ['브라우저에서 승인하면 코드가 표시됩니다 — 그 코드를 아래에 붙여넣으세요.', 'After you approve in the browser, a code is shown — paste it below.'],
@@ -2205,7 +2205,7 @@ const DICT = {
   'deck.modelRetired': ['종료된 모델({name} 모델로 실행됨)', 'retired model (runs on {name})'],
   // 실패 코드 표(src/runners/error-class.mjs FAIL_CODES)와 1:1 — 원문({msg}) 대신 "할 일"을 먼저 보인다(불변식 C)
   'chat.fail.auth_expired': ['로그인이 만료됐거나 유효하지 않습니다 — 설정 → AI 연결에서 다시 연결해 주세요. 입력은 복원했습니다.', 'Sign-in expired or invalid — reconnect in Settings → AI connections. Your input was restored.'],
-  'chat.fail.subscription_blocked': ['구독 사용이 벤더 정책으로 차단됐습니다(로그인 문제 아님) — 설정 → AI 연결에서 API 키 방식으로 바꾸거나 다른 러너를 지정해 주세요.', 'Subscription use is blocked by the vendor (not a sign-in problem) — switch to an API key in Settings → AI connections, or assign another runner.'],
+  'chat.fail.subscription_blocked': ['구독 사용이 벤더 정책으로 차단됐습니다(로그인 문제 아님) — 설정 → AI 연결에서 Claude API(API 키)를 연결하거나(구독과 함께 연결해 둘 수 있습니다) 다른 러너를 지정해 주세요.', 'Subscription use is blocked by the vendor (not a sign-in problem) — connect Claude API (API key) in Settings → AI connections (it can stay connected alongside the subscription), or assign another runner.'],
   'chat.fail.quota': ['사용 한도 또는 잔액이 소진됐습니다 — 잠시 뒤 다시 보내거나 다른 러너를 지정해 주세요. ({msg})', 'Usage limit or balance exhausted — try again later or assign another runner. ({msg})'],
   'chat.fail.vendor_overloaded': ['AI 서비스 쪽 일시 장애입니다(과부하·연결 끊김) — 잠시 뒤 다시 보내 주세요. 입력은 복원했습니다.', 'Temporary issue on the AI service side (overloaded or dropped) — try again shortly. Your input was restored.'],
   'chat.fail.endpoint_not_found': ['엔드포인트가 404를 돌려줬습니다 — 설정 → AI 연결의 base URL·데이터 정책·프록시를 확인해 주세요. ({msg})', 'The endpoint returned 404 — check the base URL, data policy and proxy in Settings → AI connections. ({msg})'],

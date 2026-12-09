@@ -42,29 +42,29 @@ const healthPath = (ws) => join(paths(ws).root, HEALTH_FILE_NAME);
 /* ── A ─────────────────────────────────────────────────────────────── */
 test('A. 턴 전 게이트 — 인증 실패로 확정된 같은 자격은 실행 전에 authExpired로 끊는다(전 러너)', async () => {
   const ws = 'inv-a'; await company(ws);
-  await saveRunnerCred(ws, 'claude', 'apikey', KEY);
-  assert.ok(await runnerCredEnv(ws, 'claude'), '검진 기록 없음 = 통과(기본 fail-open)');
-  await markRunnerAuthFail(ws, 'claude', KEY);
+  await saveRunnerCred(ws, 'claude-api', 'apikey', KEY); // Claude 구독·API 키 분리(2026-12-09) — API 키는 claude-api 칸
+  assert.ok(await runnerCredEnv(ws, 'claude-api'), '검진 기록 없음 = 통과(기본 fail-open)');
+  await markRunnerAuthFail(ws, 'claude-api', KEY);
   const saved = JSON.parse(await readFile(healthPath(ws), 'utf8'));
-  assert.equal(saved.claude.reason, 'auth'); assert.equal(saved.claude.credHash, credHash(KEY));
-  await assert.rejects(runnerCredEnv(ws, 'claude'), (e) => e.authExpired === 'claude' && e.knownInvalid === true, '같은 자격 재발사 금지');
+  assert.equal(saved['claude-api'].reason, 'auth'); assert.equal(saved['claude-api'].credHash, credHash(KEY));
+  await assert.rejects(runnerCredEnv(ws, 'claude-api'), (e) => e.authExpired === 'claude-api' && e.knownInvalid === true, '같은 자격 재발사 금지');
   // 지문 불일치 → 통과 — 엔트리는 그대로 두고 지문만 다른 자격의 것으로 바꿔 **비교 자체**를 핀한다
   // (변이 배터리 A-1 실증: 재연결 경로는 clearHealthEntry가 엔트리를 지워 비교를 안 거치므로 그 경로로는 못 잡는다)
   const stale = JSON.parse(await readFile(healthPath(ws), 'utf8'));
-  await writeFile(healthPath(ws), JSON.stringify({ ...stale, claude: { ...stale.claude, credHash: credHash('some-other-credential') } }));
-  assert.ok(await runnerCredEnv(ws, 'claude'), '실패 기록은 다른 자격의 것 = 이 자격은 통과(지문 대조)');
+  await writeFile(healthPath(ws), JSON.stringify({ ...stale, 'claude-api': { ...stale['claude-api'], credHash: credHash('some-other-credential') } }));
+  assert.ok(await runnerCredEnv(ws, 'claude-api'), '실패 기록은 다른 자격의 것 = 이 자격은 통과(지문 대조)');
   await writeFile(healthPath(ws), JSON.stringify(stale));
-  await assert.rejects(runnerCredEnv(ws, 'claude'), (e) => e.authExpired === 'claude', '지문 일치로 되돌리면 다시 차단');
+  await assert.rejects(runnerCredEnv(ws, 'claude-api'), (e) => e.authExpired === 'claude-api', '지문 일치로 되돌리면 다시 차단');
   // 재연결(saveRunnerCred)은 엔트리를 지우므로 새 키는 게이트를 안 탄다
-  await saveRunnerCred(ws, 'claude', 'apikey', KEY + 'B');
-  assert.ok(await runnerCredEnv(ws, 'claude'), '재연결된 새 자격은 통과');
-  assert.equal(JSON.parse(await readFile(healthPath(ws), 'utf8').catch(() => '{}')).claude, undefined, '재연결 = 엔트리 삭제');
+  await saveRunnerCred(ws, 'claude-api', 'apikey', KEY + 'B');
+  assert.ok(await runnerCredEnv(ws, 'claude-api'), '재연결된 새 자격은 통과');
+  assert.equal(JSON.parse(await readFile(healthPath(ws), 'utf8').catch(() => '{}'))['claude-api'], undefined, '재연결 = 엔트리 삭제');
   // reason이 auth가 아니면(예: tier) 게이트 아님 — 인증 외 실패로 실행을 막지 않는다
-  await writeFile(healthPath(ws), JSON.stringify({ claude: { at: Date.now(), ok: false, fails: 1, reason: 'tier', credHash: credHash(KEY + 'B') } }));
-  assert.ok(await runnerCredEnv(ws, 'claude'), 'tier/credit 실패는 실행을 막지 않는다');
+  await writeFile(healthPath(ws), JSON.stringify({ 'claude-api': { at: Date.now(), ok: false, fails: 1, reason: 'tier', credHash: credHash(KEY + 'B') } }));
+  assert.ok(await runnerCredEnv(ws, 'claude-api'), 'tier/credit 실패는 실행을 막지 않는다');
   // 손상 파일 → 통과(게이트가 멀쩡한 자격을 막는 것이 최악)
   await writeFile(healthPath(ws), '{not json');
-  assert.ok(await runnerCredEnv(ws, 'claude'), '손상 = 통과');
+  assert.ok(await runnerCredEnv(ws, 'claude-api'), '손상 = 통과');
 });
 
 test('A2. applyHealthResult — 실패에 credHash를 각인하고, 판정 불가는 직전 지문을 보존한다', () => {
@@ -150,9 +150,9 @@ test('C2. surfaceRunnerFailure — 맨 프로브로 vendor/argo를 갈라 각인
   out = await surfaceRunnerFailure(Object.assign(new Error('x'), { authExpired: 'claude', knownInvalid: true }), { ...base, verifyFn: async () => { calls.verify += 1; return { ok: false }; } });
   assert.equal(calls.verify, 0); assert.equal(out.failOrigin, 'vendor');
   // ⑦ 실제 게이트 연동 — vendor 판정 뒤 runnerCredEnv가 실행 전에 끊는다(A와 C의 접점)
-  await saveRunnerCred(ws, 'claude', 'apikey', KEY);
-  await surfaceRunnerFailure(new Error(authMsg), { ...base, markFn: undefined, verifyFn: async () => ({ ok: false, reason: 'auth' }) });
-  await assert.rejects(runnerCredEnv(ws, 'claude'), (e) => e.authExpired === 'claude');
+  await saveRunnerCred(ws, 'claude-api', 'apikey', KEY);
+  await surfaceRunnerFailure(new Error(authMsg), { ...base, runner: 'claude-api', markFn: undefined, verifyFn: async () => ({ ok: false, reason: 'auth' }) });
+  await assert.rejects(runnerCredEnv(ws, 'claude-api'), (e) => e.authExpired === 'claude-api');
 });
 
 /* ── E ─────────────────────────────────────────────────────────────── */
@@ -164,7 +164,7 @@ test('E. 구독 차단은 인증 실패가 아니다 — AUTH_ERR_RE 미매칭(�
   const out = await surfaceRunnerFailure(new Error(msg), { wsId: 'inv-e', runner: 'claude', lang: 'ko', loadCredFn: async () => null });
   assert.equal(out.failCode, 'subscription_blocked'); assert.equal(out.failOrigin, 'vendor');
   assert.equal(out.authError, undefined, 'authError 표식 없음'); assert.equal(out.subscriptionBlocked, true);
-  assert.match(out.message, /API 키 방식/); assert.match(out.message, /disabled Claude subscription/, '원문 보존');
+  assert.match(out.message, /Claude API\(API 키\)/); assert.match(out.message, /disabled Claude subscription/, '원문 보존');
   assert.match(subscriptionBlockedNotice('en', 'Claude'), /not a sign-in problem/);
 });
 
@@ -289,11 +289,11 @@ test('MEDIUM-1. 오버레이 null 상태에서도 TTL 안에는 원격을 재요
 
 test('MEDIUM-4. 락 부모 디렉터리 부재에서도 save/clear가 성공하고, clear도 같은 락을 탄다', async () => {
   const ws = 'inv-m4-fresh'; // company()를 부르지 않는다 — 회사 디렉터리 부재 상태
-  await saveRunnerCred(ws, 'claude', 'apikey', KEY);
-  assert.equal((await loadRunnerCred(ws, 'claude'))?.value, KEY, '부모 없는 첫 저장 성공(종전 ENOENT 회귀)');
+  await saveRunnerCred(ws, 'claude-api', 'apikey', KEY);
+  assert.equal((await loadRunnerCred(ws, 'claude-api'))?.value, KEY, '부모 없는 첫 저장 성공(종전 ENOENT 회귀)');
   const { clearRunnerCred } = await import('../src/runners/creds.mjs');
-  await clearRunnerCred(ws, 'claude');
-  assert.equal(await loadRunnerCred(ws, 'claude'), null);
+  await clearRunnerCred(ws, 'claude-api');
+  assert.equal(await loadRunnerCred(ws, 'claude-api'), null);
   const src = await readFile(join(ROOT, 'src', 'runners', 'creds.mjs'), 'utf8');
   // 비밀 파일 쓰기 지점 전수가 같은 락 안에 있어야 한다(반쪽 잠금 금지) — 쓰기 수는 정확히(save·clear·codex 토큰 회전)
   // 락 콜백의 [시작, 끝) 구간을 중괄호 워커로 구해 모든 쓰기 오프셋이 그 합집합에 들어 있는지(fail-closed — "락 텍스트가 앞에 있기만 하면 통과"이던 핀은 쓰기만 락 밖으로 옮긴 변이에 초록, 검수 MEDIUM-4)

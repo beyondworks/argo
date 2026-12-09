@@ -1,4 +1,5 @@
 // 다시 로그인하면 데크의 "로그인 만료" 배너가 바로 걷힌다(#980 LOW-2, 2026-10-13).
+// Claude 구독·API 키 분리(2026-12-09) — claude 칸은 구독이라 시험 자격도 구독 토큰(oauth)으로 둔다.
 // 배너는 턴 기록(authLost)만 봐서, 다시 로그인해도 다음 성공 턴까지 "만료"가 남아 사용자가 "안 고쳐졌다"고 오해했다.
 // 잠그는 계약:
 //  ① 자격 저장 단일 관문(saveRunnerCred)이 저장 시각(savedAt)을 남기고, /keys(runnerStatus)는 시각만 싣는다(자격 내용은 싣지 않는다).
@@ -38,14 +39,14 @@ test('① 저장 관문이 시각을 남기고 /keys는 시각만 싣는다 — 
   const ws = 'relogin-save';
   await createCompany(ws, '다시 로그인', 'owner', null, 'ko');
   const before = Date.now();
-  await saveRunnerCred(ws, 'claude', 'apikey', CLAUDE_KEY);
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'h'.repeat(40)}`);
   const s1 = (await runnerStatus(ws)).claude.company;
   assert.equal(s1.connected, true);
   assert.match(s1.savedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/, 'ISO 시각');
   assert.ok(Date.parse(s1.savedAt) >= before, '저장한 뒤의 시각');
   assert.doesNotMatch(JSON.stringify(s1), /x{20}/, '자격 내용은 싣지 않는다(마스킹 그대로)');
   await tick();
-  await saveRunnerCred(ws, 'claude', 'apikey', CLAUDE_KEY);
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'h'.repeat(40)}`);
   const s2 = (await runnerStatus(ws)).claude.company;
   assert.ok(Date.parse(s2.savedAt) > Date.parse(s1.savedAt), '다시 저장(다시 로그인)하면 시각이 새로 바뀐다');
 });
@@ -53,12 +54,12 @@ test('① 저장 관문이 시각을 남기고 /keys는 시각만 싣는다 — 
 test('② 실제 경로 — 만료 → 다시 로그인 → 배너 걷힘 → 또 만료 → 배너 다시 뜸', async () => {
   const ws = 'relogin-flow';
   await createCompany(ws, '다시 로그인 흐름', 'owner', null, 'ko');
-  await saveRunnerCred(ws, 'claude', 'apikey', CLAUDE_KEY);
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'h'.repeat(40)}`);
   await tick();
   await appendEvent(ws, lostTurn('claude'));
   assert.deepEqual(await bannerLost(ws), ['claude'], '만료 기록 → 배너');
   await tick();
-  await saveRunnerCred(ws, 'claude', 'apikey', CLAUDE_KEY); // 설정에서 다시 연결
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'h'.repeat(40)}`); // 설정에서 다시 연결
   assert.deepEqual(await bannerLost(ws), [], '다시 로그인하면 다음 성공 턴을 기다리지 않고 걷힌다');
   await tick();
   await appendEvent(ws, lostTurn('claude'));

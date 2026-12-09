@@ -142,7 +142,9 @@ export async function detectRunners(force = false, { maxAgeMs = DETECT_CACHE_MS 
   const claudeCred = claudeCredFile || claudeCfgLogin;
   cache = {
     // authAt = 로그인 파일 수정 시각 — 파일 보관 자격만(키체인·env는 알 수 없어 없다. .claude.json은 실행마다 고쳐 써서 로그인 시각이 아니다)
-    claude: { installed: true, authed: !!(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_OAUTH_TOKEN || claudeCred), ...(claudeCredFile ? { authAt: claudeCredFile } : {}) },
+    // claude = 구독 전용(2026-12-09 분리) — 호스트 ANTHROPIC_API_KEY만으로는 구독 로그인으로 치지 않는다(독립 검수 LOW-2)
+    claude: { installed: true, authed: !!(process.env.CLAUDE_CODE_OAUTH_TOKEN || claudeCred), ...(claudeCredFile ? { authAt: claudeCredFile } : {}) },
+    'claude-api': { installed: true, authed: false }, // API 키 전용(BYOK) — 호스트 스캐빈징 없음, SDK 내장이라 항상 설치됨(독립 검수 MED-3)
     codex: { installed: !!codexV || codexManaged, authed: (!!codexV || codexManaged) && !!codexAuth, ...(codexAuth ? { authAt: codexAuth } : {}) }, // gemini와 대칭 — 관리본도 로그인 파일을 상속해 돈다
     gemini: { installed: !!geminiV || geminiManaged, authed: (!!geminiV || geminiManaged) && (!!geminiAuth || !!process.env.GEMINI_API_KEY), ...(geminiAuth ? { authAt: geminiAuth } : {}) },
     glm: { installed: true, authed: !!process.env.GLM_API_KEY },

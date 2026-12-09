@@ -32,7 +32,7 @@ import { LiveTrace, TraceSummary } from '../../turn-trace'; // 작업 과정 —
 import { mergeTraceDelta, traceQuery, fmtTraceDur } from '../../../../lib/trace-view.mjs';
 
 // 러너 표시명(폴백 안내용) — runner-connect의 RUNNER_NAMES와 동일 값(서버 RUNNERS.name 준거)
-const RUNNER_LABELS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
+const RUNNER_LABELS = { claude: 'Claude', 'claude-api': 'Claude API', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -1899,7 +1899,7 @@ function RunnerPicker({ runners, sel, onChange, disabled, compact }) {
           2026-07-26)가 지원한다. Gemini CLI엔 해당 옵션이 없고 GLM·Kimi는 SDK 호환 경로로 타 벤더
           엔드포인트에 붙어 보장되지 않으므로 그 러너를 지정하면 감춘다("설정했는데 안 먹는" 거짓 컨트롤 방지).
           자동('')일 때는 노출하되 툴팁으로 어느 러너에서 적용되는지 밝힌다. */}
-      {(sel.runner === 'claude' || sel.runner === 'codex' || !sel.runner) && (
+      {(sel.runner === 'claude' || sel.runner === 'claude-api' || sel.runner === 'codex' || !sel.runner) && (
         <select value={sel.effort ?? ''} disabled={busy} style={box}
           title={sel.runner ? t('runner.effortLabel') : t('runner.effortAutoHint')}
           aria-label={t('runner.effortLabel')}

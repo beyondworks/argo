@@ -19,7 +19,10 @@ export async function PUT(req, { params }) {
   try {
     const { ws } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
-    const { runner, type = 'apikey', value, verify } = await req.json();
+    const body = await req.json();
+    const { type = 'apikey', value, verify } = body;
+    // Claude 구독·API 키 분리(2026-12-09) — 옛 화면이 claude에 API 키를 보내면 claude-api(API 키 러너)로 저장한다. 응답 runner 칸이 실제로 저장한 러너다.
+    const runner = body.runner === 'claude' && type === 'apikey' ? 'claude-api' : body.runner;
     const meta = RUNNER_AUTH[runner];
     if (!meta) throw new Error('알 수 없는 러너');
     if (isRetiredRunner(runner)) throw new Error('더 이상 제공되지 않는 러너입니다'); // 숨김(gemini) — UI 경로는 없지만 직접 호출도 막는다(해제 DELETE는 허용)
