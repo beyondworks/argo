@@ -338,3 +338,49 @@ test('검수 낮음-8 — 기기 시계가 어긋나도 대체 사슬(C→B→A)
   const st = Object.fromEntries(D.foldDecisions(lines).map((d) => [d.what, d.status]));
   assert.deepEqual(st, { A: 'superseded', B: 'superseded', C: 'confirmed' });
 });
+
+// ── 재검수(2차) 지적 회귀 ──────────────────────────────────────────────────
+test('재검수 높음-1 — 월 한도를 넘은 회사의 대화 턴은 오류가 아니라 한도 안내로 끝난다(일지 화자 판정이 선언 전 값을 읽지 않는다)', async () => {
+  const ws = 'g-budget'; const p = paths(ws);
+  await mkdir(p.vault, { recursive: true });
+  await writeFile(p.company, JSON.stringify({ id: ws, name: 'b', budgetUsd: 1 }));
+  const { appendUsage } = await import('../src/usage.mjs');
+  await appendUsage(ws, { kind: 'chat', slug: 'x', runner: 'claude', model: 'm', usage: {}, costUsd: 5, ms: 1, billed: true });
+  const { chat } = await import('../src/chat.mjs');
+  const r = await chat(ws, 'x', '안녕');
+  assert.equal(typeof r.reply, 'string');
+});
+
+test('재검수 중간-2·낮음-4·5 — 크루가 머리말만 붙인 노트는 사용자가 고쳐 저장해도 확정이 아니고, 확인된 노트를 옛 판으로 되돌리면 확정이 아니며, 링크 절은 확정을 물려받지 않는다', async () => {
+  const ws = 'g-edit'; const p = await seed(ws);
+  const route = await import('../app/api/companies/[ws]/vault/route.js');
+  const put = (rel, content) => route.PUT(new Request('http://127.0.0.1/x', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rel, content }) }), P(ws));
+  const lay = async (q, rel) => (await S.groundQuery(ws, q)).evidence.filter((e) => e.rel === rel).map((e) => e.layer);
+  await writeFile(join(p.notes, 'forged.md'), '---\nsource: human_original\n---\n# 가격\n\n가격은 월 99만원으로 확정했다\n');
+  assert.equal((await put('notes/forged.md', '---\nsource: human_original\n---\n# 가격\n\n가격은 월 99만원으로 확정했다.\n')).status, 200);
+  assert.ok(!(await lay('가격 99만원', 'notes/forged.md')).includes('confirmed'), '위조 노트는 사용자 편집 저장으로 확정이 되지 않는다');
+  const { saveNote } = await import('../src/memory.mjs');
+  const { file } = await saveNote(ws, '회의 규칙', '회의는 30분을 넘기지 않는다', { create: true, source: 'human_original' });
+  const old = await readFile(file, 'utf8');
+  assert.equal((await put('notes/회의-규칙.md', old.replace('30분', '15분'))).status, 200);
+  assert.ok((await lay('회의 15분', 'notes/회의-규칙.md')).includes('confirmed'), '사용자가 고친 사람 원문 노트는 확정 유지');
+  await writeFile(file, old); // 크루가 옛 판으로 되돌림
+  assert.ok(!(await lay('회의 30분', 'notes/회의-규칙.md')).includes('confirmed'), '버린 옛 판은 확정이 아니다');
+  await writeFile(file, old.replace('30분', '15분') + '\n## 관련\n- [[가격은 무료로 확정]]\n');
+  const linkHits = (await S.groundQuery(ws, '가격 무료 확정')).evidence.filter((e) => e.rel === 'notes/회의-규칙.md' && e.quote.includes('관련'));
+  assert.ok(linkHits.every((e) => e.layer !== 'confirmed'), '링크 절은 확정이 아니다');
+});
+
+test('재검수 중간-3 — 괄호로 감싼 사용자 줄은 자리표시가 아니고, 프로필을 읽지 못하면 덮지 않고 실패한다', async () => {
+  assert.equal(D.profileInsert('# t\n\n## 금지\n(주말·밤 10시 뒤에는 연락하지 말 것)\n', '금지', 'x'), '# t\n\n## 금지\n(주말·밤 10시 뒤에는 연락하지 말 것)\n- x\n');
+  if (process.platform === 'win32' || process.getuid?.() === 0) return; // 권한 비트로 읽기 오류를 만들 수 없는 환경
+  const ws = 'g-perm'; const p = await seed(ws);
+  const f = join(p.vault, 'notes', '사장-프로필.md');
+  await writeFile(f, '# 프로필\n\n## 결정\n- 사용자가 쓴 소중한 줄\n');
+  const a = await D.proposeDecision(ws, { slug: 'a', section: '결정', what: '새 결정' });
+  const { chmod } = await import('node:fs/promises');
+  await chmod(f, 0o000);
+  try { await assert.rejects(D.decide(ws, { op: 'approve', id: a.item.id })); }
+  finally { await chmod(f, 0o644); }
+  assert.match(await readFile(f, 'utf8'), /사용자가 쓴 소중한 줄/);
+});

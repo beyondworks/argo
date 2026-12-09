@@ -217,7 +217,8 @@ export async function groundQuery(wsId, question, { includeRaw = false, includeS
   const human = await loadHuman(wsId);
   const docs = raw.rows.map(({ claimLine, claimHuman, bodyHash, ...r }) => {
     if (claimLine && human.has(r.rel, r.text.replace(/^지시:\s*/, ''))) return { kind: 'doc', ...r, layer: 'confirmed', source: 'human_original', status: 'active' };
-    if (claimHuman && bodyHash && human.hasHash(r.rel, bodyHash) && r.layer !== 'raw') return { kind: 'doc', ...r, layer: 'confirmed', source: 'human_original' };
+    // 링크 절(## 근거·## 관련)은 해시에 들지 않으므로 문서 확정을 물려받지 않는다(재검수 낮음-5)
+    if (claimHuman && bodyHash && human.hasHash(r.rel, bodyHash) && r.layer !== 'raw' && !/^## (근거|관련)(\s|$)/.test(r.text)) return { kind: 'doc', ...r, layer: 'confirmed', source: 'human_original' };
     return { kind: 'doc', ...r };
   });
   const { items } = await listDecisions(wsId, { status: 'all' });

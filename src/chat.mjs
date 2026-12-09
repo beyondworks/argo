@@ -1632,7 +1632,9 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   const journalWrite = (reply, label) => (!ownerSolo && !linkOrg && (dmTurn || journal?.off || String(journal?.tag ?? '').startsWith('org-')) ? null
     : saveHandover(wsId, agentSlug, ownerSolo && typeof journal?.text === 'string' ? journal.text : userMsg, reply, label, { tag: ownerSolo ? (mirrorCtx.orgId ? msgrJournal(mirrorCtx.orgId, mirrorCtx.channelId).tag : '') : journal?.tag ?? '', said: journalSaidBy() }));
   // 일지 「지시:」(사람 원문)는 사용자가 직접 시킨 대화 턴만 — 위임·루틴·작업·회의·데크 제안 턴은 「요청:」(그라운드 검수 높음-2). ownerDirect는 아래에서 정해진다(이 함수는 턴 끝에 불린다).
-  const journalSaidBy = () => (ownerDirect && (source == null || source === 'chat') ? 'user' : 'other');
+  // ownerDirect(아래 선언)를 읽지 않고 같은 함수를 직접 부른다 — 한도 초과 턴은 그 선언 전에 일지를 써서 TDZ로 턴이 죽었다(재검수 높음-1).
+  // 메신저 주인 혼자 1:1(ownerSolo)은 주인의 말이다(재검수 낮음-7: source 'messenger'라 「요청:」으로 빠지던 것).
+  const journalSaidBy = () => (ownerSolo || (ownerDirectTurn({ from, notOwnerDirect, mirrorCtx }) && (source == null || source === 'chat')) ? 'user' : 'other');
   // 상태 파일(chats/<slug>.status.json)에 남길 턴 출처 — 회의실은 source==='room'인 상태만 실시간 표시에 채택한다(#393 검수 MEDIUM-2)
   const turnSource = source ?? (from ? 'delegate' : 'chat');
   const traceRec = __turnControl?.trace ?? createTrace({ wsId, slug: agentSlug, source: turnSource, persist: false }); // chat()이 늘 만든다 — 없으면 보기 전용(저장 안 함)

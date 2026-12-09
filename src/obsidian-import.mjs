@@ -311,7 +311,7 @@ async function runImport(wsId, src, { dryRun }) {
     claim(target);
     const tRel = target === join(p.vault, ...vaultRel.split('/')) ? vaultRel : target.slice(p.vault.length + 1).split(sep).join('/');
     plan.push({ ...e, dest, isMd, target, targetRel: `vault/${tRel}`, bookKey: e.rel });
-    (isMd ? mapNote(e.rel, vaultRel.replace(/\.md$/i, '')) : mapAtt(e.rel, vaultRel));
+    (isMd ? mapNote(e.rel, tRel.replace(/\.md$/i, '')) : mapAtt(e.rel, tRel)); // 실제로 놓는 자리로 링크(재검수 낮음-6)
   }
 
   const counts = {

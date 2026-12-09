@@ -317,7 +317,7 @@ export async function saveNote(wsId, title, content, { merge = false, create = f
   const ground = groundEnabled() && SOURCES.includes(source) ? `source: ${source}\nsaid_at: ${new Date().toISOString()}\n` : '';
   await writeJsonAtomic(file, `---\nupdated: ${localDay()}\n${ground}---\n# ${title.trim()}\n\n${cur.body.trim()}\n${renderLinkSections(links)}`);
   if (ground && source === 'human_original') { // 사용자가 화면에서 쓴 노트 — 본문 해시를 사람 원문으로 기록(그라운드 확정 층의 근거)
-    await recordHuman(wsId, `notes/${slug}.md`, noteBody(await readFile(file, 'utf8'))).catch((e) => console.error('[argo] 사람 원문 기록 실패:', e?.message ?? e));
+    await recordHuman(wsId, `notes/${slug}.md`, noteBody(await readFile(file, 'utf8')), 'doc').catch((e) => console.error('[argo] 사람 원문 기록 실패:', e?.message ?? e));
   }
   const linked = await autoLink(wsId, file);
   return { file, linked };

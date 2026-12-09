@@ -159,7 +159,7 @@ export function profileInsert(md, section, text) {
   const lines = String(md).replace(/\n+$/, '').split('\n'); const r = sectionRange(lines, section);
   if (!r) return `${lines.join('\n')}\n\n## ${section}\n- ${text}\n`;
   const body = lines.slice(r[0] + 1, r[1]);
-  const ph = body.findIndex((l) => /^\(.*\)$/.test(l.trim()));
+  const ph = body.findIndex((l) => l.trim() === '(아직 없음)'); // 정확히 이 자리표시만 — 괄호로 감싼 사용자 줄은 바꾸지 않는다(재검수 중간-3a)
   if (ph >= 0 && body.every((l, i) => i === ph || !l.trim())) { lines[r[0] + 1 + ph] = `- ${text}`; return `${lines.join('\n')}\n`; }
   let last = r[1] - 1; while (last > r[0] && !lines[last].trim()) last--;
   lines.splice(last + 1, 0, `- ${text}`);
@@ -180,7 +180,10 @@ export function profileRemove(md, section, text) {
 const profileFile = (wsId) => join(paths(wsId).vault, ...BOSS_PROFILE_REL.split('/'));
 async function readProfile(wsId) {
   try { return await readText(profileFile(wsId), 'utf8'); }
-  catch { await writeBossProfile(wsId, []); return readText(profileFile(wsId), 'utf8'); } // 아직 없으면 기본 틀(세 절)부터
+  catch (e) {
+    if (e?.code !== 'ENOENT') throw e; // 권한·잠김 같은 읽기 오류에 빈 틀로 덮으면 사용자 줄을 잃는다(재검수 중간-3b) — 그대로 실패
+    await writeBossProfile(wsId, []); return readText(profileFile(wsId), 'utf8'); // 아직 없으면 기본 틀(세 절)부터
+  }
 }
 
 /** 상태가 바뀐 결정의 프로필 줄만 고친다 — 확정이 아니게 된 결정은 그 승인이 넣은 줄만 빼고, 확정이 된 결정은 넣은 줄을 다시 넣는다. */

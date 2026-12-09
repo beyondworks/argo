@@ -19,12 +19,13 @@ export const textHash = (text) => createHash('sha256').update(norm(String(text ?
 const key = (rel, h) => `${String(rel).replace(/\\/g, '/')}\u0000${h}`;
 
 /** 사람 원문 한 건 기록 — rel은 vault 기준 경로, text는 그 파일에서 다시 찾을 글(일지 지시 줄의 본문 또는 노트 본문). */
-export async function recordHuman(wsId, rel, text) {
+/** kind: 'line'(일지 지시 줄 — 그 파일에 쌓인다) · 'doc'(노트 본문 — 경로마다 마지막 판만 인정, 재검수 낮음-4: 사용자가 고쳐 버린 옛 판으로 되돌려도 확정이 아니다). */
+export async function recordHuman(wsId, rel, text, kind = 'line') {
   if (!String(text ?? '').trim()) return;
   const dev = deviceSlug(await getDeviceId().catch(() => 'device'));
   const dir = groundDir(wsId);
   await mkdir(dir, { recursive: true });
-  await appendFile(join(dir, `human.${dev}.jsonl`), `${JSON.stringify({ at: Date.now(), rel: String(rel).replace(/\\/g, '/'), h: textHash(text) })}\n`, { mode: 0o600 });
+  await appendFile(join(dir, `human.${dev}.jsonl`), `${JSON.stringify({ at: Date.now(), rel: String(rel).replace(/\\/g, '/'), h: textHash(text), ...(kind === 'doc' ? { k: 'doc' } : {}) })}\n`, { mode: 0o600 });
 }
 
 /** 기록 전부 → 판정 함수. has(rel, text) = 그 파일의 그 글이 사람 원문으로 기록됐는가. */
@@ -32,11 +33,22 @@ export async function loadHuman(wsId) {
   const dir = groundDir(wsId);
   const names = await readdir(dir).then((n) => n.filter((x) => FILE_RE.test(x)), () => []);
   const set = new Set();
+  const docLast = new Map(); // rel → { at, h } — 노트 본문은 마지막 판만
   for (const n of names) {
     for (const l of (await readFile(join(dir, n), 'utf8').catch(() => '')).split('\n')) {
       if (!l.trim()) continue;
-      try { const r = JSON.parse(l); if (typeof r?.rel === 'string' && typeof r?.h === 'string') set.add(key(r.rel, r.h)); } catch { /* 반쯤 쓴 줄 */ }
+      try {
+        const r = JSON.parse(l);
+        if (typeof r?.rel !== 'string' || typeof r?.h !== 'string') continue;
+        if (r.k === 'doc') { const cur = docLast.get(r.rel); if (!cur || (r.at ?? 0) >= cur.at) docLast.set(r.rel, { at: r.at ?? 0, h: r.h }); }
+        else set.add(key(r.rel, r.h));
+      } catch { /* 반쯤 쓴 줄 */ }
     }
   }
-  return { has: (rel, text) => set.has(key(rel, textHash(text))), hasHash: (rel, h) => set.has(key(rel, h)), size: set.size };
+  const relNorm = (rel) => String(rel).replace(/\\/g, '/');
+  return {
+    has: (rel, text) => set.has(key(rel, textHash(text))), // 일지 지시 줄
+    hasHash: (rel, h) => docLast.get(relNorm(rel))?.h === h, // 노트 본문(마지막 판)
+    size: set.size + docLast.size,
+  };
 }
