@@ -40,6 +40,10 @@ test('줄 층 — 일지의 「지시:」 줄만 확정(사람 원문), 다른 �
   assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '지시:   '), null);
   assert.equal(G.lineLayer('journal/2026-W49.md', '지시: x'), null, '주간 요약 안의 지시 줄은 크루가 옮긴 글');
   assert.equal(G.lineLayer('notes/a.md', '지시: x'), null);
+  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**사용자**: 다음 주까지 시안 3개')?.text, '다음 주까지 시안 3개', '회의록의 사용자 발언은 확정');
+  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**사장**: 옛 표기')?.layer, 'confirmed', '옛 회의록 화자 표기');
+  assert.equal(G.lineLayer('journal/2026-12-09-회의록-1430.md', '**알파**: 크루 발언'), null);
+  assert.equal(G.lineLayer('journal/2026-12-09-alpha.md', '**사용자**: 일지에는 이 모양이 없다'), null);
 });
 
 test('표시 층 — 크루가 올린 결정은 확정 문서 안이어도 [후보], 사람 원문 결정·다른 종류는 그대로(그라운드 shown_layer 사례)', () => {

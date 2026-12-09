@@ -79,7 +79,7 @@ export async function POST(req, { params }) {
       return Response.json({ error: '제목과 내용이 필요합니다' }, { status: 400 });
     }
     // 신규 작성 — 슬러그 충돌 시 기존 노트를 덮지 않고 접미 번호로 분리 저장(기억 유실 방지).
-    const { file, linked } = await saveNote(ws, title, content, { create: true });
+    const { file, linked } = await saveNote(ws, title, content, { create: true, source: 'human_original' }); // 그라운드 — 사용자가 화면에서 쓴 노트는 확정 층
     return Response.json({ rel: relative(paths(ws).vault, file), linked });
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });

@@ -83,7 +83,10 @@ export function docLayer(rel, fm = {}) {
 export function lineLayer(rel, line) {
   const r = String(rel ?? '');
   if (!/^journal\/\d{4}-\d{2}-\d{2}-[^/]*\.md$/.test(r)) return null;
-  const m = String(line ?? '').match(/^지시:\s*(.+)$/);
+  // 회의록(journal/<날짜>-회의록-<시각>.md, room.mjs)의 사용자 발언 줄 「**사용자**: …」(옛 기록은 「**사장**: …」)도 사람 원문이다
+  const m = /^journal\/\d{4}-\d{2}-\d{2}-회의록-/.test(r)
+    ? String(line ?? '').match(/^\*\*(?:사용자|사장)\*\*:\s*(.+)$/)
+    : String(line ?? '').match(/^지시:\s*(.+)$/);
   if (!m || !m[1].trim()) return null;
   return { layer: 'confirmed', source: 'human_original', text: m[1].trim() };
 }
