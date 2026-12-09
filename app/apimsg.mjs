@@ -98,6 +98,13 @@ export const API_MSG = {
   trash_item_gone: { status: 404, ko: '이미 복구했거나 지운 대화예요 — 목록을 다시 불러왔어요', en: 'That conversation was already restored or deleted — the list was refreshed' },
   trash_bad_request: { status: 400, ko: '어떤 대화인지 알 수 없어요', en: 'Could not tell which conversation' },
   trash_failed: { status: 500, ko: '보관함 작업을 마치지 못했습니다 — 잠시 뒤 다시 시도해 주세요', en: "Couldn't finish that — please try again shortly" },
+  // 아티팩트(app/api/companies/[ws]/artifacts — src/artifact-list.mjs). 폴더·휴지통은 표지일 뿐 원본 파일은 그대로다
+  artifact_folder_name_invalid: { status: 400, ko: '폴더 이름은 1~60자이고 / 와 \\ 를 쓸 수 없어요', en: 'Folder names are 1–60 characters and cannot contain / or \\' },
+  artifact_folder_limit: { status: 409, ko: '폴더는 200개까지 만들 수 있어요', en: 'You can create up to 200 folders' },
+  artifact_folder_unknown: { status: 404, ko: '그 폴더가 없어요 — 목록을 다시 불러와 주세요', en: 'That folder does not exist — reload the list' },
+  artifact_patch_invalid: { status: 400, ko: '바꿀 파일(최대 500개)과 폴더 또는 휴지통 값을 보내 주세요', en: 'Send the files to change (up to 500) and a folder or trash value' },
+  artifact_cursor_invalid: { status: 400, ko: '목록 위치 값이 올바르지 않아요 — 처음부터 다시 불러와 주세요', en: 'Invalid list position — reload from the start' },
+  artifact_failed: { status: 500, ko: '아티팩트 작업을 마치지 못했습니다 — 잠시 뒤 다시 시도해 주세요', en: "Couldn't finish that — please try again shortly" },
   // 첨부 업로드(app/api/companies/[ws]/chat/upload — 한도는 app/lib/upload-limit.mjs 한 곳)
   upload_too_large: { status: 413, ko: '파일은 하나에 10MB까지 첨부할 수 있어요', en: 'Each file can be up to 10MB' },
   company_load_failed: { status: 500, ko: '회사 정보를 불러오지 못했습니다 — 잠시 후 다시 시도해 주세요', en: "Couldn't load the company — please try again shortly" },
