@@ -13,7 +13,8 @@ import { loadConnections, updateConnection, updateAgentBot } from './connections
 import { chat } from './chat.mjs';
 import { loadThread, appendTurn, appendSharedNote, turnScope, scopeKey, scopedSession } from './thread.mjs';
 import { resolveWithFollowUp } from './approval-actions.mjs';
-import { setApprovalMeta, approvalPlainText, approvalCommandLabel } from './approvals.mjs';
+import { setApprovalMeta, approvalPlainText, approvalCommandLabel, loadApprovals } from './approvals.mjs';
+import { isSleeping, SLEEP_DEFERRABLE, deferredEntry, deferNotice, hasDeferred, takeDeferred, restoreDeferred, sleepSummaryText } from './sleep.mjs'; // 잠자기(B-4) — 텔레그램·슬랙 알림을 미뤘다가 깨면 한 통으로
 import { onNotify, emitNotify } from './notify.mjs'; // emitNotify = 장시간 작업 완료 통지(잡 핸들러)
 import { daemonLease } from './lock.mjs';
 import { isCloudLeader, setClaimTokens, tokenOwnership, deviceLabel, standbyIdle } from './sync.mjs';
@@ -735,8 +736,11 @@ function startInboxWatcher(wsId) {
             const agents = await listAgents(wsId).catch(() => []);
             // 폴백 체인 정본(resolveTelegramDest)으로 통일 — primary가 이미 기본 크루라 동작은
             // 기존(기본 크루 봇까지)과 같고, 판정 사본만 제거된다(H2 배치에서 결재·브리핑과 단일화).
-            const d = resolveTelegramDest(cfg, 'inbox', defaultCrew(agents, cfg)?.slug, agents, { widen: false });
-            if (d) {
+            const inboxSlug = defaultCrew(agents, cfg)?.slug;
+            const d = resolveTelegramDest(cfg, 'inbox', inboxSlug, agents, { widen: false });
+            // 잠자기(B-4) — 보고 알림만 미룬다(처리 턴은 이미 끝났다). 깨면 요약 한 통에 들어간다
+            if (d && isSleeping(await loadCompany(wsId).catch(() => null))) await deferNotice(wsId, deferredEntry({ type: 'inbox', slug: inboxSlug, file: safe }));
+            else if (d) {
               await sendTgReply(d.token, d.chatId, wsId, pick(`[받은 서류함] ${safe}\n\n${reply}`, `[Inbox] ${safe}\n\n${reply}`, lang)).catch(() => {});
             }
           } catch (e) {
@@ -903,6 +907,8 @@ export async function sendRoutineNotification(event, kind, { pushMsgr = msgrPush
 
 const MSGR_PUSH_TYPES = new Set([...channelSendsKinds('msgr'), 'approval_resolved', 'approval_followup']); // 카드 상태 갱신·후속 보고는 결재의 일부(음소거 대상 아님)
 async function pushEvent(event, { pushMsgr = msgrPush, notifyMsgr = msgrNotifyPush } = {}) {
+  // 잠자기에서 깬 뒤 아직 못 보낸 요약이 있으면 새 알림보다 먼저(틱을 기다리지 않는 게으른 확인 — 파일이 없으면 stat 1회뿐)
+  if (event?.wsId && hasDeferred(event.wsId)) await flushSleepSummary(event.wsId).catch((e) => console.error('[argo] 잠자기 요약 실패:', e?.message ?? e));
   if (event.type === 'routine' && event.routine?.notifications !== undefined) {
     const { normalizeRoutineNotifications } = await import('./routine-notifications.mjs');
     const selection = normalizeRoutineNotifications(event.routine.notifications);
@@ -913,11 +919,16 @@ async function pushEvent(event, { pushMsgr = msgrPush, notifyMsgr = msgrNotifyPu
       const routine = { ...event.routine }; delete routine.notifications;
       originSent = await pushMsgr({ ...event, routine }).catch((e) => { console.error('[argo] routine origin delivery failed:', e?.name ?? 'Error'); return false; });
     }
+    // 잠자기 — 텔레그램·슬랙 알림만 미룬다(메신저 목적지는 메신저 제품 쪽이라 그대로). 미룬 채널은 결과 기록에 'deferred'로 남는다.
+    const asleep = isSleeping(await loadCompany(event.wsId).catch(() => null));
+    const held = asleep ? selection.channels.filter((k) => k !== 'msgr') : [];
+    if (held.length) await deferNotice(event.wsId, deferredEntry(event, Date.now(), { channels: held }));
     const results = await Promise.all(selection.channels.map(async (kind) => ({ kind,
-      ...(kind === 'msgr' && originSent && selection.msgr.orgId === origin.orgId && selection.msgr.channelId === origin.channelId
-        ? { status: 'sent' } : await sendRoutineNotification(event, kind, { pushMsgr })),
+      ...(held.includes(kind) ? { status: 'deferred' }
+        : kind === 'msgr' && originSent && selection.msgr.orgId === origin.orgId && selection.msgr.channelId === origin.channelId
+          ? { status: 'sent' } : await sendRoutineNotification(event, kind, { pushMsgr })),
     })));
-    for (const result of results) if (!['sent', 'muted', 'not_selected'].includes(result.status)) console.error(`[argo] routine notification ${result.kind}: ${result.status} (${event.wsId}/${event.routine.id})`);
+    for (const result of results) if (!['sent', 'muted', 'not_selected', 'deferred'].includes(result.status)) console.error(`[argo] routine notification ${result.kind}: ${result.status} (${event.wsId}/${event.routine.id})`);
     const { recordRoutineNotificationDelivery } = await import('./routines.mjs');
     await recordRoutineNotificationDelivery(event.wsId, event.routine.id, event.runAt ?? event.routine.lastRun, results, event.phase ?? (event.ok === false ? 'failed' : 'result'));
     return results;
@@ -996,6 +1007,12 @@ async function pushEvent(event, { pushMsgr = msgrPush, notifyMsgr = msgrNotifyPu
     if (!bot?.token) return; // 상대가 봇이 없으면 위임 결과는 A의 답에 통합돼 있으니 생략
     await sendTgReply(bot.token, ctx.chatId, event.wsId, pick(`(${event.fromName}의 요청: ${String(event.task).replace(/\s+/g, ' ').slice(0, 80)})\n\n${event.reply}`, `(${event.fromName}'s request: ${String(event.task).replace(/\s+/g, ' ').slice(0, 80)})\n\n${event.reply}`, lang))
       .catch((e) => console.error('[argo] 위임 미러 실패:', e.message));
+    return;
+  }
+  // 잠자기(B-4) — 여기서부터는 텔레그램·슬랙 배달이다. 자는 중이면 보내지 않고 미룬 목록에 넣는다(깨면 flushSleepSummary가 한 통으로).
+  // 메신저 1:1 알림(위 notifyMsgr)·결재 후속·카드 정리·위임 미러는 위에서 이미 끝났다 — 미루지 않는다.
+  if (SLEEP_DEFERRABLE.includes(event.type) && isSleeping(companyForLang)) {
+    await deferNotice(event.wsId, deferredEntry(event));
     return;
   }
   // 채널별 알림 선택 — 판정 정본은 channel-events.mjs. 텔레그램은 목적지 판정이
@@ -1109,6 +1126,53 @@ async function pushEvent(event, { pushMsgr = msgrPush, notifyMsgr = msgrNotifyPu
   }
 }
 
+/** 잠자기에서 깼으면 미룬 알림을 요약 한 통으로 보낸다(B-4). 부르는 곳: 깨우기 POST(즉시)·pushEvent 머리(게으른 확인)·게이트웨이 10초 틱(until이 지나 저절로 깬 경우).
+    한 번만: 미룬 목록은 takeDeferred가 잠금 안에서 파일째 꺼내 비우므로 같은 항목이 두 요약에 들어가지 않는다.
+    목적지: 항목마다 원래 갔을 곳과 같은 판정(텔레그램 resolveTelegramDest — 음소거 포함, 슬랙 channelSends)으로 나누고, 채널마다 그 채널 몫만 한 통.
+    실패: 보내기 전 단계(설정 읽기)에서 실패했거나, 보내려던 채널이 **전부** 실패하면 되돌려 넣는다(다음 틱·다음 알림이 다시). 한 채널이라도 나갔으면 되돌리지 않는다(두 번 요약 금지).
+    갈 곳이 없는 항목은 버린다(앱 활동·대화에는 남아 있다).
+    알려진 창: 잠자기 판정 직후 깨우기가 먼저 끝나면 그 알림은 다음 확인 때 한 건짜리 요약으로 따로 간다(잃지도 겹치지도 않는다).
+    반환 { status: 'sleeping'|'empty'|'sent'|'no_channel'|'failed', count, telegram, slack } */
+export async function flushSleepSummary(wsId) {
+  if (!hasDeferred(wsId)) return { status: 'empty', count: 0 };
+  const co = await loadCompany(wsId).catch(() => null); // 항상 지금 값 — 틱이 들고 있던 10초 전 사본으로 판정하면 그사이 다시 잠든 것을 못 본다
+  if (!co || isSleeping(co)) return { status: 'sleeping', count: 0 };
+  const taken = await takeDeferred(wsId);
+  const count = taken.items.length + taken.dropped;
+  if (!count) return { status: 'empty', count: 0 };
+  let all, agents, approvals;
+  try {
+    [all, agents, approvals] = await Promise.all([loadConnections(wsId), listAgents(wsId).catch(() => []), loadApprovals(wsId).catch(() => null)]);
+  } catch (e) {
+    await restoreDeferred(wsId, taken).catch(() => {}); // 아무 데도 안 나갔다 — 다음 확인 때 다시
+    throw e;
+  }
+  const lang = co.lang === 'en' ? 'en' : 'ko';
+  const names = Object.fromEntries(agents.map((a) => [a.slug, a.name]));
+  const pending = approvals ? new Set(approvals.filter((a) => a.status === 'pending').map((a) => a.id)) : null;
+  const wants = (it, kind) => !it.channels || it.channels.includes(kind);
+  // 텔레그램 — 갈 곳이 있는 항목만, 목적지는 그중 첫 항목의 것(한 통)
+  let tgDest = null; const tgItems = [];
+  for (const it of taken.items) {
+    if (!wants(it, 'telegram')) continue;
+    const d = resolveTelegramDest(all.telegram, it.type, it.slug, agents, { widen: it.type === 'approval' });
+    if (!d) continue;
+    tgDest ??= d; tgItems.push(it);
+  }
+  const s = all.slack;
+  const slackItems = s?.token && s.channel ? taken.items.filter((it) => wants(it, 'slack') && channelSends('slack', s, it.type)) : [];
+  const sends = [];
+  // 한 메시지로(HTML 변환·조각 나누기 없이) — 실패를 알아야 되돌릴 수 있다(sendTgReply는 실패를 삼킨다). 요약은 30줄 상한이라 4000자 안
+  if (tgDest) sends.push(tg(tgDest.token, 'sendMessage', { chat_id: tgDest.chatId, text: sleepSummaryText({ items: tgItems, dropped: taken.dropped }, { lang, names, pending }).slice(0, 4000), link_preview_options: { is_disabled: true } }).then(() => true, (e) => { console.error('[argo] 잠자기 요약 텔레그램 실패:', e.message); return false; }));
+  if (slackItems.length) sends.push(slackApi(s.token, 'chat.postMessage', { channel: s.channel, text: clip(sleepSummaryText({ items: slackItems, dropped: tgDest ? 0 : taken.dropped }, { lang, names, pending })) }).then(() => true, (e) => { console.error('[argo] 잠자기 요약 슬랙 실패:', e.message); return false; }));
+  if (!sends.length) { console.log(`[argo] 잠자기 요약(${wsId}): 보낼 채널 없음 — ${count}건은 앱 활동에만`); return { status: 'no_channel', count, telegram: false, slack: false }; }
+  const ok = await Promise.all(sends);
+  const telegram = tgDest ? ok[0] : false;
+  const slack = slackItems.length ? ok[ok.length - 1] : false;
+  if (!ok.some(Boolean)) { await restoreDeferred(wsId, taken).catch(() => {}); return { status: 'failed', count, telegram, slack }; }
+  return { status: 'sent', count, telegram, slack };
+}
+
 // 테스트 전용 — pushEvent는 onNotify로만 배선되는 내부 함수라 행동 테스트가 태울 이음매가 없었다.
 // 소스 문자열 단언은 배선의 존재만 보고 분기 실행을 못 본다(변이 실측: 호출을 `null &&`로 죽여도 초록)
 // — 실행 게이트는 이 훅으로 fetch를 가로채 실제 발송을 검증한다(gateway.test.mjs).
@@ -1170,6 +1234,7 @@ export function ensureGateway() {
   const running = new Map();  // 폴러(클라우드 리더 전용) — `${wsId}:${kind}` → { stop, key }
   const drainers = new Map(); // 큐 드레인 워커(리더 무관·프로세스 리스만) — `${wsId}:${queueKey}` → stop
   const notificationTicks = new Map();
+  const sleepFlushing = new Set(); // 잠자기 요약을 보내는 중인 회사(틱 중복 방지)
   // 푸시는 이벤트가 난 워커가 직접 보낸다(1회 발생 = 1회 발송, 충돌 없음). 리더 단일화는 폴러에만.
   onNotify(pushEvent);
   let wasLeader = false;
@@ -1206,6 +1271,13 @@ export function ensureGateway() {
     // separate from the executing crew's Messenger bridge (which may be off or
     // hosted by someone else). SQL claims prevent two devices sending one row.
     // 확정 무료 = 이 기기에서만(2026-10-19) — 팀 메신저(알림·자동 켜기·브리지)는 Pro 전용이라 클라우드 호출을 하지 않는다. 텔레그램·슬랙은 이 기기에서 직접 돈다.
+    // 잠자기 요약(B-4) — until이 지나 저절로 깬 회사의 미룬 알림. 이미 도는 10초 틱에 얹는다(새 타이머·쓰기 없음):
+    // 미룬 파일이 없으면 existsSync 1회로 끝, 자는 중이면 c.sleep(listCompanies가 이미 읽은 company.json)만 본다. 보낼 때만 파일 1개 지움.
+    for (const [c] of loaded) {
+      if (!hasDeferred(c.id) || isSleeping(c) || sleepFlushing.has(c.id)) continue;
+      sleepFlushing.add(c.id); // 기다리지 않는다 — 느린 발송이 다른 회사의 틱을 막지 않게. 같은 회사는 한 번에 하나
+      flushSleepSummary(c.id).catch((e) => console.error(`[argo] 잠자기 요약 실패(${c.id}):`, e?.message ?? e)).finally(() => sleepFlushing.delete(c.id));
+    }
     const msgrCloud = !planIsFreeLocal();
     for (const [c] of loaded) {
       const previous = notificationTicks.get(c.id);

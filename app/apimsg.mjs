@@ -76,6 +76,10 @@ export const API_MSG = {
   // 회사 기본 모델(PUT defaultModel, 2026-12-08) — 기본 러너의 모델 목록 밖 id·기본 러너 없이 모델만 고른 경우
   company_default_model_invalid: { status: 400, ko: '기본 러너에서 쓸 수 없는 모델입니다 — 목록에서 다시 골라 주세요', en: 'That model is not available on the default runner — pick one from the list' },
   company_default_model_no_runner: { status: 400, ko: '기본 모델을 고르려면 먼저 기본 러너를 골라 주세요', en: 'Pick a default runner before choosing a default model' },
+  // 잠자기(POST /api/companies/[ws]/sleep, src/sleep.mjs parseSleepBody)
+  sleep_invalid: { status: 400, ko: 'sleeping은 true 또는 false여야 합니다', en: 'sleeping must be true or false' },
+  sleep_until_invalid: { status: 400, ko: '깨울 시각은 지금 이후 30일 안이어야 합니다', en: 'The wake time must be in the future and within 30 days' },
+  suggestion_dismiss_invalid: { status: 400, ko: '숨길 제안 id가 올바르지 않습니다', en: 'Invalid suggestion id to dismiss' },
   vault_bad_request: { status: 400, ko: 'rel·content가 필요합니다', en: 'rel and content are required' },
   vault_note_only: { status: 400, ko: '주제 노트만 수정할 수 있습니다', en: 'Only topic notes can be edited' },
   vault_doc_not_found: { status: 404, ko: '문서를 찾을 수 없습니다', en: 'Document not found' },
@@ -97,6 +101,15 @@ export const API_MSG = {
   // 첨부 업로드(app/api/companies/[ws]/chat/upload — 한도는 app/lib/upload-limit.mjs 한 곳)
   upload_too_large: { status: 413, ko: '파일은 하나에 10MB까지 첨부할 수 있어요', en: 'Each file can be up to 10MB' },
   company_load_failed: { status: 500, ko: '회사 정보를 불러오지 못했습니다 — 잠시 후 다시 시도해 주세요', en: "Couldn't load the company — please try again shortly" },
+  // 메일 보내기·영구 삭제 1회용 확인(src/mail-confirm.mjs) — 메일 라우트는 error에 코드(confirm_*)를, message에 이 문구를 싣는다
+  mail_confirm_required: { status: 403, ko: '보내기·영구 삭제는 먼저 확인을 받아야 합니다 — 다시 시도해 주세요', en: 'Sending or permanently deleting needs a confirmation first — try again' },
+  mail_confirm_invalid: { status: 403, ko: '확인이 올바르지 않습니다 — 다시 확인해 주세요', en: 'The confirmation is not valid — confirm again' },
+  mail_confirm_used: { status: 409, ko: '이미 쓴 확인입니다 — 같은 메일이 두 번 나가지 않게 다시 확인해 주세요', en: 'This confirmation was already used — confirm again so nothing is sent twice' },
+  mail_confirm_expired: { status: 409, ko: '확인한 지 2분이 지났습니다 — 다시 확인해 주세요', en: 'More than 2 minutes passed since you confirmed — confirm again' },
+  mail_too_many_recipients: { status: 400, ko: '받는 사람이 50명을 넘거나 확인 창에 다 보일 수 없습니다 — 나눠서 보내 주세요', en: 'More than 50 recipients, or too long to show in the confirmation — send in smaller batches' },
+  mail_from_not_account: { status: 400, ko: '보내는 사람(From)이 연결한 계정 주소가 아닙니다 — 그 계정 주소로만 보낼 수 있습니다', en: 'The sender (From) is not the connected account address — you can send only as that address' },
+  mail_confirm_busy: { status: 429, ko: '확인 대기가 너무 많습니다 — 잠시 뒤 다시 시도해 주세요', en: 'Too many pending confirmations — try again shortly' },
+  mail_confirm_mismatch: { status: 409, ko: '확인한 내용과 보내려는 내용이 다릅니다 — 바뀐 내용으로 다시 확인해 주세요', en: 'What you confirmed differs from what is being sent — confirm the changed content again' },
   // 1:1 대화 인용(app/api/companies/[ws]/chat quotes, src/chat-quotes.mjs parseQuotes)
   chat_quotes_invalid: { status: 400, ko: '인용 형식이 올바르지 않습니다 — 인용마다 비어 있지 않은 글(text)이 필요합니다', en: 'Invalid quotes — each quote needs non-empty text' },
   chat_quotes_too_many: { status: 400, ko: '인용은 한 번에 20개까지 보낼 수 있습니다', en: 'You can send up to 20 quotes at once' },

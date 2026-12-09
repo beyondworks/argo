@@ -114,6 +114,19 @@ const EXPECT = {
   chat_quotes_invalid: { status: 400, ko: '인용 형식이 올바르지 않습니다 — 인용마다 비어 있지 않은 글(text)이 필요합니다', en: 'Invalid quotes — each quote needs non-empty text' },
   chat_quotes_too_many: { status: 400, ko: '인용은 한 번에 20개까지 보낼 수 있습니다', en: 'You can send up to 20 quotes at once' },
   chat_quote_too_long: { status: 400, ko: '인용은 4000자, 코멘트는 1000자까지입니다', en: 'A quote can be up to 4000 characters and a note up to 1000' },
+  // 메일 보내기·영구 삭제 1회용 확인(src/mail-confirm.mjs)
+  mail_confirm_required: { status: 403, ko: '보내기·영구 삭제는 먼저 확인을 받아야 합니다 — 다시 시도해 주세요', en: 'Sending or permanently deleting needs a confirmation first — try again' },
+  mail_confirm_invalid: { status: 403, ko: '확인이 올바르지 않습니다 — 다시 확인해 주세요', en: 'The confirmation is not valid — confirm again' },
+  mail_confirm_used: { status: 409, ko: '이미 쓴 확인입니다 — 같은 메일이 두 번 나가지 않게 다시 확인해 주세요', en: 'This confirmation was already used — confirm again so nothing is sent twice' },
+  mail_confirm_expired: { status: 409, ko: '확인한 지 2분이 지났습니다 — 다시 확인해 주세요', en: 'More than 2 minutes passed since you confirmed — confirm again' },
+  mail_too_many_recipients: { status: 400, ko: '받는 사람이 50명을 넘거나 확인 창에 다 보일 수 없습니다 — 나눠서 보내 주세요', en: 'More than 50 recipients, or too long to show in the confirmation — send in smaller batches' },
+  mail_from_not_account: { status: 400, ko: '보내는 사람(From)이 연결한 계정 주소가 아닙니다 — 그 계정 주소로만 보낼 수 있습니다', en: 'The sender (From) is not the connected account address — you can send only as that address' },
+  mail_confirm_busy: { status: 429, ko: '확인 대기가 너무 많습니다 — 잠시 뒤 다시 시도해 주세요', en: 'Too many pending confirmations — try again shortly' },
+  mail_confirm_mismatch: { status: 409, ko: '확인한 내용과 보내려는 내용이 다릅니다 — 바뀐 내용으로 다시 확인해 주세요', en: 'What you confirmed differs from what is being sent — confirm the changed content again' },
+  // 잠자기·데크 제안(B-4·B-2, 2026-12-08)
+  sleep_invalid: { status: 400, ko: 'sleeping은 true 또는 false여야 합니다', en: 'sleeping must be true or false' },
+  sleep_until_invalid: { status: 400, ko: '깨울 시각은 지금 이후 30일 안이어야 합니다', en: 'The wake time must be in the future and within 30 days' },
+  suggestion_dismiss_invalid: { status: 400, ko: '숨길 제안 id가 올바르지 않습니다', en: 'Invalid suggestion id to dismiss' },
 };
 
 test('apiError — ko 문구는 기존 프로덕션 문자열 그대로 + 상태코드 + errorCode 동봉', async () => {

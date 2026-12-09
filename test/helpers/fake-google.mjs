@@ -244,7 +244,7 @@ export async function startFakeGoogle({ clientId = 'cid.apps.googleusercontent.c
         const b = bodyJson(); const mime = rawOf(b);
         if (!mime || !/^From: /m.test(mime) || !/^To: /m.test(mime)) return gErr(res, 400, 'Invalid To header');
         const subject = /^Subject: (.*)$/m.exec(mime)?.[1] ?? '';
-        const sent = addMessage(me.email, { labels: ['SENT'], from: /^From: (.*)$/m.exec(mime)[1], to: /^To: (.*)$/m.exec(mime)[1], subject, text: 'sent' });
+        const sent = addMessage(me.email, { labels: ['SENT'], from: /^From: (.*)$/m.exec(mime)[1], to: /^To: (.*)$/m.exec(mime)[1], subject, text: 'sent', ...(b.threadId ? { threadId: b.threadId } : {}) });
         sent._raw = mime;
         return json(res, 200, { id: sent.id, threadId: sent.threadId, labelIds: sent.labelIds });
       }
@@ -266,6 +266,7 @@ export async function startFakeGoogle({ clientId = 'cid.apps.googleusercontent.c
         const d = box.drafts.get(m[1]); if (!d) return gErr(res, 404, 'not found');
         if (M === 'DELETE') { box.drafts.delete(d.id); box.msgs.delete(d.mid); res.writeHead(204); return res.end(); }
         if (M === 'PUT') { const mime = rawOf(bodyJson()); if (!mime) return gErr(res, 400, 'raw'); d.mime = mime; return json(res, 200, { id: d.id, message: { id: d.mid } }); }
+        if (M === 'GET' && q.get('format') === 'raw') return json(res, 200, { id: d.id, message: { id: d.mid, threadId: msgOf(d.mid)?.threadId, raw: Buffer.from(d.mime).toString('base64url') } });
         if (M === 'GET') return json(res, 200, { id: d.id, message: full(msgOf(d.mid)) });
       }
       return miss();

@@ -46,6 +46,7 @@
     "allow-update-location",
     "allow-open-diagnostic-logs",
     "allow-update-install-claim",
-    "allow-update-install-release"
+    "allow-update-install-release",
+    "allow-mail-confirm"
   ]
 }
