@@ -408,7 +408,7 @@ export default function Market({ params }) {
 
   return (
     <>
-    <div className={styles.page}>
+    <div className={`${styles.page} market-page`}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span className="microlabel">{t('market.header')}</span>
         {error && <span style={{ fontSize: 12, color: 'var(--danger)' }}>{errorText(t, error)}</span>}

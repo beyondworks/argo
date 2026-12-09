@@ -498,37 +498,5 @@ test('금고 — 크루는 mail/ 쪽지 파일을 읽지도 쓰지도 못한다(
 });
 
 // ── 결함 6: 접근성
-test('스위치 접근성 — 이름은 고정, 상태는 aria-checked, 설명은 aria-describedby로 이어진 텍스트(title에만 두지 않는다)', async () => {
-  const { loadComponent } = await import('./helpers/load-component.mjs');
-  const { mount } = await import('./helpers/mini-react.mjs');
-  const stubs = { '../../ui': 'export const ConfirmModal = () => null;', '../../i18n': "export const useLang = () => ({ t: (k, v) => k + (v && v.n ? ':' + v.n : '') });" };
-  const { DelegationToggle } = await loadComponent(fileURLToPath(new URL('../app/c/[ws]/delegation-toggle.jsx', import.meta.url)), { stubs, real: [fileURLToPath(new URL('../src/delegation-limits.mjs', import.meta.url))] }); // .pathname은 Windows에서 'D:\\D:\\…'가 된다(CI 실측)
-  const find = (node, pred, out = []) => { if (!node || typeof node !== 'object') return out; if (Array.isArray(node)) { node.forEach((n) => find(n, pred, out)); return out; } if (node.props && pred(node)) out.push(node); if (node.props) find(node.props.children, pred, out); return out; };
-  const render = async (limited, scope) => { const m = mount(DelegationToggle, { limited, onChange: async () => {}, scope }); const st = await m.flush(); return st.out; };
-  const info = async (limited, scope = 'chat') => {
-    const out = await render(limited, scope);
-    const [btn] = find(out, (n) => n.props['data-testid'] === 'deleg-toggle');
-    const desc = find(out, (n) => n.props.id && n.props.id === btn.props['aria-describedby'])[0];
-    return { btn: btn.props, desc };
-  };
-  const on = await info(true), off = await info(false);
-  assert.equal(on.btn['aria-label'], off.btn['aria-label'], '이름은 상태와 무관하게 고정 — 상태까지 이름에 넣으면 스위치 상태가 두 번 읽힌다');
-  assert.equal(on.btn.role, 'switch'); assert.equal(on.btn['aria-checked'], true); assert.equal(off.btn['aria-checked'], false);
-  assert.equal(on.btn['aria-pressed'], undefined);
-  assert.ok(on.desc && off.desc, 'aria-describedby가 가리키는 요소가 있다');
-  assert.match(String(on.desc.props.children), /deleg\.hintOn\.chat/); assert.match(String(off.desc.props.children), /deleg\.hintOff\.chat/);
-  assert.notEqual(on.btn['aria-describedby'], (await info(true, 'chat')).btn['aria-describedby'], '같은 scope의 칩 둘(메인 대화 + 분할 창)도 설명 id가 겹치지 않는다 — useId');
-  assert.notEqual(on.btn['aria-describedby'], (await info(true, 'room')).btn['aria-describedby']);
-  assert.equal(await render(null, 'chat'), null, '읽는 중에는 그리지 않는다');
-});
 
 // ── 결함 7: 회의실 반응 라운드 힌트
-test('반응 라운드 힌트 — 풀린 방은 최대 라운드 수와 늘어나는 비용을 말한다(ko/en)', async () => {
-  const i18n = await readFile(new URL('../app/i18n.jsx', import.meta.url), 'utf8');
-  const m = i18n.match(/'room\.roundsHintOff': \['([^']+)', '([^']+)'\]/);
-  assert.ok(m, 'room.roundsHintOff ko/en');
-  for (const t of [m[1], m[2]]) assert.match(t, /\{n\}/, '라운드 수는 표에서(문장에 박지 않는다)');
-  assert.match(m[1], /최대/); assert.match(m[2], /up to/i);
-  const page = await readFile(new URL('../app/c/[ws]/room/page.jsx', import.meta.url), 'utf8');
-  assert.match(page, /title=\{delegLimited === false \? t\('room\.roundsHintOff', \{ n: DELEGATION_LIMITS\.off\.rounds \}\) : t\('room\.roundsHint'\)\}/);
-});

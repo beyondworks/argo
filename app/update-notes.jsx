@@ -31,7 +31,7 @@ export function UpdateNotesCard({ version, items, t, onConfirm, saving = false, 
     </div>
     {/* 내용만 스크롤한다 — 버튼 줄은 카드 하단에 고정(UL2: 1280×800에서 380px 제한에 '나중에·확인했어요'가 스크롤 아래로 숨었다) */}
     <div style={{ padding: '0 20px', fontSize: 13, lineHeight: 1.6, overflowY: 'auto', minHeight: 0, flex: '1 1 auto' }}>
-      {items.length > 0 && <><p style={{ marginTop: 0, color: 'var(--fg-2)' }}>{t('updates.intro')}</p>
+      {items.length > 0 && <><p style={{ margin: '0 0 14px', color: 'var(--fg-2)' }}>{t('updates.intro')}</p>
         <ul style={{ paddingLeft: 20, margin: '0 0 16px', display: 'grid', gap: 8 }}>
           {items.map((key) => <li key={key}>{t(key)}</li>)}
         </ul></>}

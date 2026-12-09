@@ -53,7 +53,7 @@ test('단일 축 스위프 — 사망 질의 리터럴은 zoom-math 상수 한 �
   const lit = files.filter((f) => read(join('app', f)).includes('(max-width: 899px)')).map((f) => f.split('\\').join('/'));
   assert.deepEqual(lit, ['c/[ws]/zoom-math.mjs'], '리터럴 재등장 = 소비자가 자체 판정을 되살렸다(축 분기)');
   const mm = files.filter((f) => strip(read(join('app', f))).includes('matchMedia(')).map((f) => f.split('\\').join('/'));
-  assert.deepEqual(mm, ['c/[ws]/split-alive.jsx'], 'matchMedia 호출은 공용 훅 밖에 있으면 안 된다');
+  assert.deepEqual([...mm].sort(), ['c/[ws]/split-alive.jsx', 'prefers.mjs'], 'matchMedia 호출은 공용 두 곳뿐 — 폭 판정은 split-alive 훅, 움직임·다크 선호는 prefers.mjs(폭을 묻지 않음, 2026-12-09)');
   const users = files.filter((f) => strip(read(join('app', f))).includes('useSplitAlive(')).map((f) => f.split('\\').join('/')).sort();
   assert.deepEqual(users, ['c/[ws]/crew/[slug]/page.jsx', 'c/[ws]/layout.jsx', 'c/[ws]/room/page.jsx', 'c/[ws]/split-alive.jsx', 'c/[ws]/split-pane.jsx', 'c/[ws]/vault/page.jsx'],
     '소비자 = SplitPane(렌더)·크루(진입로 2곳)·회의실·레이아웃(크루 행 2곳)·기억(문서 행) 정확히 다섯 — 하나가 빠지면 그 표면만 축이 갈라진다');

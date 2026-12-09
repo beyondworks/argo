@@ -123,6 +123,19 @@ test('updateAgentMeta permission — ask/full 저장, 빈 값·null은 키 지�
   assert.equal(after.permission, 'ask'); assert.equal(after.role, '새 역할'); assert.equal(after.runner, 'claude'); assert.equal(after.name, '알파');
 });
 
+test('updateAgentMeta orb — 0~15만 저장, null·빈 값·범위 밖은 키를 지운다(null이 0번 색으로 저장되지 않게, 독립 검수 낮음)', async () => {
+  await seed();
+  await updateAgentMeta(ws, 'a', { orb: 3 });
+  assert.match((await readAgentCard(ws, 'a')).md, /^orb: 3$/m);
+  for (const clear of [null, '', ' ', 16, -1, 'x']) {
+    await updateAgentMeta(ws, 'a', { orb: 5 });
+    await updateAgentMeta(ws, 'a', { orb: clear });
+    assert.doesNotMatch((await readAgentCard(ws, 'a')).md, /^orb:/m, `orb=${JSON.stringify(clear)}는 지워야 한다`);
+  }
+  await updateAgentMeta(ws, 'a', { orb: 0 });
+  assert.match((await readAgentCard(ws, 'a')).md, /^orb: 0$/m, '0은 정상 색 번호');
+});
+
 test('listAgents — permission을 정규화 값으로 싣는다(손편집 오타는 "")', async () => {
   await seed('permission: Full\n');
   assert.equal((await listAgents(ws)).find((a) => a.slug === 'a').permission, '');
@@ -181,4 +194,14 @@ test('saveAgentCard(PUT 통째 저장) — 권한은 디스크 값 그대로: st
   await saveAgentCard(ws, 'a', CARD.replace('runner: claude\n', 'runner: claude\npermission: full\n'));
   md = (await readAgentCard(ws, 'a')).md;
   assert.doesNotMatch(md, /^permission:/m, '권한 없는 카드가 통째 저장으로 "full"이 됐다');
+});
+
+test('updateAgentMeta archived — true면 카드에 archived: true, false·빈 값은 키를 지우고 listAgents가 그대로 싣는다(사이드바 보관, 2026-12-09)', async () => {
+  await seed();
+  await updateAgentMeta(ws, 'a', { archived: true });
+  assert.match((await readAgentCard(ws, 'a')).md, /^archived: true$/m);
+  assert.equal((await listAgents(ws)).find((x) => x.slug === 'a')?.archived, true);
+  await updateAgentMeta(ws, 'a', { archived: false });
+  assert.doesNotMatch((await readAgentCard(ws, 'a')).md, /^archived:/m);
+  assert.equal((await listAgents(ws)).find((x) => x.slug === 'a')?.archived, false);
 });

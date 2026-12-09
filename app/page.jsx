@@ -178,7 +178,7 @@ export default function Home() {
   );
 
   return (
-    <div>
+    <div className="home-page">
       <header className="topbar" style={{ justifyContent: 'space-between' }}>
         <Logo />
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
@@ -208,7 +208,7 @@ export default function Home() {
         </div>
       </header>
 
-      <main style={{ maxWidth: 660, margin: '0 auto', padding: '64px 24px 90px' }}>
+      <main className="home-main" style={{ maxWidth: 660, margin: '0 auto', padding: '64px 24px 90px' }}>
         {/* 클레임 — 게스트/로컬 시절 회사를 로그인 계정에 연결(연결 즉시 동기화 시작) */}
         {claim && (
           <div className="card" style={{ padding: '14px 18px', marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

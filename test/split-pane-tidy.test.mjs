@@ -29,7 +29,10 @@ test('임베드 채팅: 밴드(역할·세션 뱃지·카드·새 대화)를 그
   const bi = page.indexOf('<div className="crew-phone-band"');
   assert.ok(bi > 0, '주 화면 밴드');
   assert.match(page.slice(bi - 40, bi), /\{!embedded && \(\s*$/, '밴드 전체가 !embedded 조건 안에 있어야 한다');
-  const band = page.slice(bi, page.indexOf('<div className="thread"', bi));
+  // 스레드 여는 태그는 「아래로」 단추 자리(has-down, 2026-12-08) 때문에 템플릿 클래스 — 밴드 끝 기준으로 쓴다
+  const ti = page.indexOf('<div className={`thread', bi);
+  assert.ok(ti > bi, '밴드 뒤 스레드 여는 태그');
+  const band = page.slice(bi, ti);
   assert.match(band, /<\/div>\s*\n\s*\)\}\s*$/, '조건 블록이 밴드 끝에서 닫힌다');
   assert.doesNotMatch(band, /embedded \? \{ display: 'flex' \}/, '임베드 인라인 표시 분기가 남아 있으면 안 된다');
 });

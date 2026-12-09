@@ -169,15 +169,18 @@ export function WorkFolderRow({ wf }) {
 
 /** 폴더 버튼 — 러너별 한계는 툴팁으로 정직 표기(runnerNote). hint는 화면별 안내를 **앞에 병기**한다(대체가 아니다 —
     데스크톱은 네이티브 픽커라 팝오버의 runnerNote를 볼 자리가 툴팁뿐, 분리 검수 LOW-6). 배치·폭은 부르는 쪽(style)이 정한다. */
-export function WorkFolderButton({ wf, disabled = false, style, iconStyle, hint = '' }) {
+export function WorkFolderButton({ wf, disabled = false, style, iconStyle, hint = '', labeled = false }) {
   const { t } = useLang();
   const label = wf.pinned ? t('chat.workFolder.pinned', { path: wf.pinned }) : t('chat.workFolder.open');
+  // labeled: 에이미 folder-chip처럼 폴더 이름(지정 폴더의 마지막 이름, 없으면 「작업 폴더」)을 아이콘 옆에 쓴다
+  const name = wf.pinned ? String(wf.pinned).replace(/[\\/]+$/, '').split(/[\\/]/).pop() : t('chat.workFolder.short');
   return (
-    <button type="button" className="btn btn-icon sm"
-      style={{ border: 0, flex: 'none', color: wf.pinned ? 'var(--fg)' : 'var(--fg-3)', ...style }}
+    <button type="button" className={`btn ${labeled ? 'sm ce-folder' : 'btn-icon sm'}`}
+      style={{ border: 0, flex: 'none', color: wf.pinned ? 'var(--fg)' : labeled ? 'var(--fg-2)' : 'var(--fg-3)', ...style }}
       onClick={wf.openPicker} disabled={disabled || wf.busy} aria-label={t('chat.workFolder.open')}
       title={`${label} — ${[hint, t('settings.workroots.runnerNote')].filter(Boolean).join(' ')}`}>
-      {wf.busy ? <Spinner size={14} /> : <Icon name="folder" size={14} style={iconStyle} />}
+      {wf.busy ? <Spinner size={14} /> : <Icon name="folder" size={labeled ? 15 : 14} style={iconStyle} />}
+      {labeled && <span className="ce-folder-name">{name}</span>}
     </button>
   );
 }

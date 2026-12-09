@@ -31,6 +31,8 @@ export const PATTERNS = {
 export const ALLOW = [
   { file: 'app/c/[ws]/crew/[slug]/page.jsx', text: 'msg-crew', why: 'CSS 클래스 이름(className) — 코드 이름은 그대로(계획 7절)' },
   { file: 'app/c/[ws]/crew/[slug]/page.jsx', text: 'crew-card-modal', why: 'CSS 클래스 이름(className) — 코드 이름은 그대로(계획 7절)' },
+  { file: 'app/c/[ws]/crew/[slug]/page.jsx', text: '.crew-drawer, [aria-expanded][data-panel-toggle]', why: 'CSS 선택자(패널 바깥 클릭 판정, 2026-12-09 패널 그 자리 열기) — 코드 이름은 그대로(계획 7절)' },
+  { file: 'app/c/[ws]/crew/[slug]/page.jsx', text: 'msg-actions msg-actions-crew', why: 'CSS 클래스 이름(className, 2026-12-08 IDE식 대화창 답 아래 단추 줄) — 코드 이름은 그대로(계획 7절)' },
   // ── T2a: 엔진 역할 키(M9) — 대화 기록 줄의 첫 칸 값 captain·crew는 코드 값이라 그대로 두고, 설명 문장만 새 낱말이다.
   //    이 글자들은 모델에게 "기록의 첫 칸이 이 값이면 누구"를 알려 주는 범례라 값을 바꾸면 저장된 기록과 어긋난다(계획 3절 M9·7절).
   { file: 'src/thread-context.mjs', text: '누가 낱말: "captain" = 사용자(에이전트 주인)', why: 'M9 역할 키 범례(captain·crew 값)' },

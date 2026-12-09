@@ -73,7 +73,7 @@ import { plainField, approvalPlainFields, orgDocTitle, approvalOneLineSummary, a
 import { agentRowState, AGENT_FILTERS, AGENT_FAV_KEY, groupAgents, rowForSpace, agentRoomTarget, agentStateRow, personalRoomFor, personalRoomKnown, v2PersonalTwin, v2MyAgents, agentDmRedirect, agentDmRoute, earlierAgentDms, earlierLines, earlierLineLabel, archivedRoomFor, archivedSearchRooms, ARCHIVED_ROOM_COLS, archivedReadStep, clearEarlierUnread, saveAgentLook, fillAgentLooks, ownRowsReader, withAgentCol, loadUntilListed, spaceMoveNotice, spaceMoveBack, MOVE_NOTICE_MS, agentSections, groupIsFav, favChanges, readAgentFav } from './agent-groups.mjs'; // 폰 에이전트 탭 — 같은 에이전트 한 줄·상단 메뉴·즐겨찾기(유건 2026-10-02), 1:1은 개인 방 하나(2026-10-03)
 import { toggleId, foldAll, allFolded } from './collapse-set.mjs';
 import { useLang } from '@argo/i18n';
-import { useTheme, THEMES } from '@argo/theme';
+import { useTheme, THEMES, ARGO_ONLY_THEMES } from '@argo/theme';
 import { Markdown, imeGuardWith, ConfirmModal, DangerModal } from '@argo/ui';
 import { EMOJI_GROUPS, bumpEmoji, topEmoji, searchEmoji } from './emoji.js';
 import { Sprite, I, STAR_D } from './icons.jsx';
@@ -4951,7 +4951,7 @@ function Settings({ session, me, uid, invitesTick = 0, org, orgs = [], isAdmin, 
   const { theme, setTheme } = useTheme();
   const family = FAMILIES.map(([f]) => f).find((f) => theme === f || theme.startsWith(`${f}-`)) ?? null;
   const mode = family ? theme.slice(family.length) : null;
-  const skins = THEMES.filter((c) => !FAMILY_CODES.includes(c));
+  const skins = THEMES.filter((c) => !FAMILY_CODES.includes(c) && !ARGO_ONLY_THEMES.includes(c)); // 에이미 룩은 Argo 앱 전용(app/aimee-look.css)
   // 검수 M-5(2026-09-27) — 동의 전엔 '내 계정' 탭(동의 카드가 있는 곳)만 연다. 멤버·조직·에이전트 탭은 조직 내용이다.
   const tabs = gated ? [['me', 'set.tab.me']] : [org && ['members', 'set.tab.members'], org && ['org', 'set.tab.org'], (org || V2) && ['crews', 'set.tab.crews'], ['friends', 'set.tab.friends'], ['me', 'set.tab.me']].filter(Boolean); // v2: '에이전트와 서버'(VPS 서버 연결)는 개인 기능 — 조직이 없어도 연다 // 친구는 설정의 별도 분류(유건 지시 2026-09-09) // 기록은 활동 페이지(트리+그래프)로 — 유건 지시 2026-09-04 // UX 2/3: 세로 3천px 카드 더미 대신 탭 — 자주 쓰는 멤버가 첫 화면
   const [tab, setTab] = useState(org ? 'members' : 'me');

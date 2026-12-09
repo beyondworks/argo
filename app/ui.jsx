@@ -42,7 +42,7 @@ export function useScrollLock() {
 const PATHS = {
   deck: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   split: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM13 4v16',
-  memory: 'M12 3l2.1 6.4L21 12l-6.9 2.6L12 21l-2.1-6.4L3 12l6.9-2.6z',
+  memory: 'M12 11a1 1 0 1 1 0 2 1 1 0 0 1 0-2zM20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5zM15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5z', // 기억 = 원자(lucide atom, 에이미 기억 아이콘) — 종전 네모서리 반짝이는 「AI 기능」 표시로 읽혔다(유건 2026-12-08 「기억 모듈에 아이콘도 좀 더 디자인 감성에 맞는걸로」)
   user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   send: 'M12 19V5M5 12l7-7 7 7',
   plus: 'M12 5v14M5 12h14',
@@ -58,6 +58,8 @@ const PATHS = {
   settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
   play: 'M6 4l14 8-14 8V4z',
   edit: 'M17 3l4 4L8 20H4v-4L17 3zM14 6l4 4',
+  shield: 'M12 3 4.5 6v6c0 4.5 3.2 7.7 7.5 9 4.3-1.3 7.5-4.5 7.5-9V6zM12 9v4M12 16h.01',
+  shieldPlain: 'M12 3 4.5 6v6c0 4.5 3.2 7.7 7.5 9 4.3-1.3 7.5-4.5 7.5-9V6z', // 권한 메뉴 — 승인 받기·회사 설정 따름(전체 권한은 느낌표 방패 shield)
   trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',
   clip: 'M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48',
   eye: 'M2.1 12S5.5 5.5 12 5.5 21.9 12 21.9 12 18.5 18.5 12 18.5 2.1 12 2.1 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
@@ -71,6 +73,42 @@ const PATHS = {
   menu: 'M3 6h18M3 12h18M3 18h18',          // 폰 폭 사이드바 서랍 열기(UX-A04)
   refresh: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5', // 새로 고침(상단바 '새로 고침 실패' 칩이 접혔을 때 — 2차 M2)
   pulse: 'M3 12h4l3-8 4 16 3-8h4',          // 활동 — 경쟁 시안(bolt)과 같은 아이콘이던 것(UX-A17)
+  // 데크 위젯 보드(에이미 보드와 같은 루시드 모양, 2026-12-08)
+  grip: 'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  move: 'M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20',
+  eyeOff: 'M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20',
+  arrowUp: 'M12 19V5M5 12l7-7 7 7',
+  arrowDown: 'M12 5v14M19 12l-7 7-7-7',
+  chevron: 'M6 9l6 6 6-6',
+  chevronRight: 'M9 6l6 6-6 6',
+  moon: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
+  // 아티팩트(2026-12-08) — lucide 선 아이콘
+  checkSquare: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 12l3 3 5-6',
+  listTodo: 'M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M4 4h5v5H4z',
+  shapes: 'M8.3 10a.7.7 0 0 1-.6-1.1l3.7-6a.7.7 0 0 1 1.2 0l3.7 6a.7.7 0 0 1-.6 1.1zM3 14h7v7H3zM17.5 14a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
+  image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 7.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM21 15l-5-5L5 21',
+  video: 'M4 6h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM17 10l5-3v10l-5-3',
+  music: 'M9 18V5l12-2v13M6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM18 13a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
+  pdf: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h4',
+  code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  database: 'M12 3c5 0 9 1.3 9 3s-4 3-9 3-9-1.3-9-3 4-3 9-3zM3 6v12c0 1.7 4 3 9 3s9-1.3 9-3V6M3 12c0 1.7 4 3 9 3s9-1.3 9-3',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+  help: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  external: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',                 // 잠자기(lucide moon)
+  bulb: 'M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4', // 제안(lucide lightbulb)
+  copy: 'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2',
+  copyTurn: 'M9 3h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01',
+  calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', // 캘린더(lucide calendar)
+  note: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM7 8h10M7 12h6', // 쪽지함(lucide message-square-text) — 봉투는 메일
+  gauge: 'm12 14 4-4M3.34 19a10 10 0 1 1 17.32 0', // 업무 현황(lucide gauge)
+  plug: 'M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z', // 커넥터 연결(lucide plug)
+  unplug: 'm19 5 3-3M2 22l3-3M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4zM7.5 13.5 10 11M10.5 16.5 13 14M12 6l6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0z', // 연결 끊기(lucide unplug)
+  key: 'M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4zM16.5 7.5h.01', // 비밀 값(lucide key-round)
+  layout: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z', // 배치 편집(위젯 보드) — 「+」와 같은 결의 단순한 선                  // 접기·펼치기(사이드바 팀 묶음)
 };
 
 export function Icon({ name, size = 16, strokeWidth = 1.8, ...rest }) {
@@ -81,6 +119,27 @@ export function Icon({ name, size = 16, strokeWidth = 1.8, ...rest }) {
       aria-hidden="true" {...rest}
     >
       <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** Argo 로고 — 돛(A)과 아래 별. 정본 도형은 랜딩 components/BrandMark.jsx·app/icon.svg와 같은 두 경로(레포 루트 Argo_gold.svg).
+    색은 currentColor(그래파이트 등 테마 글자색)를 따른다. viewBox는 도형 둘레만 잘랐다(원본 882 판의 여백 제외). */
+export function ArgoMark({ size = 18, tone }) {
+  // tone='gold' = 본체 Argo 새틴 골드(앱 아이콘 app/icon.svg·랜딩 BrandMark와 같은 그라디언트). 없으면 글자색.
+  const uid = useId().replace(/:/g, '');
+  const fill = tone === 'gold' ? `url(#argo-mark-${uid})` : 'currentColor';
+  return (
+    <svg width={size} height={size} viewBox="91 99 700 700" fill={fill} aria-hidden="true">
+      <path d="M787.403 551.11H785.64L511.548 481.243L440.789 204.737L370.106 480.947L95.9297 551.11H93.8965L348.011 111H533.288L787.403 551.11Z" />
+      <path d="M477.057 628.072L440.789 770.352L404.561 628.224L262.241 591.804L404.408 555.423L440.789 413.256L477.209 555.575L619.337 591.804L477.057 628.072Z" />
+      {tone === 'gold' && (
+        <defs>
+          <linearGradient id={`argo-mark-${uid}`} x1="440.65" y1="111" x2="440.65" y2="770.352" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#D9B866" /><stop offset="0.4" stopColor="#F2D98C" /><stop offset="0.7" stopColor="#C79E4D" /><stop offset="1" stopColor="#997A38" />
+          </linearGradient>
+        </defs>
+      )}
     </svg>
   );
 }
@@ -103,8 +162,81 @@ export function Logo({ size = 14 }) {
   );
 }
 
-export function Avatar({ name, sm = false }) {
-  return <span className={`avatar${sm ? ' sm' : ''}`}>{(name || '?').slice(0, 1)}</span>;
+/** 그라데이션 원(오브) — 가장자리가 부드럽게 퍼지는 구(유건 2026-12-08 레퍼런스 8장, 자료/오브-레퍼런스).
+    앞 8색은 레퍼런스 순서 그대로, 뒤 8색은 같은 결로 더한 것. [왼쪽 색, 오른쪽 색, 위쪽 비침(없으면 null)]. */
+export const ORBS = [
+  // 전부 흑색 그라데이션, 명암·대비만 다르게(유건 2026-12-08 「프로필 뱃지 컬러가 매우매우 고민이다... 전부 흑색 그라데이션으로 넣어볼까?」).
+  ['#2A2A2E', '#0B0B0D', null], // 0
+  ['#111114', '#2B2B33', null], // 1 잉크(Ask Argo·회사 머리)
+  ['#5A5A60', '#111114', null], // 2
+  ['#3A3A40', '#000000', null], // 3
+  ['#76767C', '#1A1A1E', null], // 4
+  ['#1A1A1E', '#4A4A50', null], // 5
+  ['#9A9AA0', '#2A2A2E', null], // 6
+  ['#444449', '#0E0E10', null], // 7
+  ['#0E0E10', '#5E5E64', null], // 8
+  ['#66666C', '#000000', null], // 9
+  ['#2E2E33', '#7A7A80', null], // 10
+  ['#888890', '#0B0B0D', null], // 11
+  ['#202024', '#36363C', null], // 12
+  ['#B0B0B6', '#33333A', null], // 13
+  ['#000000', '#3E3E44', null], // 14
+  ['#52525A', '#26262B', null], // 15
+];
+/** 이름에서 고른 기본 색(늘 같은 이름 = 같은 색). 직접 고른 색(orb 0~15)이 있으면 그것. */
+export function orbOf(name, orb) {
+  if (Number.isInteger(orb) && orb >= 0 && orb < ORBS.length) return orb;
+  let h = 0;
+  for (const c of String(name || '?')) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  let k = h % ORBS.length; if (k === 1) k = 4; // 잉크는 에이전트에 자동으로 주지 않는다
+  return k;
+}
+export function Orb({ size = 32, index = 1, className = '', style, ...rest }) {
+  const [a, b, top] = ORBS[index] ?? ORBS[1];
+  return (
+    <span aria-hidden="true" {...rest} className={`orb ${className}`.trim()}
+      style={{ width: size, height: size, '--orb-a': a, '--orb-b': b, '--orb-top': top ?? 'transparent', ...style }} />
+  );
+}
+
+// 직접 고른 원 색 — 회사 데이터(agents[].orb)를 셸이 넣어 둔다. 이름만 받는 아바타(회의실·쪽지함 등)도 같은 색을 그리게.
+const orbPicked = new Map();
+export function setPickedOrbs(agents) { orbPicked.clear(); for (const a of agents ?? []) if (Number.isInteger(a?.orb)) orbPicked.set(a.name, a.orb); }
+/** 에이전트 아이콘 — 선명한 단색 도형(유건 2026-12-08 레퍼런스 2차: 자료/에이전트-아이콘-레퍼런스/2차, 분자·덤벨·꽃잎·별표·반원·네 원…).
+    배경 칸 없음. 도형 12 × 색 12 — 이름으로 정해지고, 색은 「정보 수정」에서 바꾼다. */
+const FACE_BG = ['#3D5AFE', '#5CCB3A', '#FFC21A', '#D62AD0', '#F2665A', '#2F9BEA', '#FF7FBF', '#FF4A1C', '#7A1BD8', '#1E2BFF', '#19C26B', '#FF9F1A'];
+const c = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+const SHAPES = [
+  c(14, 34, 8) + c(30, 24, 8) + c(46, 14, 7) + c(40, 46, 7) + 'M14 34L30 24L46 14M30 24L40 46', // 분자(점 잇기)
+  c(18, 18, 11) + c(46, 46, 11) + 'M18 18L46 46',                                              // 덤벨
+  'M32 6c5 0 7 8 6 14 5-4 13-5 15 0s-5 10-11 12c5 3 9 10 5 14s-11 0-15-5c-1 6-5 13-10 11s-3-10 0-15c-6 0-14-3-13-8s9-7 15-5c-3-6-2-18 8-18z', // 꽃잎 5
+  Array.from({ length: 8 }, (_, k) => { const a = (k * Math.PI) / 4; return c(32 + Math.cos(a) * 17, 32 + Math.sin(a) * 17, 7); }).join(''), // 8꽃잎 고리
+  Array.from({ length: 8 }, (_, k) => { const a = (k * Math.PI) / 4; return c(32 + Math.cos(a) * 15, 32 + Math.sin(a) * 15, 9); }).join('') + c(32, 32, 6), // 톱니 고리
+  c(20, 20, 9) + c(36, 20, 9) + c(28, 32, 9) + c(44, 36, 9) + c(36, 48, 9) + c(20, 44, 0.1),   // 점 다섯 계단
+  'M10 14c8-6 16 2 22 10 6-8 14-16 22-10s-2 14-8 18c6 4 14 12 8 18s-16-2-22-10c-6 8-14 16-22 10s2-14 8-18c-6-4-14-12-8-18z', // 네 잎 X
+  'M28 6h8v17l12-12 6 6-12 12h17v8H42l12 12-6 6-12-12v17h-8V41L16 53l-6-6 12-12H5v-8h17L10 15l6-6 12 12z', // 별표
+  'M8 8h48a24 24 0 0 1-48 0zM8 34h48a24 24 0 0 1-48 0z',                                       // 반원 둘
+  c(20, 20, 12) + c(44, 20, 12) + c(20, 44, 12) + c(44, 44, 12),                               // 네 원
+  'M32 4c2 16 12 26 28 28-16 2-26 12-28 28-2-16-12-26-28-28 16-2 26-12 28-28z',                // 네 꼭지 별
+  'M32 6c13 0 24 5 24 13S45 32 32 32 8 27 8 19 19 6 32 6zM32 32c13 0 24 5 24 13S45 58 32 58 8 53 8 45s11-13 24-13z', // 타원 둘
+];
+export function AgentFace({ index = 0, size = 24, shape }) {
+  const sh = Number.isInteger(shape) ? shape : Math.floor(index / FACE_BG.length);
+  const color = FACE_BG[index % FACE_BG.length];
+  const d = SHAPES[sh % SHAPES.length];
+  const line = sh <= 1; // 분자·덤벨은 점을 잇는 굵은 선이 있다
+  return (
+    <svg className="agent-face" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <path d={d} fill={color} stroke={line ? color : 'none'} strokeWidth={line ? 8 : 0} strokeLinecap="round" fillRule="nonzero" />
+    </svg>
+  );
+}
+export const FACE_COUNT = FACE_BG.length;
+/** 아바타 — 다른 테마는 이름 첫 글자, 글래스 테마는 에이전트 얼굴(CSS가 고른다, app/aimee-look.css). 고른 색(orb)은 바탕 색 번호. */
+export function Avatar({ name, sm = false, orb }) {
+  // 다른 테마는 이름 첫 글자, 글래스 테마는 글자 없는 그라데이션 원(CSS, app/aimee-look.css). 처음 판으로 되돌림(유건 2026-12-08).
+  const [a, b, top] = ORBS[orbOf(name, Number.isInteger(orb) ? orb : orbPicked.get(name))];
+  return <span className={`avatar${sm ? ' sm' : ''}`} style={{ '--orb-a': a, '--orb-b': b, '--orb-top': top ?? 'transparent' }}><span className="avatar-letter">{(name || '?').slice(0, 1)}</span></span>;
 }
 
 /** 아르고 생각중 스피너 — 브랜드 별이 노 젓는 박자로 회전한다(가속-활강). 색은 테마 액센트. */
@@ -652,11 +784,12 @@ export function DropUp({ value, placeholder = '—', groups, onChange, disabled,
     <div ref={boxRef} style={{ position: 'relative', display: 'inline-flex', minWidth: 0 }}>
       <button type="button" disabled={disabled} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open}
         onClick={() => { setBelow((boxRef.current?.getBoundingClientRect()?.top ?? Infinity) < 320); setOpen((v) => !v); }}
+        className="dropup-btn"
         style={{ height, padding: '0 9px', background: 'var(--card-2)', border: '1px solid var(--border)', borderRadius: 8,
           fontSize: 12, color: cur ? 'var(--fg)' : 'var(--fg-3)', cursor: disabled ? 'not-allowed' : 'pointer',
           display: 'inline-flex', alignItems: 'center', gap: 7, maxWidth: width, minWidth: 0, opacity: disabled ? 0.55 : 1 }}>
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cur?.label ?? placeholder}</span>
-        <span aria-hidden style={{ fontSize: 8, color: 'var(--fg-3)', flex: 'none' }}>▴</span>
+        <span aria-hidden style={{ display: 'inline-flex', color: 'var(--fg-3)', flex: 'none', transform: 'rotate(180deg)' }}><Icon name="chevron" size={11} strokeWidth={2} /></span>
       </button>
       {open && (
         <div ref={panelRef} className="card card-float" role="listbox" style={{

@@ -6,7 +6,7 @@ export const UPDATE_NOTES = Object.freeze({
   '0.1.90': Object.freeze(['updates.note.steer', 'updates.note.firstSend']),
   '0.1.91': Object.freeze(['updates.note.sonnet55', 'updates.note.msgrMarker']),
   '0.1.92': Object.freeze(['updates.note.personalCrews', 'updates.note.msgrAutoConnect']),
-  '0.1.93': Object.freeze(['updates.note.cliBundled', 'updates.note.delegationSwitch', 'updates.note.splash']),
+  '0.1.93': Object.freeze(['updates.note.cliBundled', 'updates.note.splash']),
   '0.1.94': Object.freeze(['updates.note.sessionMsg', 'updates.note.inboundCard', 'updates.note.fullAutoScope', 'updates.note.autoAttach', 'updates.note.shipSplash']),
   '0.1.95': Object.freeze(['updates.note.updateWhere', 'updates.note.oneRoomAlerts', 'updates.note.channelRecall', 'updates.note.syncCopies']),
   // 근거 커밋 — agentRename: 322616be(T1)·fdc51cde(T5 이름 호칭) / companyRestore: f3610ff1(F14)·f1f41f80(UM3)·396b1bbd
