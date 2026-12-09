@@ -14,28 +14,31 @@ function findFunction(source,name){
  const visit=n=>{if(!n||typeof n!=='object')return;if(n.type==='FunctionDeclaration'&&n.id.name===name)found=source.slice(...n.range);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object')visit(v);}};
  visit(ast);assert.ok(found,name);return found;
 }
+// 인용(빨간펜 대체, 유건 2026-12-08) 뒤 send()는 인용 칩 목록(annotItems)과 quotesBlock을 함께 읽는다 — 실제 quotesBlock을 같이 싣는다
+const SEND_SRC=findFunction(ui,'quotesBlock')+';'+findFunction(ui,'send');
+const QUOTE_CTX=(items=[])=>({annotItems:items,setAnnotItems:()=>{},t:(k)=>k});
 test('actual composer standalone stop bypasses busy queue, holds queued work immediately',async()=>{
  const queued=[],states=[],calls=[];
- const ctx=vm.createContext({isStopCommand,parseSessionTarget,crewList:[],busy:true,working:true,aborting:false,uploading:false,sendingNow:false,slashMatches:[],input:'멈춰줘',att:[],histIdx:{current:0},ws:'w',slug:'alpha',
+ const ctx=vm.createContext({...QUOTE_CTX(),isStopCommand,parseSessionTarget,crewList:[],busy:true,working:true,aborting:false,uploading:false,sendingNow:false,slashMatches:[],input:'멈춰줘',att:[],histIdx:{current:0},ws:'w',slug:'alpha',
   setInput:()=>{},setAtt:()=>{},setQueue:q=>queued.push(q),setQueueHeld:b=>states.push(b),setAborting:()=>{},setError:()=>{},
   api:async(url)=>calls.push(url), sendMessage:()=>{throw new Error('must not run model');}});
- vm.runInContext(findFunction(ui,'abortTurn')+';'+findFunction(ui,'send'),ctx);
+ vm.runInContext(findFunction(ui,'abortTurn')+';'+SEND_SRC,ctx);
  await ctx.send({preventDefault(){}});
  assert.equal(queued.length,0);assert.ok(states.every(Boolean));assert.deepEqual(calls,['/api/companies/w/chat/abort']);
 });
 test('actual composer preserves non-control negation and attachment messages in queue',async()=>{
  for(const [input,att] of [['멈추지마',[]],['stop',[{rel:'files/instructions.txt'}]]]){
-  const queued=[];const ctx=vm.createContext({isStopCommand,parseSessionTarget,crewList:[],slug:'alpha',busy:true,working:true,uploading:false,sendingNow:false,slashMatches:[],input,att,histIdx:{current:0},setInput:()=>{},setAtt:()=>{},
+  const queued=[];const ctx=vm.createContext({...QUOTE_CTX(),isStopCommand,parseSessionTarget,crewList:[],slug:'alpha',busy:true,working:true,uploading:false,sendingNow:false,slashMatches:[],input,att,histIdx:{current:0},setInput:()=>{},setAtt:()=>{},
    setQueue:fn=>queued.push(...fn([])),abortTurn:()=>{throw new Error('false stop');},setQueueHeld:()=>{throw new Error('false hold');}});
-  vm.runInContext(findFunction(ui,'send'),ctx);await ctx.send({preventDefault(){}});assert.equal(queued[0].text,input);
+  vm.runInContext(SEND_SRC,ctx);await ctx.send({preventDefault(){}});assert.equal(queued[0].text,input);
  }
 });
 test('actual composer sends `@other-crew message` as a session message even while busy (no queue, no own turn)',async()=>{
  const queued=[],sent=[];
- const ctx=vm.createContext({isStopCommand,parseSessionTarget,crewList:[{slug:'alpha',name:'알파'},{slug:'bravo',name:'브라보'}],busy:true,working:true,uploading:false,sendingNow:false,slashMatches:[],input:'@브라보 일정 봐 줘',att:[],histIdx:{current:0},slug:'alpha',
+ const ctx=vm.createContext({...QUOTE_CTX(),isStopCommand,parseSessionTarget,crewList:[{slug:'alpha',name:'알파'},{slug:'bravo',name:'브라보'}],busy:true,working:true,uploading:false,sendingNow:false,slashMatches:[],input:'@브라보 일정 봐 줘',att:[],histIdx:{current:0},slug:'alpha',
   setInput:()=>{},setAtt:()=>{},setQueue:q=>queued.push(q),setQueueHeld:()=>{},sendMessage:()=>{throw new Error('must not run own turn');},
   sendSessionMsg:async(target,raw)=>sent.push([target,raw])});
- vm.runInContext(findFunction(ui,'send'),ctx);await ctx.send({preventDefault(){}});
+ vm.runInContext(SEND_SRC,ctx);await ctx.send({preventDefault(){}});
  assert.equal(queued.length,0);assert.deepEqual(sent,[[{to:'bravo',toName:'브라보',message:'일정 봐 줘'},'@브라보 일정 봐 줘']]);
 });
 test('actual stop button holds queue before HTTP cancellation and exposes failure',async()=>{
@@ -74,4 +77,16 @@ test('actual directive batch stops before its second side effect',async()=>{
   {action:'schedule',title:'first',prompt:'first'},{action:'schedule',title:'second',prompt:'second'}
  ],{turnControl:control})),e=>e.aborted===true);
  assert.deepEqual(executed,['first']);
+});
+
+test('actual composer — 인용을 붙인 채 `@다른크루 내용`도 세션 메시지로 가고, 인용은 그 메시지 뒤에 함께 실린다(독립 검수 낮음)',async()=>{
+ const queued=[],sent=[],cleared=[];
+ const ctx=vm.createContext({...QUOTE_CTX([{quote:'원문 한 줄',note:'이거 확인'}]),setAnnotItems:v=>cleared.push(v),isStopCommand,parseSessionTarget,crewList:[{slug:'alpha',name:'알파'},{slug:'bravo',name:'브라보'}],busy:false,working:false,uploading:false,sendingNow:false,slashMatches:[],input:'@브라보 이 부분 봐 줘',att:[],histIdx:{current:0},slug:'alpha',
+  setInput:()=>{},setAtt:()=>{},setQueue:q=>queued.push(q),setQueueHeld:()=>{},sendMessage:()=>{throw new Error('must not run own turn');},
+  sendSessionMsg:async(target,raw)=>{sent.push([target,raw]);return true;}});
+ vm.runInContext(SEND_SRC,ctx);await ctx.send({preventDefault(){}});
+ assert.equal(queued.length,0);assert.equal(sent.length,1);
+ assert.equal(sent[0][0].to,'bravo');assert.equal(sent[0][1],'@브라보 이 부분 봐 줘');
+ assert.match(sent[0][0].message,/^이 부분 봐 줘\n\nchat\.quote\.msgHead\n\n1\. > 원문 한 줄\n   → 이거 확인$/);
+ assert.equal(cleared.length,1,'보낸 뒤에만 인용 칩을 비운다');assert.equal(cleared[0].length,0); // vm 안 배열은 원형이 달라 길이로 본다
 });
