@@ -7,7 +7,7 @@ import { mkdir, writeFile, readFile, readdir, utimes, symlink, stat, rm } from '
 import { mkdtemp } from './helpers/tmp.mjs';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 
 process.env.ARGO_ROOT = await mkdtemp(join(tmpdir(), 'argo-obs-'));
 process.env.HOME = process.env.USERPROFILE = await mkdtemp(join(tmpdir(), 'argo-obshome-'));
@@ -85,48 +85,50 @@ async function makeCompany(ws) {
   return root;
 }
 
-test('importObsidianVault: 스캐폴드 재분류 + 링크 재작성 + 미분류 보존 + 리포트', async () => {
+// 2026-12-09 그라운드 재설계 — 원래 폴더 구조 그대로 vault/<볼트명>/ 아래(유건 「옵시디언 볼트랑 똑같이 워크트리 형태로 만들면 돼.」).
+// 옛 평탄화(notes·journal·files·_imported/unsorted) 시험을 같은 불변 조건(원본 무수정·시크릿 미흡입·시간 보존·지운 사본 미부활·덮지 않음·재실행 중복 없음)으로 바꿨다.
+test('importObsidianVault: 원래 트리 그대로 + 링크 재작성 + 모든 형식 제자리 + 리포트', async () => {
   const ws = 'imp-co';
   const root = await makeCompany(ws);
   const src = await makeSampleVault();
   const before = (await readdir(src)).length;
+  const vname = basename(src);
 
   const r = await importObsidianVault(ws, src);
-  assert.equal(r.journal, 2, '데일리 노트 2건 → journal/');
-  assert.equal(r.notes, 1);
-  assert.equal(r.files, 1);
-  assert.equal(r.unsorted, 3, '템플릿·빈 노트·canvas');
+  assert.equal(r.root, `vault/${vname}`, '가져온 자리는 볼트 이름 폴더');
+  assert.equal(r.journal, 2, '일지 모양 노트 2건(자리는 원래 폴더)');
+  assert.equal(r.notes, 3, '프로젝트 계획·템플릿·빈 노트 — 트리에서는 미분류 없이 제자리');
+  assert.equal(r.files, 2, '그림·canvas');
+  assert.equal(r.unsorted, 0);
   assert.equal(r.skipped, 2, '심링크 + Argo 제어파일(connections.json)');
   assert.ok(r.skippedItems.some((s) => s.reason === 'sensitive'), '시크릿 미흡입이 리포트에 명시');
-  assert.deepEqual(r.filesItems, ['Projects/img.png'], '첨부로 무엇이 들어오는지 목록 제공(검수 HIGH-1 UI 축)');
+  assert.deepEqual(r.filesItems.sort(), ['Projects/img.png', 'drawing.canvas'], '첨부로 무엇이 들어오는지 목록 제공(검수 HIGH-1 UI 축)');
   assert.equal(r.configSkipped, 1, '.obsidian');
 
-  // 배치 — vaultdoc.docKind가 일지로 인식하는 이름(YYYY-MM-DD-)
-  const j1 = join(root, 'vault', 'journal', '2026-01-05-imported.md');
-  const j2 = join(root, 'vault', 'journal', '2026-01-06-회의-imported.md');
-  const n1 = join(root, 'vault', 'notes', '프로젝트-계획.md');
-  assert.ok(existsSync(j1) && existsSync(j2) && existsSync(n1));
-  assert.ok(existsSync(join(root, 'vault', 'files', 'imported', 'Projects', 'img.png')));
+  const T = (...x) => join(root, 'vault', vname, ...x);
+  for (const f of [['2026-01-05.md'], ['daily', '2026-01-06 회의.md'], ['Projects', '프로젝트 계획.md'], ['Projects', 'img.png'], ['templates', 'tpl.md'], ['empty.md'], ['drawing.canvas']]) {
+    assert.ok(existsSync(T(...f)), `원래 자리 그대로: ${f.join('/')}`);
+  }
+  assert.equal(existsSync(join(root, 'vault', 'notes')), false, '평탄화하지 않는다');
+  assert.equal(existsSync(join(root, 'vault', 'journal')), false);
 
-  // 링크 재작성 — 일지→노트, 노트→일지, 이미지 임베드, 모르는 타깃 보존
-  const jText = await readFile(j1, 'utf8');
-  assert.ok(jText.includes('[[notes/프로젝트-계획]]'), `일지 속 노트 링크: ${jText}`);
-  assert.ok(jText.includes('/files?rel=files%2Fimported%2FProjects%2Fimg.png'), '이미지 임베드 → 서빙 URL');
+  // 링크 재작성 — Argo 렌더러가 여는 vault 기준 경로로, 이미지 임베드는 기억 트리 파일 URL로, 모르는 타깃 보존
+  const jText = await readFile(T('2026-01-05.md'), 'utf8');
+  assert.ok(jText.includes(`[[${vname}/Projects/프로젝트 계획]]`), `일지 속 노트 링크: ${jText}`);
+  assert.ok(jText.includes(`/ground/file?rel=${encodeURIComponent(`${vname}/Projects/img.png`)}`), `이미지 임베드 → 기억 트리 파일 URL: ${jText}`);
+  const n1 = T('Projects', '프로젝트 계획.md');
   const nText = await readFile(n1, 'utf8');
-  assert.ok(nText.includes('[[journal/2026-01-05-imported]]'));
+  assert.ok(nText.includes(`[[${vname}/2026-01-05]]`));
   assert.ok(nText.includes('[[없는노트]]'), '미임포트 타깃 원문 보존');
 
-  // 미분류 보존 + 이유
-  assert.ok(existsSync(join(root, 'vault', '_imported', 'unsorted', 'templates', 'tpl.md')));
-  assert.ok(existsSync(join(root, 'vault', '_imported', 'unsorted', 'empty.md')));
-  assert.ok(existsSync(join(root, 'vault', '_imported', 'unsorted', 'drawing.canvas')));
-  assert.deepEqual(new Set(r.unsortedItems.map((u) => u.reason)), new Set(['template', 'empty', 'unknown-type']));
+  // 그라운드 층 — 가져온 문서는 후보(외부 출처)
+  const { pathLayer } = await import('../src/ground/core.mjs');
+  assert.deepEqual(pathLayer(`${vname}/Projects/프로젝트 계획.md`), { layer: 'candidate', source: 'external' });
 
   // 시간 보존 — 옛 노트가 "오늘 갱신"으로 둔갑하지 않는다
-  const mt = (await stat(n1)).mtime.getTime();
-  assert.equal(mt, new Date('2024-03-01T09:00:00Z').getTime(), '원본 mtime 복원');
+  assert.equal((await stat(n1)).mtime.getTime(), new Date('2024-03-01T09:00:00Z').getTime(), '원본 mtime 복원');
 
-  // 리포트 존재 + 원본 무수정 + 시크릿 미흡입(워크스페이스 어디에도 토큰 문자열이 없다)
+  // 리포트 존재 + 원본 무수정 + 시크릿 미흡입
   assert.ok(r.reportRel && existsSync(join(root, r.reportRel)));
   assert.equal((await readdir(src)).length, before, '소스 볼트에 아무것도 안 생겼다');
   async function grepAll(dir, needle) {
@@ -141,18 +143,31 @@ test('importObsidianVault: 스캐폴드 재분류 + 링크 재작성 + 미분류
   assert.equal(await grepAll(join(root, 'vault'), 'FAKE-토큰'), false, 'connections.json 내용이 vault 어디에도 없다');
 
   // 재실행 — 변화분 없음: 전부 already, 새 파일 0
-  const notesBefore = (await readdir(join(root, 'vault', 'notes'))).length;
   const r2 = await importObsidianVault(ws, src);
-  assert.equal(r2.already, 7, '배치됐던 7건(일지2·노트1·첨부1·미분류3) 전부 이미 가져옴');
-  assert.equal(r2.journal + r2.notes + r2.files + r2.unsorted, 0);
-  assert.equal((await readdir(join(root, 'vault', 'notes'))).length, notesBefore, '중복 사본 없음');
+  assert.equal(r2.already, 7, '배치됐던 7건 전부 이미 가져옴');
+  assert.equal(r2.journal + r2.notes + r2.files, 0);
+  assert.equal(r2.root, r.root, '같은 소스는 같은 자리');
 
-  // 소스 수정 후 재실행 — 기존을 덮지 않고 새 사본(충돌 1차: 폴더 접두 — 검수 MED-4)
+  // 소스만 바뀌고 앱 사본은 그대로 — 새 원본으로 갱신(앱 사본을 고치지 않았으므로 잃는 것이 없다)
   await writeFile(join(src, 'Projects', '프로젝트 계획.md'), '# 계획 v2\n');
   const r3 = await importObsidianVault(ws, src);
   assert.equal(r3.notes, 1);
-  assert.ok(existsSync(join(root, 'vault', 'notes', 'Projects-프로젝트-계획.md')), '변경분은 폴더 접두로 분리 — 원본 노트 불덮기');
-  assert.equal(await readFile(n1, 'utf8'), nText, '기존 노트 내용 그대로');
+  assert.equal(await readFile(n1, 'utf8'), '# 계획 v2\n');
+
+  // 소스도 바뀌고 앱 사본도 고침 — 앱 사본은 그대로 두고 옆에 새 사본(덮지 않음)
+  await writeFile(n1, '# 앱에서 고친 계획\n');
+  await writeFile(join(src, 'Projects', '프로젝트 계획.md'), '# 계획 v3\n');
+  const r4 = await importObsidianVault(ws, src);
+  assert.equal(await readFile(n1, 'utf8'), '# 앱에서 고친 계획\n', '앱에서 고친 사본은 덮지 않는다');
+  assert.equal(await readFile(T('Projects', '프로젝트 계획-2.md'), 'utf8'), '# 계획 v3\n');
+  assert.ok(r4.warnings.some((w) => w.reason === 'kept-edited-copy'));
+
+  // 가져온 트리 안에 사용자가 앱에서 먼저 만든 파일과 같은 이름이 나중에 소스에 생기면 — 사용자 파일을 덮지 않고 옆에 새 사본
+  await writeFile(T('새노트.md'), '# 앱에서 만든 노트\n');
+  await writeFile(join(src, '새노트.md'), '# 볼트의 새 노트\n');
+  await importObsidianVault(ws, src);
+  assert.equal(await readFile(T('새노트.md'), 'utf8'), '# 앱에서 만든 노트\n');
+  assert.equal(await readFile(T('새노트-2.md'), 'utf8'), '# 볼트의 새 노트\n');
 });
 
 test('importObsidianVault: 사용자가 지운 임포트 노트는 재실행이 되살리지 않는다(검수 MED-3)', async () => {
@@ -160,8 +175,8 @@ test('importObsidianVault: 사용자가 지운 임포트 노트는 재실행이 
   const root = await makeCompany(ws);
   const src = await mkdtemp(join(tmpdir(), 'obs-del-'));
   await writeFile(join(src, '싫은노트.md'), '# 싫은 내용\n');
-  await importObsidianVault(ws, src);
-  const target = join(root, 'vault', 'notes', '싫은노트.md');
+  const r1 = await importObsidianVault(ws, src);
+  const target = join(root, ...r1.root.split('/'), '싫은노트.md');
   assert.ok(existsSync(target));
   await rm(target); // 사용자가 앱에서 삭제한 상황
   const r2 = await importObsidianVault(ws, src);
@@ -170,7 +185,7 @@ test('importObsidianVault: 사용자가 지운 임포트 노트는 재실행이 
   assert.ok(r2.skippedItems.some((s) => s.reason === 'user-deleted'), '리포트에 이유 안내');
 });
 
-test('importObsidianVault: 같은 파일명 노트 여러 벌 — 폴더 접두로 맥락 보존(검수 MED-4)', async () => {
+test('importObsidianVault: 같은 파일명 노트 여러 벌 — 원래 폴더에 그대로라 맥락이 남는다(검수 MED-4), 같은 이름 볼트·정해진 자리 이름은 겹치지 않는다', async () => {
   const ws = 'imp-idx';
   const root = await makeCompany(ws);
   const src = await mkdtemp(join(tmpdir(), 'obs-idx-'));
@@ -180,9 +195,19 @@ test('importObsidianVault: 같은 파일명 노트 여러 벌 — 폴더 접두�
   await writeFile(join(src, 'ProjectB', 'index.md'), '# B\n');
   const r = await importObsidianVault(ws, src);
   assert.equal(r.notes, 2);
-  const names = (await readdir(join(root, 'vault', 'notes'))).sort();
-  assert.ok(names.includes('index.md'), '첫 벌은 원래 이름');
-  assert.ok(names.includes('ProjectA-index.md') || names.includes('ProjectB-index.md'), `둘째 벌은 폴더 접두: ${names}`);
+  assert.equal(await readFile(join(root, ...r.root.split('/'), 'ProjectA', 'index.md'), 'utf8'), '# A\n');
+  assert.equal(await readFile(join(root, ...r.root.split('/'), 'ProjectB', 'index.md'), 'utf8'), '# B\n');
+  // 이미 같은 이름 폴더가 vault에 있으면(사용자가 만든 폴더) 덮지 않고 접미 번호
+  const other = join(await mkdtemp(join(tmpdir(), 'obs-dup-')), basename(src));
+  await mkdir(other, { recursive: true });
+  await writeFile(join(other, 'x.md'), '# 다른 볼트\n');
+  const r2 = await importObsidianVault(ws, other);
+  assert.equal(r2.root, `${r.root}-2`, '다른 소스의 같은 이름 볼트는 -2');
+  // 볼트 이름이 기억의 정해진 자리(notes 등)와 같으면 층이 섞이지 않게 -vault
+  const notesVault = join(await mkdtemp(join(tmpdir(), 'obs-res-')), 'notes');
+  await mkdir(notesVault, { recursive: true });
+  await writeFile(join(notesVault, 'y.md'), '# y\n');
+  assert.equal((await importObsidianVault(ws, notesVault)).root, 'vault/notes-vault');
 });
 
 test('importObsidianVault: dryRun은 아무것도 쓰지 않는다', async () => {
@@ -192,7 +217,7 @@ test('importObsidianVault: dryRun은 아무것도 쓰지 않는다', async () =>
   const r = await importObsidianVault(ws, src, { dryRun: true });
   assert.equal(r.dryRun, true);
   assert.equal(r.journal, 2);
-  assert.equal(existsSync(join(root, 'vault', 'journal')), false, '드라이런은 폴더도 안 만든다');
+  assert.equal(existsSync(join(root, 'vault')), false, '드라이런은 폴더도 안 만든다');
   assert.equal(existsSync(join(root, 'vault', '_imported')), false);
   assert.equal(existsSync(join(root, '.import.status.json')), false, '상태 파일도 안 쓴다');
 });
