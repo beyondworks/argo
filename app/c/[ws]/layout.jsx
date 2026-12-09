@@ -675,12 +675,12 @@ function Shell({ children, params }) {
               </button>
             </div>
             {showArchived && archivedAgents.map((a) => (
-              <div key={a.slug} className="crew-row archived-row" onContextMenu={(e) => openCrewMenu(e, a)}>
+              <div key={a.slug} className="agent-row archived-row" onContextMenu={(e) => openCrewMenu(e, a)}>
                 <span className="nav-item" style={{ paddingTop: 6, paddingBottom: 6, paddingRight: 70, opacity: 0.7 }}>
                   <Avatar name={a.name} orb={a.orb} sm />
                   <span className="crew-text" style={{ minWidth: 0 }}><span className="crew-name">{a.name}</span><span className="nav-sub">{a.role}</span></span>
                 </span>
-                <button type="button" className="pill-btn crew-unarchive" onClick={async () => { try { await patchCrew(a.slug, { archived: false }); } catch { /* 다시 읽기 */ } refresh(); }}>{t('nav.crewMenu.unarchive')}</button>
+                <button type="button" className="pill-btn agent-unarchive" onClick={async () => { try { await patchCrew(a.slug, { archived: false }); } catch { /* 다시 읽기 */ } refresh(); }}>{t('nav.crewMenu.unarchive')}</button>
               </div>
             ))}
           </div>

@@ -1741,8 +1741,8 @@
 .ctx-item.sep { margin-top: 5px; position: relative; }
 .ctx-item.sep::before { content: ''; position: absolute; left: 10px; right: 10px; top: -3px; height: 1px; background: var(--border-soft, var(--border)); }
 .ctx-item.danger, .ctx-item.danger svg { color: var(--danger); }
-.side-archived .crew-unarchive { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 24px; padding: 0 10px; font-size: 12px; }
-.side-archived .crew-row { position: relative; }
+.side-archived .agent-unarchive { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 24px; padding: 0 10px; font-size: 12px; }
+.side-archived .agent-row { position: relative; }
 /* 사이드바 — 가운데(에이전트 목록·설정 메뉴)만 스크롤, 위·아래는 고정. 연한 구분선 + 목록 위아래 살짝 페이드(유건 2026-12-09) */
 :root[data-theme^='aimee'] aside.side { overflow: hidden !important; display: flex; flex-direction: column; }
 :root[data-theme^='aimee'] .side-scroll { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 8px 0;
