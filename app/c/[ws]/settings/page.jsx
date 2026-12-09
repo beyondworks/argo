@@ -63,6 +63,14 @@ function Settings({ params }) {
   const glassLook = String(curTheme ?? '').startsWith('aimee'); // 에이미 룩에서만 러너를 연결됨·미연결로 묶는다
   const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab);
   useEffect(() => { window.dispatchEvent(new CustomEvent('argo:settings-tab', { detail: tab })); }, [tab]);
+  // 이미 설정 화면에 있을 때 주소의 탭이 바뀌면(사이드바 「휴지통」 → ?tab=devices#trash) 그 탭으로 옮긴다 — 전에는 처음 열 때만 읽어 탭이 그대로였다(유건 2026-12-09 「휴지통 누르면 이동이 안 됨」)
+  useEffect(() => { if (wantTab && SETTINGS_TABS.includes(wantTab)) setTab(wantTab); }, [wantTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  // #trash 같은 자리 표지 — 탭 내용이 그려진 뒤 그 카드로 내린다(Next 링크의 해시 이동은 카드가 아직 없으면 놓친다)
+  useEffect(() => {
+    const go = () => { const id = window.location.hash.slice(1); if (!id) return; let n = 0; const tick = () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n++ < 20) setTimeout(tick, 100); }; tick(); };
+    go(); window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, [tab, sp]);
   // 메신저 중단 스위치 — 연결 탭을 열 때 이관 상태 GET 한 번(서버가 스위치 RPC를 10분 캐시하고 동시 요청은 한 번으로 묶는다). 켜지면 메신저 항목을 화면에서 뺀다(msgrPausedView)
   const [msgrPaused, setMsgrPaused] = useState(null); // null = 아직 모름(카드 자리를 비운다), 응답·실패 뒤 true/false
   const [msgrArchive, setMsgrArchive] = useState(null); // 같은 응답 — 출시 알림 카드의 '옮겨진 메신저 기록' 한 줄(waitlistArchiveLine)
@@ -2589,8 +2597,12 @@ function DefaultEngineCard({ ws }) {
   const [model, setModel] = useState('');
   const [err, setErr] = useState('');
   useEffect(() => {
-    api(`/api/runners?ws=${ws}`).then((d) => setRunners(d.runners ?? [])).catch(() => setRunners([]));
+    const loadRunners = () => api(`/api/runners?ws=${ws}`).then((d) => setRunners(d.runners ?? [])).catch(() => setRunners((cur) => cur ?? []));
+    loadRunners();
     api(`/api/companies/${ws}`).then((d) => { setRunner(d.company?.defaultRunner ?? ''); setModel(d.company?.defaultModel ?? ''); }).catch(() => {});
+    // 아래 AI 연결 카드에서 러너를 연결·해제하면 바로 다시 읽는다(전에는 화면을 옮겼다 와야 새 러너가 보였다)
+    window.addEventListener('argo:runners', loadRunners);
+    return () => window.removeEventListener('argo:runners', loadRunners);
   }, [ws]);
   // 저장 뒤 화면 값은 서버 GET 값으로 맞춘다(#1230: 단종 id는 대체 id로 바뀌어 저장된다). 거절이면 서버 문구(errorCode 번역)를 보여 주고 되돌린다.
   const reload = () => api(`/api/companies/${ws}`).then((d) => { setRunner(d.company?.defaultRunner ?? ''); setModel(d.company?.defaultModel ?? ''); }).catch(() => {});

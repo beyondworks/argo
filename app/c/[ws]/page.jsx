@@ -120,7 +120,7 @@ export default function Deck({ params }) {
   const metricSkel = <Skeleton h={150} style={{ borderRadius: 18 }} />;
   const agentsAll = data?.agents ?? [];
   const widgets = {
-    usage: { title: t('home.usage'), render: () => <UsageWidget ws={ws} limits={data?.limits} notice={glass ? <AiKeyBanner ws={ws} agents={agentsAll} inline /> : null} /> },
+    usage: { title: t('home.usage'), render: () => <UsageWidget ws={ws} limits={data?.limits} usage={data?.usage} notice={glass ? <AiKeyBanner ws={ws} agents={agentsAll} inline /> : null} /> },
     tasks: { title: t('home.tasks'), render: () => <TasksWidget ws={ws} agents={agentsAll} /> },
     routines: { title: t('home.routines'), render: () => <RoutinesWidget ws={ws} agents={agentsAll} /> },
     todos: { title: t('home.todo'), render: () => <TodoWidget ws={ws} /> }, // 유건 2026-12-08 「모듈에 '대기 작업', '할 일' 추가」

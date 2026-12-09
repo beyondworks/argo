@@ -44,8 +44,12 @@ function useLive(url, everyMs, pick) {
   return v;
 }
 
+
+/** 토큰 수 — 1.2만·3.4K처럼 짧게 */
+const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
+
 /** 오늘 사용량 — 러너 구독 한도 창(5시간·7일)의 가장 높은 사용률을 링으로. 러너가 여럿이면 점으로 고른다. */
-export function UsageWidget({ ws, limits, notice = null }) {
+export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const { t } = useLang();
   const [i, setI] = useState(0); // 훅은 이른 반환보다 먼저(로딩 → 로딩 끝에서 훅 순서가 바뀌던 것)
   if (limits === undefined) return ( // 회사 정보를 불러오는 중 — 「러너를 연결하면…」 거짓 안내 대신 링 자리
@@ -89,6 +93,16 @@ export function UsageWidget({ ws, limits, notice = null }) {
               <span className="chip wusage-sub">{t('home.sub')}</span>
             </span>
           )}
+        </div>
+      ) : usage?.today ? (
+        /* 구독 한도가 없는 러너(API 키 — Claude·DeepSeek 등)만 쓸 때: 오늘 쓴 양을 그대로 보인다(유건 2026-12-09 「러너 연결 되었음에도 뜨지 않음」) */
+        <div className="wusage-plain">
+          <div className="wbig"><span className="wbig-num">{usage.today.turns ?? 0}</span><span className="wbig-label">{t('home.usageTurns')}</span></div>
+          <dl className="wusage-stats">
+            <div><dt>{t('home.usageTokens')}</dt><dd>{fmtTokens((usage.today.input ?? 0) + (usage.today.output ?? 0))}</dd></div>
+            {usage.today.hasCost && <div><dt>{t('home.usageCost')}</dt><dd>${(usage.today.costUsd ?? 0).toFixed(2)}</dd></div>}
+            <div><dt>{t('home.usageMonth')}</dt><dd>{t('home.usageMonthTurns', { n: usage.month?.turns ?? 0 })}</dd></div>
+          </dl>
         </div>
       ) : (
         <div className="wempty">

@@ -260,7 +260,8 @@ export function Board({ rows: layout, commit, widgets, editing }) {
                       )}
                     </span>
                   )}
-                  {editing && (
+                  {/* 높이·폭 손잡이는 편집 모드가 아니어도 쓴다(유건 2026-12-09 「모듈 높이 조절도 가능해야함」, Lean Office 첫 화면과 같음) — 손잡이는 카드에 올렸을 때만 보인다 */}
+                  {(
                     <span className="board-edge" role="separator" aria-orientation="horizontal" aria-label={t('board.height')} title={t('board.heightTip')}
                       onPointerDown={startHeight(cell.id)} onDoubleClick={() => commit(L.setHeight(layout, cell.id, undefined))} />
                   )}
@@ -268,7 +269,7 @@ export function Board({ rows: layout, commit, widgets, editing }) {
               ))}
             </div>
           ))}
-          {editing && row.slice(1).map((_, i) => {
+          {row.slice(1).map((_, i) => {
             const k = i + 1;
             const before = row.slice(0, k).reduce((sum, c) => sum + c.w, 0);
             return (

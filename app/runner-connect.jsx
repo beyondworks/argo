@@ -49,11 +49,13 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
     }).catch(() => {});
   }
   useEffect(load, [ws]);
+  // 연결·해제·키 저장 뒤 — 같은 화면의 기본 러너·모델 카드도 바로 다시 읽게 알린다(유건 2026-12-09 「화면 이동 했다가 와야 떠 있음」)
+  const changed = () => { load(); window.dispatchEvent(new Event('argo:runners')); };
 
   // 에이미 러너 화면 결(유건 2026-12-08 「AI 연결쪽 에이미처럼 바꿔」): 연결된 러너만 흰 목록으로, 나머지는 「아직 연결 안 된 러너 N개」 알약 안에 접는다.
   if (grouped) {
     const row = (id, i) => (
-      <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={load} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
+      <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
         open={openId === id} onToggle={() => setOpenId(openId === id ? null : id)} />
     );
     const on = runners ? RUNNER_ORDER.filter((id) => runners[id]?.company?.connected) : [];
@@ -81,13 +83,13 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
       <span className="card-title">{t('settings.runners.title')}</span>
       <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: '4px 0 6px', lineHeight: 1.6 }}>{t('settings.runners.help')}</p>
       {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.map((id, i) => (
-        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={load} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
+        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}
       {/* 숨김 러너(gemini)는 카드가 없다 — 단, 저장된 연결이 남아 있으면 "제공 종료 · 해제만" 행으로 보인다(검수 MEDIUM-4:
           벤더 자격을 앱에서 볼 수도 지울 수도 없던 상태 방지). 해제하면 이 행도 사라진다. */}
       {runners && Object.keys(runners).filter((id) => runners[id]?.hidden && runners[id]?.company?.connected).map((id) => (
-        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={load} first={false} lastTurn={lastTurns[id]} healthFail={healthFails[id]} retired={!!runners[id]?.retired} /* 제공 종료 행만 폼을 숨긴다 — 카드 전용 숨김(http)은 재저장·검진 표시가 있는 정상 행(2차 검수 HIGH-B) */
+        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={false} lastTurn={lastTurns[id]} healthFail={healthFails[id]} retired={!!runners[id]?.retired} /* 제공 종료 행만 폼을 숨긴다 — 카드 전용 숨김(http)은 재저장·검진 표시가 있는 정상 행(2차 검수 HIGH-B) */
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}
     </div>
