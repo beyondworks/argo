@@ -196,7 +196,8 @@ test('쪽지함 표 칸·머리에 인라인 width가 없다 — 폭은 모듈 �
     assert.match(tb, /<table className=\{`table \$\{s\.table\}`\}>/, '전역 .table + 모듈 표지');
     for (const cell of tb.matchAll(/<t[dh]\b[^>]*style=\{\{([^}]*)\}\}/g)) assert.doesNotMatch(cell[1], /(^|[\s,])width:/, `인라인 width가 남았다: ${cell[0].slice(0, 80)}`);
   }
-  assert.match(src, /<div className=\{s\.page\} style=\{\{ display: 'grid'/, '폭 기준(container)은 페이지 뿌리');
+  // 2026-12-08 쪽지함 정돈(유건 「쪽지함 페이지 어포던스 좋게」) — 에이미 결 스타일용 전역 표지 mail-page를 함께 단다. 폭 기준은 여전히 모듈 .page
+  assert.match(src, /<div className=\{`\$\{s\.page\} mail-page`\} style=\{\{ display: 'grid'/, '폭 기준(container)은 페이지 뿌리');
   const css = read('../app/c/[ws]/mail/mail.module.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(css, /\.page \{ container: mail \/ inline-size; \}/);
   const narrow = css.slice(css.indexOf('@container mail (max-width: 60rem)'));

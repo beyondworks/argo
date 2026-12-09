@@ -278,7 +278,7 @@ const DICT = {
   'room.noAdd': ['추가 의견 없음', 'Nothing to add'],
   'room.placeholder': ['@이름으로 불러 안건을 적어 주세요 · / 명령', 'Call @name and write a topic · / commands'],
   'room.emptyTitle': ['누구와 회의할까요?', 'Who should join the meeting?'],
-  'room.placeholderShort': ['@이름 안건 · / 명령', '@name topic · / commands'], // 폰 폭처럼 긴 안내가 입력창 한 줄에 안 들어갈 때(회의실 화면이 재서 고른다)
+  'room.placeholderShort': ['@이름 안건 · /', '@name topic · /'], // 폰 폭처럼 긴 안내가 입력창 한 줄에 안 들어갈 때(회의실 화면이 재서 고른다)
   'room.mentionOnly': ['이름 뒤에 안건을 적어 주세요 — 이름만으로는 보내지 않습니다', 'Add the topic after the name — a mention alone is not sent'],
   'room.newMsgs': ['새 메시지로', 'Jump to new messages'],
   'room.hint': ['멘션이 없으면 첫 번째 에이전트가 답합니다. @all을 붙이면 모든 에이전트가 발언합니다. 회의 내용은 자동으로 회사 기억(일지)에 남습니다.', 'No mention → the first agent replies. @all calls everyone. Everything lands in company memory automatically.'],
@@ -816,6 +816,7 @@ const DICT = {
   'cal.undo': ["되돌리기", "Undo"],
   'cal.titleHint': ["제목 추가", "Add title"],
   'cal.categoryHint': ["예: 회의·영업·출장", "e.g. Meeting, Sales, Trip"],
+  'cal.categoryPicks': ['회의,영업,출장,개인', 'Meeting,Sales,Trip,Personal'],
   'cal.f.title': ["제목", "Title"],
   'cal.f.start': ["시작", "Starts"],
   'cal.f.end': ["끝", "Ends"],
@@ -887,6 +888,10 @@ const DICT = {
   'email.addScope': ['메일 권한 추가', 'Add mail access'],
   'email.scopeBand': ['캘린더만 연결된 계정이 있어요. 메일을 보려면 메일 권한을 추가해 주세요', 'An account is connected for calendar only. Add mail access to see its mail'],
   'email.purgeScope': ['영구 삭제 권한이 필요해요. Google 동의 창에서 허용하면 다시 지울 수 있어요', 'Permanent delete needs more access. Allow it in the Google window, then try again'],
+  // 메일 1회용 확인(#1238) — app/c/[ws]/email/dict.mjs와 같은 값
+  'email.confirmUnavailable': ['이 앱에서 보내기 확인 창을 띄우지 못했습니다. 앱을 다시 켠 뒤 해 주세요.', 'The app could not show the send confirmation. Restart the app and try again.'],
+  'email.confirmAppOnly': ['보내기·영구 삭제 확인은 Argo 앱 창에서만 할 수 있습니다. 앱에서 다시 해 주세요.', 'Sending and permanent deletion can be confirmed only in the Argo app window. Please try again in the app.'],
+  'email.confirmAgain': ['확인이 만료됐거나 내용이 바뀌었습니다. 다시 눌러 확인해 주세요.', 'The confirmation expired or the content changed. Press again to confirm.'],
   'nav.calendar': ['캘린더', 'Calendar'],
   'approvals.sub': ['에이전트가 실행 전에 허락을 기다리는 일이에요. 승인하면 바로 이어서 해요.', 'Work your agents are holding until you allow it. Approve and they carry on.'],
   'status.sub': ['아르고 에이전트가 지금 하는 일을 실시간으로 봅니다', 'See what your Argo agents are doing, live'],

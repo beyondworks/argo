@@ -34,6 +34,7 @@
 // 부하: 메일 화면이 보이는 동안 30초마다 sync 1회(계정 수와 무관하게 요청 하나), 숨긴 탭은 0회. 받기 실패 계정만 2분 간격으로 다시 받는다(오피스 규칙).
 // ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 import { sampleAccounts, sampleMails, sampleBody } from './sample.mjs';
+import { tr } from './dict.mjs';
 
 const base = (ws) => `/api/companies/${encodeURIComponent(ws)}/email`;
 
@@ -87,7 +88,7 @@ export function sampleClient(lang = 'ko') {
   const asMail = (msg, folder) => {
     const gid = id(folder[0]);
     return { id: `${msg.account}.${gid}`, gid, account: msg.account, threadId: msg.threadId ?? gid, folder, labels: [folder === 'sent' ? 'SENT' : 'DRAFT'],
-      from: lang === 'en' ? 'Me' : '나', addr: accounts.find((a) => a.id === msg.account)?.address ?? '', to: msg.to ?? '', subject: msg.subject ?? '',
+      from: tr(lang, 'email.me'), addr: accounts.find((a) => a.id === msg.account)?.address ?? '', to: msg.to ?? '', subject: msg.subject ?? '',
       snippet: String(msg.text ?? '').replace(/\s+/g, ' ').slice(0, 120), at: new Date().toISOString(), unread: false, starred: false,
       ...(folder === 'drafts' ? { draftId: msg.draftId ?? gid } : {}), _body: { text: msg.text ?? '', html: null } };
   };

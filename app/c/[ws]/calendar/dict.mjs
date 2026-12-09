@@ -12,6 +12,7 @@ export const CAL_DICT = {
   'cal.details': ['자세히', 'More options'], 'cal.save': ['저장', 'Save'], 'cal.cancel': ['취소', 'Cancel'], 'cal.close': ['닫기', 'Close'], 'cal.delete': ['삭제', 'Delete'],
   'cal.saved': ['일정을 저장했습니다', 'Event saved'], 'cal.moved': ['일정을 옮겼습니다', 'Event moved'], 'cal.deleted': ['일정을 삭제했습니다', 'Event deleted'], 'cal.undo': ['되돌리기', 'Undo'],
   'cal.titleHint': ['제목 추가', 'Add title'], 'cal.categoryHint': ['예: 회의·영업·출장', 'e.g. Meeting, Sales, Trip'],
+  'cal.categoryPicks': ['회의,영업,출장,개인', 'Meeting,Sales,Trip,Personal'], // 분류 칸 추천 목록(쉼표로 나눈다)
   'cal.f.title': ['제목', 'Title'], 'cal.f.start': ['시작', 'Starts'], 'cal.f.end': ['끝', 'Ends'], 'cal.f.repeat': ['반복', 'Repeat'], 'cal.f.interval': ['간격', 'Every'], 'cal.f.until': ['끝나는 날(비우면 계속)', 'Ends on (blank = never)'],
   'cal.f.calendar': ['캘린더', 'Calendar'], 'cal.f.category': ['분류', 'Category'], 'cal.f.location': ['장소', 'Location'], 'cal.f.note': ['메모', 'Notes'],
   'cal.r.none': ['반복 안 함', 'Does not repeat'], 'cal.r.DAILY': ['매일', 'Daily'], 'cal.r.WEEKLY': ['매주 {w}', 'Weekly on {w}'], 'cal.r.MONTHLY': ['매월 {n}일(없는 달은 건너뜀)', 'Monthly on day {n} (skips short months)'],

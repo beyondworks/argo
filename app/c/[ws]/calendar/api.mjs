@@ -24,7 +24,8 @@
 //
 // 서버에 이 경로가 없으면(404) 화면은 빈 달력(공휴일은 보임) + 「캘린더 연결」 안내를 그린다. 주소에 ?sample=1이면 아래 샘플 일정을 메모리에서 읽고 쓴다.
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { kstDay, addDays, mondayOf, allDayRange, parseRule, ruleString } from './model.mjs';
+import { kstDay, addDays, mondayOf, parseRule, ruleString } from './model.mjs';
+import { sampleEvents } from './sample.mjs';
 
 const ERRORS = { calendar_forbidden: 'forbidden', calendar_invalid: 'invalid', calendar_not_found: 'missing' };
 export const calError = (e) => {
@@ -138,21 +139,7 @@ function sampleRows() {
   const today = kstDay(Date.now()), mon = mondayOf(today);
   const at = (day, time) => new Date(Date.parse(`${day}T${time}:00+09:00`)).toISOString();
   const row = (over) => ({ calendar_id: 'local', crew: null, note: '', location: '', category: '', all_day: false, rrule: null, exdates: [], parent_id: null, recur_on: null, ...over });
-  const weekly = row({ id: 'ev-weekly', calendar_id: 'g:work', title: '주간 회의', category: '회의', location: '3층 회의실', starts_at: at(addDays(mon, -21), '10:00'), ends_at: at(addDays(mon, -21), '11:00'), rrule: 'FREQ=WEEKLY', exdates: [addDays(mon, 7)], note: '지난주 결정 확인 → 이번 주 할 일 배분' });
-  demo = [
-    weekly,
-    row({ id: 'ev-weekly-moved', calendar_id: 'g:work', title: '주간 회의(시간 변경)', category: '회의', location: '3층 회의실', starts_at: at(addDays(mon, 8), '14:00'), ends_at: at(addDays(mon, 8), '15:00'), parent_id: 'ev-weekly', recur_on: addDays(mon, 7) }),
-    row({ id: 'ev-dentist', title: '치과 예약', category: '개인', starts_at: at(today, '09:30'), ends_at: at(today, '10:00') }),
-    row({ id: 'ev-review', calendar_id: 'g:work', crew: 'doyun-researcher', title: '경쟁사 가격 조사 리뷰', category: '회의', starts_at: at(today, '16:00'), ends_at: at(today, '17:00') }),
-    row({ id: 'ev-call', calendar_id: 'g:work', title: '파트너 수익 배분 통화', category: '영업', starts_at: at(today, '16:30'), ends_at: at(today, '17:30') }),
-    row({ id: 'ev-quote', calendar_id: 'g:work', crew: 'harin-cx', title: '고객 재견적 회신', category: '영업', starts_at: at(addDays(today, 1), '11:00'), ends_at: at(addDays(today, 1), '11:30'), note: '1,800개 기준 단가표로 회신(하린이 메일에서 잡은 일정)' }),
-    row({ id: 'ev-dinner', calendar_id: 'g:family', title: '가족 저녁', location: '성수동', starts_at: at(addDays(today, 1), '19:00'), ends_at: at(addDays(today, 1), '21:00') }),
-    row({ id: 'ev-partner', calendar_id: 'g:work', title: '파트너 미팅', category: '영업', location: '강남 본사', starts_at: at(addDays(today, 2), '14:00'), ends_at: at(addDays(today, 2), '15:30') }),
-    row({ id: 'ev-trip', calendar_id: 'g:work', title: '부산 출장', category: '출장', location: '부산 공장', all_day: true, ...allDayRange(addDays(today, 3), addDays(today, 4)) }),
-    row({ id: 'ev-shoot', calendar_id: 'local', crew: 'seon-marketer', title: '스튜디오 촬영', category: '촬영', location: '성수동 스튜디오', starts_at: at(addDays(today, 5), '13:00'), ends_at: at(addDays(today, 5), '18:00') }),
-    row({ id: 'ev-card', title: '카드 대금 확인', category: '개인', all_day: true, ...allDayRange(`${today.slice(0, 7)}-25`, `${today.slice(0, 7)}-25`), rrule: 'FREQ=MONTHLY' }),
-    row({ id: 'ev-off', calendar_id: 'g:holiday', title: '팀 워크숍', all_day: true, ...allDayRange(addDays(mon, 11), addDays(mon, 11)) }),
-  ];
+  demo = sampleEvents({ today, mon, at, row });
   return demo;
 }
 const canEdit = (r) => SAMPLE_CALENDARS.find((c) => c.id === r.calendar_id)?.writable !== false;

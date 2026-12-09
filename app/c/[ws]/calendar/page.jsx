@@ -599,7 +599,7 @@ function EventSheet({ init, calendars, calName, agentName, onClose, onAsk, onSav
           </>}
         </div>}
         <label className="cal-field"><span>{T('cal.f.calendar')}</span><select className="cal-input" value={d.cal} disabled={!!o} onChange={(e) => set({ cal: e.target.value })}>{cals.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
-        <label className="cal-field"><span>{T('cal.f.category')}</span><input className="cal-input" maxLength={40} list={listId} value={d.category} placeholder={T('cal.categoryHint')} onChange={(e) => set({ category: e.target.value })} /><datalist id={listId}>{['회의', '영업', '출장', '개인'].map((c) => <option key={c} value={c} />)}</datalist></label>
+        <label className="cal-field"><span>{T('cal.f.category')}</span><input className="cal-input" maxLength={40} list={listId} value={d.category} placeholder={T('cal.categoryHint')} onChange={(e) => set({ category: e.target.value })} /><datalist id={listId}>{T('cal.categoryPicks').split(',').map((c) => <option key={c} value={c} />)}</datalist></label>
         <label className="cal-field"><span>{T('cal.f.location')}</span><input className="cal-input" maxLength={200} value={d.location} onChange={(e) => set({ location: e.target.value })} /></label>
         <label className="cal-field"><span>{T('cal.f.note')}</span><textarea className="cal-input area" rows={4} maxLength={4000} value={d.note} onChange={(e) => set({ note: e.target.value })} /></label>
       </fieldset>
