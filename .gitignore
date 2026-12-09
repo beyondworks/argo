@@ -3,8 +3,8 @@ workspaces/
 .env*
 .next/
 workspaces/.*.lock
+# 루트의 시각검증 스크린샷 폴더만 — app/**/artifacts/(아티팩트 화면·API)는 추적한다
 /artifacts/
-# 위 줄은 저장소 맨 위 artifacts/(시험 산출물)만 뺀다 — app/c/[ws]/artifacts/ 화면은 추적한다(#1233과 같은 줄)
 
 # macOS / 로컬 도구 상태
 .DS_Store
