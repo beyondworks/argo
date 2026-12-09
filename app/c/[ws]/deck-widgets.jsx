@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { keepSide } from './split.mjs';
 import { Avatar, Icon, Skeleton, api, timeAgo } from '../../ui';
 import { useLang } from '../../i18n';
 import { RUNNER_LOGO_SVG } from '../../runner-logos.mjs';
@@ -255,7 +256,7 @@ export function QueueWidget({ ws, agents }) {
   const done = all.filter((x) => x.done);
   const name = (slug) => agents.find((a) => a.slug === slug)?.name ?? '';
   const add = (e) => { e.preventDefault(); const v = text.trim(); if (!v) return; setText(''); send({ op: 'add', kind: 'queue', text: v, ...(who ? { slug: who } : {}) }); };
-  const hand = (x) => { send({ op: 'done', id: x.id, done: true }); router.push(`/c/${ws}/crew/${x.slug || agents[0]?.slug}?draft=${encodeURIComponent(x.text)}`); };
+  const hand = (x) => { send({ op: 'done', id: x.id, done: true }); router.push(keepSide(`/c/${ws}/crew/${x.slug || agents[0]?.slug}?draft=${encodeURIComponent(x.text)}`, window.location.search)); };
   return (
     <WCard icon="listTodo" tone="routines" title={t('home.queue')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
       {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>

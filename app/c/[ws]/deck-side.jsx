@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Icon, Spinner, api, timeAgo } from '../../ui';
 import { useLang } from '../../i18n';
+import { keepSide } from './split.mjs';
 import { approvalExpandDefault, approvalOwnerMayDecide } from '../../lib/approval-display.mjs';
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
@@ -181,8 +182,9 @@ export function Suggestions({ ws, agents }) {
     try { const h = hidden(); h.add(s.id); localStorage.setItem(HID, JSON.stringify([...h].slice(-100))); } catch { /* 이번 화면만 */ }
   };
   const go = (s, v) => {
-    if (v.href) return router.push(v.href);
-    router.push(`/c/${ws}/crew/${s.slug}?draft=${encodeURIComponent(v.draft ?? v.act)}`);
+    // 회사 안 이동 — 열어 둔 보조 패널(side)을 데려간다(생 router.push는 패널을 닫았다, split.mjs keepSide)
+    if (v.href) return router.push(keepSide(v.href, window.location.search));
+    router.push(keepSide(`/c/${ws}/crew/${s.slug}?draft=${encodeURIComponent(v.draft ?? v.act)}`, window.location.search));
   };
   return (
     <section className="insight-sec">
