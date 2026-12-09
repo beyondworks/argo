@@ -22,6 +22,7 @@ import { loadApprovals } from './approvals.mjs';
 import { getTurnStatus } from './turn-status.mjs';
 import { settingsDirectTurn } from './gateway/msgr-handoff.mjs';
 import { maskKeyLike } from './runners/shared.mjs';
+import { isClaudeRunner } from './runners/catalog.mjs';
 
 const ko = (lang) => lang !== 'en';
 const pick = (lang, k, e) => (ko(lang) ? k : e);
@@ -281,7 +282,7 @@ async function prepareSetting(wsId, def, value, { id = null, lang = 'ko', full =
   if (def.key === 'agent.effort') {
     if (!full) return ['', ...effortLevels('codex', 'gpt-6-sol')].includes(value) ? { value } : { error: 'effort' }; // 형식만 — 이 러너·모델이 받는지는 승인 때
     const runner = String(cur.meta.runner ?? '');
-    if (runner && runner !== 'claude' && runner !== 'codex') return { error: pick(lang, '이 러너는 추론 강도를 고르지 않는다(카드 화면에도 칸이 없다).', "This runner has no effort setting (the card screen doesn't show one either).") };
+    if (runner && !isClaudeRunner(runner) && runner !== 'codex') return { error: pick(lang, '이 러너는 추론 강도를 고르지 않는다(카드 화면에도 칸이 없다).', "This runner has no effort setting (the card screen doesn't show one either).") };
     const levels = effortLevels(runner, cur.meta.model);
     return value === '' || levels.includes(value) ? { value } : { error: pick(lang, `가능한 강도: ${levels.join(', ')}, default`, `Allowed effort: ${levels.join(', ')}, default`) };
   }
@@ -713,7 +714,7 @@ async function meSection(wsId, { lang, slug, now }) {
   const auto = st ? autoRunnerOf(st, company.defaultRunner ?? null) : null;
   const runner = m.runner ? (Object.hasOwn(RUNNERS, m.runner) ? `${RUNNERS[m.runner].name} [${m.runner}]` : m.runner)
     : `${pick(lang, '자동 — 첫 연결 러너', 'Auto — first connected runner')}${auto ? pick(lang, `(지금은 ${auto})`, ` (now ${auto})`) : ''}`;
-  const showEffort = !m.runner || m.runner === 'claude' || m.runner === 'codex'; // 카드 화면도 이 러너들에만 강도 칸을 보인다
+  const showEffort = !m.runner || isClaudeRunner(m.runner) || m.runner === 'codex'; // 카드 화면도 이 러너들에만 강도 칸을 보인다
   const effort = m.effort ? (EFFORT_LABEL[m.effort]?.[L] ?? m.effort) : pick(lang, '강도 기본', 'Default effort');
   const rules = card ? cardRules(card.md) : [];
   const conns = await conn.loadConnections(wsId).catch(() => ({}));

@@ -88,5 +88,5 @@ export function classifyRunnerError(msg, { flags = {} } = {}) {
 
 /** 구독 차단 안내 — 재연결이 아니라 **키 방식 전환**이 해법이라 runnerAuthNotice와 문구를 가른다. */
 export const subscriptionBlockedNotice = (lang, runnerName = 'Claude') => (lang === 'en'
-  ? `${runnerName} blocked subscription use from this app (vendor policy) — this is not a sign-in problem. Switch the connection to an API key in Settings → AI connections, or use another runner.`
-  : `${runnerName} 구독을 이 앱에서 쓰는 것이 벤더 정책으로 차단됐습니다 — 로그인 문제가 아닙니다. 설정 → AI 연결에서 API 키 방식으로 바꾸거나 다른 러너를 지정해 주세요.`);
+  ? `${runnerName} blocked subscription use from this app (vendor policy) — this is not a sign-in problem. Connect Claude API (API key) in Settings → AI connections — it can stay connected alongside the subscription — or use another runner.`
+  : `${runnerName} 구독을 이 앱에서 쓰는 것이 벤더 정책으로 차단됐습니다 — 로그인 문제가 아닙니다. 설정 → AI 연결에서 Claude API(API 키)를 연결하거나 — 구독과 함께 연결해 둘 수 있습니다 — 다른 러너를 지정해 주세요.`);

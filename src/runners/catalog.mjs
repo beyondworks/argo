@@ -48,6 +48,9 @@ export const RUNNERS = {
       { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', ctx: 200_000 }, // ctx 출처 https://platform.claude.com/docs/en/about-claude/models/overview (확인 2026-10-05)
     ],
   },
+  // Claude API(API 키) — 유건 2026-12-09 「클로드는 구독도 연결하고 api도 연결할 수 있게 해줘.」 claude(구독)와 자격을 따로 두고 동시에 연결한다.
+  // 실행 경로·모델은 claude와 같다(같은 SDK, 같은 모델 목록 — 아래에서 claude 목록을 그대로 가리킨다). 판정은 isClaudeRunner로 묶는다.
+  'claude-api': { name: 'Claude API', kind: 'sdk', models: null },
   codex: {
     // mcp: 이 러너가 **실제로 MCP 서버를 받는가**. kind로 갈음하면 안 된다 — codex는 CLI지만
     // v0.1.41부터 config.toml(sandbox 설정과 같은 파일)로 MCP를 실제로 받는다. gemini는 settings.json으로
@@ -232,6 +235,9 @@ export const RUNNERS = {
     ],
   },
 };
+RUNNERS['claude-api'].models = RUNNERS.claude.models; // 같은 배열 — 한쪽만 고쳐 갈라지지 않게
+/** Claude SDK 러너인가 — 구독(claude)·API 키(claude-api)가 같은 실행·모델·추론 강도·도구 검색 동작을 쓴다(자격·구독 한도만 다르다). */
+export const isClaudeRunner = (id) => id === 'claude' || id === 'claude-api';
 
 /** "이 컴퓨터 로그인 사용" 옵트인 허용 여부 — runnerStatus·저장(PUT) 라우트가 공유(단일 판정).
     codex/gemini(파일 자격)는 환경 무관. claude(키체인)는 SDK가 키체인을 열 수 있는 non-standalone에서만
@@ -439,7 +445,10 @@ export const RUNNER_AUTH = {
   // SDK query()가 호스트 Claude Code 로그인으로 인증됨을 실측(2026-07-19). 데스크톱 번들(ARGO_STANDALONE)의
   // 재서명 node는 키체인 ACL이 막아 "Not logged in" 회귀를 낸 전례가 있어, claude host는 non-standalone에서만
   // 노출한다(claudeHostAllowed). 데스크톱은 setup-token 원클릭이 정식 경로.
-  claude: { methods: ['apikey', 'oauth'], apikeyPrefix: 'sk-ant-', oauthPrefix: 'sk-ant-oat01-', oauthPasteable: true, oauthEnv: 'CLAUDE_CODE_OAUTH_TOKEN', hostUsable: true, keyUrl: 'https://console.anthropic.com/settings/keys' },
+  // claude = 구독 전용(oauth 토큰 붙여넣기·이 컴퓨터 로그인). API 키는 claude-api(2026-12-09 분리) — 옛 claude apikey 자격은 creds.mjs claudeSplitView가 claude-api로 읽는다.
+  claude: { methods: ['oauth'], oauthPrefix: 'sk-ant-oat01-', oauthPasteable: true, oauthEnv: 'CLAUDE_CODE_OAUTH_TOKEN', hostUsable: true, keyUrl: 'https://claude.ai/settings' },
+  // 자동 선택 순서상 claude 바로 뒤 — 구독이 없거나 막히면 API 키로 대신 답한다(대신 답함 안내는 기존 fellBack 경로). 접두는 sk-ant-(키 종류가 늘어도 저장이 막히지 않게 — 판정은 verifyRunnerCred)
+  'claude-api': { methods: ['apikey'], apikeyPrefix: 'sk-ant-', oauthPasteable: false, hostUsable: false, keyUrl: 'https://console.anthropic.com/settings/keys' },
   codex: { methods: ['apikey', 'oauth'], apikeyPrefix: 'sk-', oauthPasteable: false, webConnect: true, hostUsable: true, keyUrl: 'https://platform.openai.com/api-keys', connect: { bin: 'codex', loginArgs: ['login'], statusArgs: ['login', 'status'], ok: /Logged in/i } },
   gemini: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, webConnect: false, hostUsable: false, keyUrl: 'https://aistudio.google.com/apikey' }, // 신규 연결은 API 키만(2026-09-06) — 기존 oauth·host 자격은 runnerStatus가 '재연결 필요(제공되지 않는 방식)'로 표시(2R MEDIUM-1)
   glm: { methods: ['apikey'], apikeyPrefix: '', oauthPasteable: false, keyUrl: 'https://z.ai/manage-apikey/apikey-list' },

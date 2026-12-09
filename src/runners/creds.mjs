@@ -9,7 +9,7 @@ import { readJson, writeJsonAtomic } from '../jsonstore.mjs';
 import { WS_ROOT, paths } from '../workspace.mjs';
 import { withDirLock } from '../mutex.mjs';
 import { exists, homeEnv, scrubServerSecrets, seedAuthFile, credHash, HEALTH_FILE_NAME } from './shared.mjs';
-import { RUNNER_AUTH, GROK_DEFAULT_MODEL } from './catalog.mjs';
+import { RUNNER_AUTH, GROK_DEFAULT_MODEL, isClaudeRunner } from './catalog.mjs';
 import { claudeConfigEnv } from './claude-config.mjs';
 import { provisionCodexCli } from './codex.mjs';
 import { provisionGeminiCli, geminiTurnHome, probeGeminiSubscription } from './gemini.mjs';
@@ -121,12 +121,34 @@ async function loadSecrets(wsId) {
   // 자격(키·토큰)은 유실이 치명적 — 손상 시 조용히 호스트 계정으로 폴백(오과금)하지 않고
   // readJson이 .corrupt 백업 후 throw(1회 명시 실패 → 다음 로드는 빈 상태로 자가치유, UI엔 미연결로 노출)
   const s = await readJson(secretsFile(wsId), {});
-  // 레거시 마이그레이션: 옛 { claude:"key" } → runners.claude.{apikey}
-  if (typeof s.claude === 'string' && s.claude.trim() && !s.runners?.claude) {
-    s.runners = { ...(s.runners ?? {}), claude: { type: 'apikey', value: s.claude.trim() } };
+  // 레거시 마이그레이션: 옛 { claude:"key" } → API 키 자격(claude-api)
+  if (typeof s.claude === 'string' && s.claude.trim() && !s.runners?.claude && !s.runners?.['claude-api']) {
+    s.runners = { ...(s.runners ?? {}), 'claude-api': { type: 'apikey', value: s.claude.trim() } };
   }
   if (!s.runners) s.runners = {};
+  s.runners = claudeSplitView(s.runners);
   return s;
+}
+
+/* ── Claude 구독·API 키 분리(유건 2026-12-09 「클로드는 구독도 연결하고 api도 연결할 수 있게 해줘.」) ──
+   claude = 구독(oauth·host), claude-api = API 키. 옛 판은 claude 칸 하나에 둘 중 하나를 저장했다(apikey면 type 'apikey').
+   읽기(claudeSplitView): claude 칸의 apikey는 claude-api로 본다(claude-api 칸이 이미 있으면 그쪽이 정본) — claude 칸에서는 뺀다(구독이 아니다).
+   쓰기(claudeLegacyMirror): claude-api가 있고 claude 칸이 비어 있으면 claude 칸에 같은 API 키를 남긴다 — 동기화로 같은 파일을 받는
+   옛 판 앱(claude 칸만 안다)이 API 키 연결을 잃지 않게. 구독을 연결하면 claude 칸은 구독이 되고(옛 판도 구독으로 돈다) 거울은 사라진다.
+   파일 모양은 옛 판과 같아 이관·되돌리기에 따로 할 일이 없다(옛 판으로 내려도 claude 칸이 그대로 읽힌다). (export: 회귀 테스트용) */
+export function claudeSplitView(runners) {
+  const r = { ...(runners ?? {}) };
+  const c = r.claude;
+  if (c && credType(c.type) === 'apikey') {
+    if (!r['claude-api']?.value) { const { mirrorOf: _m, ...rest } = c; r['claude-api'] = rest; }
+    delete r.claude;
+  }
+  return r;
+}
+export function claudeLegacyMirror(runners) {
+  const r = { ...(runners ?? {}) };
+  if (r['claude-api']?.value && !r.claude?.value) r.claude = { ...r['claude-api'], type: 'apikey', mirrorOf: 'claude-api' };
+  return r;
 }
 
 /** 회사에 저장된 러너 자격 — { type, value } | null. */
@@ -144,6 +166,7 @@ export async function loadRunnerCred(wsId, runner) {
 /** 러너 자격 저장 — 원자적. 다른 러너·필드는 보존. 레거시 claude 필드는 정리. */
 export async function saveRunnerCred(wsId, runner, type, value) {
   if (!RUNNER_AUTH[runner]) throw new Error('알 수 없는 러너');
+  if (runner === 'claude' && credType(type) === 'apikey') runner = 'claude-api'; // 옛 화면·계정 시드가 claude에 API 키를 넣어도 API 키 자격으로(구독 칸을 덮지 않는다)
   // 크로스 프로세스 잠금(불변식 B, 2026-09-05) — 상주·앱 사이드카·grok 갱신·동기화가 같은 .secrets.json을
   // read-modify-write 한다. 인프로세스 withLock만으론 다른 프로세스의 lost-update를 못 막는다(기기 세션
   // 사망 #429·codex refresh-token 재사용 충돌과 같은 클래스). Hermes _auth_store_lock(flock)과 같은 자리.
@@ -152,7 +175,7 @@ export async function saveRunnerCred(wsId, runner, type, value) {
     const { claude, ...rest } = s; // 레거시 평문 필드 제거
     // savedAt = 이 자격을 저장·갱신한 시각 — 데크 배너가 이보다 오래된 "로그인 만료" 턴 기록을 무시한다(다시 로그인하면 배너가 바로 걷힌다, #980 LOW-2).
     // 모든 연결 경로(설정 AI 연결·CLI 로그인 흡수·원클릭·웹 브리지·계정→회사 복사·토큰 갱신)가 이 함수를 지나므로 시각도 여기 하나에서 남긴다.
-    rest.runners = { ...rest.runners, [runner]: { type: credType(type), value: String(value).trim(), savedAt: new Date().toISOString() } };
+    rest.runners = claudeLegacyMirror({ ...rest.runners, [runner]: { type: credType(type), value: String(value).trim(), savedAt: new Date().toISOString() } });
     await writeJsonAtomic(secretsFile(wsId), rest);
   });
   // 격리 홈 리셋 — 재연결 시 이전 토큰 파일이 새 자격을 가리지 않게(runnerCredEnv가 재생성).
@@ -178,6 +201,7 @@ export async function clearRunnerCred(wsId, runner) {
     const s = await loadSecrets(wsId);
     const { claude, ...rest } = s;
     if (rest.runners) delete rest.runners[runner];
+    rest.runners = claudeLegacyMirror(rest.runners); // claude-api를 지우면 거울도 사라진다(claude 칸이 구독이면 그대로)
     await writeJsonAtomic(secretsFile(wsId), rest);
   });
   if (!isAccountScope(wsId)) {
@@ -349,7 +373,7 @@ export async function runnerCredEnv(wsId, runner, opts = {}) {
   // host 마커 — 이 컴퓨터 CLI 로그인 경로(codexHome 상속 등)를 명시 옵트인으로 사용. env 주입 없음.
   if (cred.type === 'host') return null;
   const v = cred.value;
-  if (runner === 'claude') {
+  if (runner === 'claude' || runner === 'claude-api') { // claude-api = API 키 자격만(claudeSplitView), claude = 구독(oauth)
     // ANTHROPIC_BASE_URL 고정 — glm·kimi·openrouter·grok는 cred.env에서 base를 항상 명시하는데
     // claude만 빠져 호스트 env의 ANTHROPIC_BASE_URL을 상속했다(검수 D5: 회사 API 키가 제3자
     // 프록시로 나가는 표면 + verify는 api.anthropic.com 고정이라 "검증 초록·턴은 딴 곳"). 오버라이드가
@@ -482,7 +506,7 @@ async function sdkBaseEnv(wsId, runner) {
   // claude 호스트 폴백도 이제 null 대신 세척 env를 반환한다 — 러너 인증(ANTHROPIC_*)은 보존, 크라운주얼만 제거.
   // runner 인자 = 실행 러너 외 제공사 키도 제거(크로스 러너 유출 차단, 감사 2026-07-20).
   // claude 턴은 설정 폴더를 회사별로 격리한다 — 사용자 ~/.claude에 Argo 전사를 남기지 않게(claude-config.mjs). 호스트 env의 CLAUDE_CONFIG_DIR도 덮는다.
-  if (cred) return { ...scrubServerSecrets(process.env, runner), ...cred.env, ...(runner === 'claude' ? claudeConfigEnv(wsId, { tokenCred: true }) : {}) };
+  if (cred) return { ...scrubServerSecrets(process.env, runner), ...cred.env, ...(isClaudeRunner(runner) ? claudeConfigEnv(wsId, { tokenCred: true }) : {}) }; // claude-api도 같은 격리 설정 폴더(전사가 ~/.claude에 남지 않게, 구독↔API 키 사이 세션 이어 쓰기)
   if (runner === 'glm') return glmEnv(); // 회사 자격 없으면 호스트 GLM_API_KEY 폴백(glmEnv 자체가 세척됨)
   if (runner === 'deepseek') return deepseekEnv(); // 동일 — 호스트 DEEPSEEK_API_KEY 폴백
   if (runner === 'kimi') return kimiEnv(); // 동일 — 호스트 KIMI_API_KEY 폴백(env 주입 = 명시 옵트인)
@@ -490,6 +514,9 @@ async function sdkBaseEnv(wsId, runner) {
   // claude 호스트 폴백 결정론화(2R 검수 HIGH-2): 구독 토큰과 API 키 env가 공존하면 SDK가 뭘
   // 쓰는지는 SDK 내부 소관이라 판정(billedByType)과 어긋날 수 있다 — 구독 토큰이 있으면 API
   // 키를 소거해 실행을 구독으로 확정한다(한쪽 소거 패턴은 #83과 동일, 방향은 사용자 유리).
+  // claude-api는 회사에 저장한 API 키로만 돈다 — 자격이 없으면 호스트 키·구독 토큰을 상속하지 않는다(명시 연결 원칙. claude-api가 ANTHROPIC_API_KEY
+  // 소유자라 세척이 남기므로 여기서 비운다). 턴 전 판정(pickRunner)이 미연결 claude-api를 고르지 않으므로 이 길은 방어선이다.
+  if (runner === 'claude-api') return { ...env, ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_AUTH_TOKEN: '', ...claudeConfigEnv(wsId, { tokenCred: true }) };
   if (runner === 'claude' && env.CLAUDE_CODE_OAUTH_TOKEN) env.ANTHROPIC_API_KEY = '';
   if (runner === 'claude') Object.assign(env, claudeConfigEnv(wsId)); // host·호스트 env 폴백 — 로그인은 종전 자리(윈도우는 격리 안 함)
   return env;
@@ -512,7 +539,7 @@ function bodyIndicatesAuthError(body) {
 export async function verifyRunnerCred(runner, type, value) {
   const v = String(value).trim();
   try {
-    if (runner === 'claude' && type === 'apikey') {
+    if ((runner === 'claude' || runner === 'claude-api') && type === 'apikey') {
       // 턴과 같은 base(runnerCredEnv의 ARGO_CLAUDE_BASE_URL 고정과 대칭) — 검증=실행 동일 경로 원칙
       const cbase = process.env.ARGO_CLAUDE_BASE_URL || 'https://api.anthropic.com';
       const r = await fetch(`${cbase}/v1/models?limit=1`, { headers: { 'x-api-key': v, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(10_000) });

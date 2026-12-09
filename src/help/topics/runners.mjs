@@ -7,7 +7,8 @@ export default {
     body: `러너는 에이전트를 실제로 움직이는 AI 엔진입니다. 사용자가 연결한 러너만 에이전트가 씁니다. 설정 → AI 연결 → "러너 연결" 카드에서 연결합니다. 데크의 "설정에서 연결하기", 대화 실패 때의 "AI 연결 열기", 모델 메뉴의 "연결하기 →"도 같은 곳으로 갑니다.
 
 **러너 종류와 연결 방식**
-- Claude: API 키, 또는 구독(OAuth) 토큰. 터미널에서 claude setup-token을 실행해 마지막에 나오는 토큰을 붙여넣습니다. 맥 데스크톱 앱에서는 "브라우저로 바로 연결"도 됩니다. 구독은 Pro·Max·Team·Enterprise 대상입니다.
+- Claude: 구독(OAuth) 토큰. 터미널에서 claude setup-token을 실행해 마지막에 나오는 토큰을 붙여넣습니다.
+- Claude API: Anthropic API 키(sk-ant-로 시작). Claude 구독과 따로 연결되고 둘을 함께 연결해 둘 수 있습니다. 구독이 없거나 막히면 Claude API가 대신 답합니다. 맥 데스크톱 앱에서는 "브라우저로 바로 연결"도 됩니다. 구독은 Pro·Max·Team·Enterprise 대상입니다.
 - Codex: API 키, 또는 "연결 — 로그인 페이지 열기"로 브라우저에서 승인. 이 컴퓨터의 Codex CLI 로그인을 쓰는 "이 컴퓨터 로그인 사용"도 됩니다.
 - Grok: API 키, 또는 계정 로그인(링크를 열고 화면의 코드를 입력).
 - Gemini·GLM·Kimi·DeepSeek·OpenRouter: API 키. "키 발급" 링크로 발급처에 갈 수 있습니다.
@@ -38,7 +39,8 @@ export default {
     body: `A runner is the AI engine that actually powers an agent. Agents use only runners you connect. Connect them in Settings → AI connection → "Runner connections". "Connect in Settings" on the Deck, "Open AI connections" after a failed turn, and "Connect →" in the model menu all lead there.
 
 **Runners and how to connect**
-- Claude: an API key, or a subscription (OAuth) token. Run claude setup-token in a terminal and paste the token it prints at the end. In the Mac desktop app, "Connect via browser" also works. Subscriptions require Pro, Max, Team or Enterprise.
+- Claude: a subscription (OAuth) token. Run claude setup-token in a terminal and paste the token it prints at the end.
+- Claude API: an Anthropic API key (starts with sk-ant-). It is connected separately from the Claude subscription and both can stay connected. If the subscription is missing or blocked, Claude API answers instead. In the Mac desktop app, "Connect via browser" also works. Subscriptions require Pro, Max, Team or Enterprise.
 - Codex: an API key, or "Connect — open sign-in" to approve in your browser. "Use this computer's login" uses this computer's Codex CLI sign-in.
 - Grok: an API key, or account sign-in (open the link and enter the code shown).
 - Gemini, GLM, Kimi, DeepSeek, OpenRouter: an API key. "Create a key" links to the provider.
