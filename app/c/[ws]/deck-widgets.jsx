@@ -75,7 +75,7 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const rowBar = (x) => (x.sub ? x.left : x.share);
   const dur = (ms) => {
     const m = Math.max(1, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
-    return d ? t('home.dur.d', { d, h }) : h ? t('home.dur.h', { h, m: mm }) : t('home.dur.m', { m: mm });
+    return d ? (h ? t('home.dur.d', { d, h }) : t('home.dur.dOnly', { d })) : h ? (mm ? t('home.dur.h', { h, m: mm }) : t('home.dur.hOnly', { h })) : t('home.dur.m', { m: mm });
   };
   const winName = (w) => (w.mins === 300 ? t('home.win5h') : w.mins === 10080 ? t('home.winWeek') : w.mins % 1440 === 0 ? t('home.winDays', { n: w.mins / 1440 }) : t('home.winHours', { n: Math.round(w.mins / 60) }));
   const left = cur?.sub ? cur.left : 0;
@@ -89,8 +89,8 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
             <svg viewBox="0 0 160 160" className="wring" role="img" aria-label={`${name(cur.runner)} ${cur.sub ? t('home.usageLeftOf', { n: left }) : money(cur)}`}>
               <circle cx="80" cy="80" r={r} className="wring-track" />
               {cur.sub && left > 0 && <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, left)) / 100} ${c}`} transform="rotate(-90 80 80)" />}
-              <text x="80" y="74" className="wring-num" dominantBaseline="central" textAnchor="middle">{cur.sub ? `${left}%` : money(cur)}</text>
-              <text x="80" y="106" className="wring-unit" dominantBaseline="central" textAnchor="middle">{cur.sub ? t('home.usageLeft') : t('home.usageToday')}</text>
+              <text x="80" y="72" className="wring-num" dominantBaseline="central" textAnchor="middle">{cur.sub ? `${left}%` : money(cur)}</text>
+              <text x="80" y="108" className="wring-unit" dominantBaseline="central" textAnchor="middle">{cur.sub ? t('home.usageLeft') : t('home.usageToday')}</text>
             </svg>
             {list.length > 1 ? (
               <ul className={`wusage-list${list.length > 4 ? ' scroll' : ''}`} role="tablist" aria-label={t('home.usage')}>
@@ -121,7 +121,7 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
               <li>
                 <span className="wd-name">{t('home.usageTokens')}</span>
                 <span className="wd-val">{fmtTokens(cur.tokens)}</span>
-                <span className="wd-sub">{cur.cost != null ? t('home.usageCostOf', { v: money(cur) }) : t('home.usageNoCost')}</span>
+                <span className="wd-sub">{cur.cost != null ? '' : t('home.usageNoCost')}</span>
               </li>
             )}
           </ul>

@@ -1664,17 +1664,20 @@
 .wring-unit { fill: var(--fg-3); font-size: 13px; font-family: var(--font); }
 .runner-logo-text { display: inline-grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--fg-2); }
 /* 오늘 사용량 — 링·목록 아래 고른 러너의 자세한 줄(구독: 한도 창마다 쓴 %·리셋까지, API: 토큰·금액) */
-.wusage-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.wusage-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
 .wusage-wrap > .wusage { flex: none; }
-.wusage-wrap .wring { width: 112px !important; height: 112px !important; }
-.wusage-wrap .wusage:has(.wusage-list) { grid-template-columns: 112px minmax(0, 1fr) !important; }
+.wusage-wrap .wring { width: 96px !important; height: 96px !important; }
+.wusage-wrap .wusage:has(.wusage-list) { grid-template-columns: 96px minmax(0, 1fr) !important; }
+.wusage-wrap .wusage-row { height: 28px; }
+.wusage-wrap .wusage-list.scroll { max-height: 96px; }
 .wusage-wrap .wusage:not(:has(.wusage-list)) { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .wusage-one { display: inline-flex; align-items: center; gap: 8px; }
 .wusage-one .runner-logo { width: 20px; height: 20px; display: inline-flex; }
 .wusage-row { grid-template-columns: 20px minmax(0, 1fr) 48px !important; }
 .wusage-detail { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.wusage-detail li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--g-hover, var(--card-2)); font-size: 12.5px; }
+.wusage-detail li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 4px 10px; border-radius: 8px; background: var(--g-hover, var(--card-2)); font-size: 12px; line-height: 18px; }
 .wd-name { color: var(--fg-2); white-space: nowrap; }
 .wd-val { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wd-sub { justify-self: end; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.wring-num { font-size: 30px; }
+.wusage-wrap .wring-num { font-size: 38px; }
+.wusage-wrap .wring-unit { font-size: 20px; }
