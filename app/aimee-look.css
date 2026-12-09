@@ -1754,6 +1754,6 @@
 .wscroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -8px; padding: 6px 8px 10px;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%); }
 .wscroll::-webkit-scrollbar { display: none; }
-.wscroll > .wmore-btn { flex: none; }
+.wscroll > * { flex: none; } /* 안의 목록이 줄어들어 아래 「끝낸 항목 보기」와 겹치던 것 */
 .wcard:has(.wscroll) .wcard-body { display: flex; flex-direction: column; }
 .wcard:has(.wscroll) .wadd.wide { flex: none; }
