@@ -9,7 +9,7 @@
 //   reply  = A 방, B의 답(사장이 보낸 경우 crew 줄 = 답 카드, 크루가 보낸 경우 via:'session' 사용자 줄 = 깨움 알림)
 //   notice = A 방, 상한·기한·재시작·실패 안내(code). code 'summarized' = 앞 대화를 요약해 이어 감(chat.mjs compact_boundary — 세션 메시지가 아닌 같은 모양의 안내 줄)
 import { useEffect, useState } from 'react';
-import { Markdown } from '../../../../ui';
+import { Markdown, Icon } from '../../../../ui';
 import { sessionCandidates, mentionToken, sessionBody } from './session-msg-parse.mjs';
 
 /** 입력 맨 앞의 `@부분` 자동 완성 — ↑↓ 이동, Enter·Tab 완성. onKeyDown이 true면 이 키는 처리됐다. */
@@ -74,7 +74,7 @@ export function SessionMsgCard({ m, t, ws }) {
   if (s.dir === 'notice') {
     return (
       <div className="fade-up" data-session-msg="notice" style={{ alignSelf: 'flex-start', maxWidth: '85%', fontSize: 12, color: 'var(--fg-2)', padding: '6px 12px', borderRadius: 10, background: 'var(--card-2)' }}>
-        {t(`chat.session.notice.${['cap', 'expired', 'restart', 'capReached', 'budget', 'summarized'].includes(s.code) ? s.code : 'failed'}`, { name: s.fromName ?? s.from ?? '', cap: s.cap ?? '' })}
+        {t(`chat.session.notice.${['cap', 'expired', 'restart', 'capReached', 'budget', 'summarized', 'mention'].includes(s.code) ? s.code : 'failed'}`, { name: s.fromName ?? s.from ?? '', cap: s.cap ?? '', names: (s.names ?? []).join(', ') })}
       </div>
     );
   }
@@ -90,7 +90,7 @@ export function SessionMsgCard({ m, t, ws }) {
         {rich ? <Markdown text={body} wsId={ws} /> : <span style={clamp}>{open ? body : preview}</span>}
         {more && <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}
           style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 11.5, color: 'var(--fg-3)', fontFamily: 'inherit' }}>
-          {open ? `▴ ${t('chat.session.collapse')}` : `▾ ${t('chat.session.expand')}`}
+          <span aria-hidden style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 4, transform: open ? 'rotate(180deg)' : 'none' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>{open ? t('chat.session.collapse') : t('chat.session.expand')}
         </button>}
       </div>
     </div>

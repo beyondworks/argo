@@ -520,7 +520,7 @@ export default function Routines({ params }) {
             {t('routines.empty')}
           </p>
         ) : (
-          <table className={`table ${styles.table}`} role="table">
+          <table className={`table ${styles.table} routine-table`} role="table">
             <colgroup><col /><col style={{ width: 120 }} /><col style={{ width: 175 }} /><col style={{ width: 160 }} /><col style={{ width: 105 }} /><col style={{ width: 170 }} /></colgroup>
             <thead role="rowgroup">
               <tr role="row"><th scope="col">{t('routines.colTitle')}</th><th scope="col">{t('routines.colCrew')}</th><th scope="col">{t('routines.colSchedule')}</th><th scope="col">{t('routines.colLastRun')}</th><th scope="col">{t('routines.colState')}</th><th /></tr>
@@ -548,7 +548,7 @@ export default function Routines({ params }) {
                     </span>
                     {crewGone && <span className="chip danger" title={t('routines.crewMissingHint')} style={{ marginTop: 4, fontSize: 10, minHeight: 18, padding: '0 6px', textTransform: 'none' }}>{t('routines.crewMissing')}</span>}
                   </td>
-                  <td role="cell" className="mono" style={{ fontSize: 11.5 }}>
+                  <td role="cell" className="mono routine-when" style={{ fontSize: 11.5 }}>
                     <span className={styles.mobileLabel} aria-hidden="true">{t('routines.colSchedule')}</span>
                     {scheduleLabel(r.schedule, t, DOW)}
                     {r.schedule?.type === 'interval' && r.loop && <LoopStatus ws={ws} loop={r.loop} t={t} />}
@@ -570,7 +570,7 @@ export default function Routines({ params }) {
                       <span title={r.lastResult}>
                         {timeAgo(r.lastRun, lang)} {r.lastOk === false ? <span style={{ color: 'var(--danger)' }}>{t('routines.fail')}</span> : t('routines.success')}
                       </span>
-                    ) : <span style={{ color: 'var(--fg-3)' }}>—</span>}
+                    ) : <span style={{ color: 'var(--fg-3)' }}>{t('routines.neverRun')}</span>}
                     {r.lastNotificationDelivery?.results?.some((d) => d.status !== 'not_selected') && (
                       <div aria-label={t('routines.notifications.delivery')} style={{ display: 'grid', gap: 3, marginTop: 6, fontSize: 11 }}>
                         {r.lastNotificationDelivery.results.filter((d) => d.status !== 'not_selected').map((d) => (

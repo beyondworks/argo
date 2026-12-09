@@ -56,11 +56,11 @@ export async function PATCH(req, { params }) {
   try {
     const { ws, slug } = await params;
     const denied = await guardCompany(ws); if (denied) return denied;
-    const { name, role, team, model, runner, effort, skills, mcp, permission, rules, section, body } = await req.json();
+    const { name, role, team, model, runner, effort, skills, mcp, permission, orb, archived, rules, section, body } = await req.json();
     if (Array.isArray(rules)) { const meta = await setAgentRules(ws, slug, rules); return Response.json({ meta }); }
     if (section !== undefined) { const meta = await setAgentSection(ws, slug, section, body); return Response.json({ meta }); }
     // permission — 'ask'·'full'·''(회사 설정 따름). 그 밖의 값은 저장하지 않는다(응답 permission이 실제 저장값). 다음 턴부터 적용된다(턴 시작에 카드를 읽는다)
-    const meta = await updateAgentMeta(ws, slug, { name, role, team, model, runner, effort, skills, mcp, permission });
+    const meta = await updateAgentMeta(ws, slug, { name, role, team, model, runner, effort, skills, mcp, permission, orb, archived });
     return Response.json({ meta, permission: normalizeAgentPermission(meta.permission) });
   } catch (e) {
     return apiErrorFrom(e, await requestLang(), 400); // 코드 달린 엔진 오류(없는 크루 등)는 화면 언어 문구(F11), 그 밖은 종전 원문

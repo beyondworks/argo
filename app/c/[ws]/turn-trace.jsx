@@ -46,14 +46,19 @@ function StepRow({ step, depth, fullStep: got, loadFull: load, loading, t }) {
     <div style={{ marginLeft: depth * 16, minWidth: 0 }}>
       <button type="button" onClick={() => { if (!open && step.glance && !fullStep) loadFull(); setOpen((v) => !v); }} aria-expanded={open} aria-controls={rowId}
         style={{ display: 'flex', alignItems: 'center', gap: 7, width: '100%', minWidth: 0, border: 0, background: 'transparent', padding: '3px 0', cursor: 'pointer', color: 'var(--fg-2)', textAlign: 'left', fontSize: 12.5 }}>
-        <Icon name={iconOf(step)} size={12} style={{ flex: 'none', color: 'var(--fg-3)' }} />
+        <Icon name={iconOf(step)} size={12} className="trace-ico" style={{ flex: 'none', color: 'var(--fg-3)' }} />
+        <span className={`trace-dot${step.status === 'err' ? ' err' : step.status === 'run' ? ' run' : ''}${think ? ' think' : ''}`} aria-hidden="true" />
         <span style={{ flex: 'none', fontWeight: 600, color: 'var(--fg)' }}>{name}</span>
         <span className={think ? '' : 'mono'} style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--fg-3)', fontSize: think ? 12 : 11.5 }}>
           {think ? String(step.result ?? '').split('\n')[0] : detail}
         </span>
         <span style={{ flex: 'none', display: 'inline-flex', alignItems: 'center' }}><StatusMark step={step} t={t} /></span>
-        <span aria-hidden style={{ flex: 'none', color: 'var(--fg-3)', fontSize: 10, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>›</span>
+        <span aria-hidden className="trace-chev" style={{ flex: 'none', color: 'var(--fg-3)', display: 'inline-flex', transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .15s' }}><Icon name="chevron" size={11} strokeWidth={2} /></span>
       </button>
+      {/* 결과 한 줄 — 접힌 채로도 무엇이 나왔는지(Claude Code의 ⎿ 줄). 생각·진행 중·결과 없음은 그리지 않는다 */}
+      {!open && !think && step.status === 'ok' && String(step.result ?? '').trim() && (
+        <div className="trace-out" aria-hidden="true">{String(step.result).trim().split('\n')[0].slice(0, 160)}{lines > 1 ? ` · ${t('trace.lines', { n: lines })}` : ''}</div>
+      )}
       {open && (
         <div id={rowId} style={{ display: 'grid', gap: 6, padding: '4px 0 8px 19px', minWidth: 0 }}>
           {think ? (
@@ -144,17 +149,22 @@ export function TraceSummary({ ws, slug, id, sum }) {
     try { const d = await api(`/api/companies/${ws}/trace?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`); setData(d.trace ?? null); }
     catch { setErr(true); }
   };
+  // 에이미 Conversation .work-line 구조(유건 2026-12-08 「챗 UI를 이렇게」): 「N초 동안 작업」 · 흐린 요약 · › · 끝까지 가는 가는 선
+  const kinds = sum.kinds && typeof sum.kinds === 'object'
+    ? ['think', 'command', 'read', 'search', 'web', 'write', 'memory', 'tool'].filter((k) => sum.kinds[k] > 0)
+      .map((k) => (k === 'think' ? t('trace.k.think') : t(`trace.k.${k}`, { n: sum.kinds[k] }))).join(' · ')
+    : '';
   return (
-    <div style={{ minWidth: 0, marginTop: 4 }}>
-      <button type="button" onClick={toggle} aria-expanded={open}
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'transparent', padding: '2px 4px', cursor: 'pointer', color: 'var(--fg-3)', fontSize: 11.5 }}>
-        <Icon name="pulse" size={11} />
-        <span>{t('trace.summary', { n: sum.n ?? 0, dur: fmtTraceDur(t, sum.ms) })}</span>
-        {sum.ok === false && <span style={{ color: 'var(--danger)' }}>· {t('trace.failed')}</span>}
-        <span aria-hidden style={{ fontSize: 10, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>›</span>
+    <div className="trace-sum" style={{ minWidth: 0 }}>
+      <button type="button" className="trace-line" onClick={toggle} aria-expanded={open}>
+        <span className="trace-line-dur">{sum.ms >= 1000 ? t('trace.workedFor', { dur: fmtTraceDur(t, sum.ms) }) : t('trace.workedBrief')}</span>
+        <span className="trace-line-sum">{kinds || t('trace.stepsN', { n: sum.n ?? 0 })}</span>
+        {sum.ok === false && <span className="trace-line-fail">{t('trace.failed')}</span>}
+        <Icon name="chevronRight" size={14} strokeWidth={1.8} className="trace-line-chev" />
+        <span className="trace-line-rule" aria-hidden="true" />
       </button>
       {open && (
-        <div className="card" style={{ padding: '8px 12px', marginTop: 4, minWidth: 0 }}>
+        <div className="card trace-body" style={{ padding: '8px 12px', marginTop: 4, minWidth: 0 }}>
           {data ? (
             <>
               <TraceSteps ws={ws} slug={slug} traceId={id} steps={data.steps ?? []} full={data.steps ?? []} limit={40} dropped={data.dropped ?? 0} />

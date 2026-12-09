@@ -94,7 +94,7 @@ export default function Mail({ params }) {
        부푼다(#350 회의실·#357 경쟁에서 확립된 계열). 실측(배율 2·1280·en): 초장문 크루 이름(60자)
        칩의 nowrap min-content가 CC 그룹 → 작성 폼 → 페이지 열을 사슬로 부풀려 문서 sw 1832 > cw
        1264. 일반 폭·일반 이름 레이아웃은 종전과 동일(1fr 채움 동작 불변). */
-    <div className={s.page} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
+    <div className={`${s.page} mail-page`} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
       {delTarget && (
         <ConfirmModal title={t('mail.deleteTitle')} description={t('mail.deleteConfirm')} confirmLabel={t('common.delete')} tone="danger"
           onConfirm={doDelete} onClose={() => setDelTarget(null)} />
@@ -112,11 +112,11 @@ export default function Mail({ params }) {
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
                 <span className="microlabel">{t('mail.to')}</span>
                 <DropUp value={to} width={220} height={34} ariaLabel={t('mail.to')}
-                  groups={[{ items: agents.map((a) => ({ value: a.slug, label: `${a.name} — ${a.role}` })) }]}
+                  groups={[{ items: agents.map((a) => ({ value: a.slug, label: `${a.name} · ${a.role}` })) }]}
                   onChange={(v) => { setTo(v); setCc((cur) => cur.filter((s) => s !== v)); }} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, flex: 1, minWidth: 120 }}>
-                <span className="microlabel">{t('mail.cc')} <span style={{ color: 'var(--fg-3)', fontWeight: 400 }}>— {t('mail.ccHint', { n: CC_MAX })}</span></span>
+                <span className="microlabel">{t('mail.cc')} <span style={{ color: 'var(--fg-3)', fontWeight: 400 }}>({t('mail.ccHint', { n: CC_MAX })})</span></span>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} role="group" aria-label={t('mail.cc')}>
                   {agents.filter((a) => a.slug !== to).map((a) => {
                     const on = cc.includes(a.slug);
@@ -126,8 +126,10 @@ export default function Mail({ params }) {
                          컨테이너인 버튼에는 text-overflow가 직접 안 걸린다)이고, 버튼 maxWidth 100%
                          (행 폭은 잠긴 트랙이라 확정 길이)는 이중 방어다(분리 검수 실측 — 단독 롤백 무영향).
                          nowrap은 .chip 상속에 맡기지 않고 span에 명시, title로 잘린 원문 확인 제공. */
-                      <button key={a.slug} type="button" aria-pressed={on} onClick={() => toggleCc(a.slug)} className="chip" title={a.name}
+                      <button key={a.slug} type="button" aria-pressed={on} onClick={() => toggleCc(a.slug)} className="chip mail-cc" title={a.name}
                         style={{ cursor: 'pointer', maxWidth: '100%', minWidth: 0, ...(on ? { color: 'var(--primary-strong)', borderColor: 'var(--primary)', fontWeight: 700 } : { color: 'var(--fg-3)' }) }}>
+                        {/* 고른 것은 체크, 안 고른 것은 + — 눌러서 넣고 빼는 칩임이 보이게(유건 2026-12-08 「쪽지함 페이지 어포던스 좋게」) */}
+                        <Icon name={on ? 'check' : 'plus'} size={11} strokeWidth={2.2} />
                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
                       </button>
                     );
@@ -141,6 +143,7 @@ export default function Mail({ params }) {
               <button className="btn btn-primary sm" disabled={sending || !to || !message.trim()}>
                 {sending ? <Spinner size={12} /> : <><Icon name="send" size={12} /> {t('mail.send')}</>}
               </button>
+              {!sending && !notice && !error && (!to || !message.trim()) && <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>{!to ? t('mail.needTo') : t('mail.needMessage')}</span>}
               {notice && <span style={{ fontSize: 12, color: 'var(--fg-2)' }}>{notice}</span>}
               {error && <span style={{ fontSize: 12, color: 'var(--danger)' }}>{error}</span>}
             </div>
@@ -217,7 +220,7 @@ export default function Mail({ params }) {
                   <td className={s.wTo}>{who(l.to)}</td>
                   <td style={{ fontSize: 12, color: 'var(--fg-2)' }}>{senderOf(l)} {l.kind && kindChip(l.kind)}</td>
                   <td className={s.note} style={{ fontSize: 11.5, color: l.ok ? 'var(--fg-2)' : 'var(--danger)' }}>
-                    {l.ok ? t('mail.ok') : (l.error === 'cancelled' ? t('mail.cancelled') : `${t('mail.fail')} — ${l.error ?? ''}`)}
+                    {l.ok ? t('mail.ok') : (l.error === 'cancelled' ? t('mail.cancelled') : `${t('mail.fail')}: ${l.error ?? ''}`)}
                   </td>
                   <td className={`${s.wTime} ${s.meta}`} style={{ fontSize: 11.5, color: 'var(--fg-3)' }}>{timeAgo(l.ts, lang)}</td>
                   <td className={`${s.wOpen} ${s.act}`} style={{ textAlign: 'right' }}>
@@ -231,8 +234,8 @@ export default function Mail({ params }) {
         )}
       </div>
 
-      {/* ③ 실패함 */}
-      <div className="card" style={{ overflow: 'hidden' }}>
+      {/* ③ 실패함 — 실패가 있으면 맨 위로(지금 손댈 것이 먼저 보이게) */}
+      <div className={`card mail-dead${dead.length ? ' has-dead' : ''}`} style={{ overflow: 'hidden' }}>
         <div className="card-head">
           <span className="card-title"><Icon name="trash" size={14} />{t('mail.dead')}</span>
           <span className="rule" />

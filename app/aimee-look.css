@@ -1,0 +1,1768 @@
+/* ==== 에이미 glass 룩 (Argo) ====
+   유건 2026-12-08: 「일단 UI도 다듬을 필요가 있어서 지금 Aimee 룩 + 위젯 기능을 Argo에 적용시키고 싶어.
+   (꽃무늬 로고만 빼고 프라이머리 컬러는 옐로우 계열로)」, 「왼쪽 레일에는 데크, 회의실, 경쟁시안 등등 현재 메뉴 넣고,
+   패널에 에이전트 목록 넣으면 되지 않을까?」
+   정본: Aimee 저장소 src/renderer/src/styles/tokens.css(glass 블록)·glass.css(2026-11-29 main). 값은 거기서 그대로
+   가져왔고, 바꾼 것은 두 가지뿐이다 — ① 에이미 주황·꽃 심볼 자리에 그래파이트 프라이머리와 Argo 로고(돛+별, ui.jsx ArgoMark),
+   ② Argo에만 있는 부품(크루 행·칩·표)을 같은 문법으로 맞춤.
+   범위: data-theme가 aimee로 시작할 때만. 이 파일은 app/layout.jsx만 불러온다 — 메신저는 globals.css만 가져가므로
+   이 룩이 메신저로 번지지 않는다(apps/messenger/vite.config.js 별칭).
+   유리는 재질이다(에이미 3판 「그림자와 빛 효과가 너무 심하고 인위적」): 하이라이트·발광·두꺼운 그림자 없이 1px 헤어라인과 밝기로만 나눈다.
+   유리 위에 유리를 겹치지 않는다 — 카드는 본문 패널 위의 불투명에 가까운 면이다. */
+
+/* ---- 토큰: 라이트(aimee는 시스템 자동, aimee-light는 고정) ---- */
+:root[data-theme='aimee'], :root[data-theme='aimee-light'] {
+  color-scheme: light;
+  --bg: #e3e3e6;            /* 본문 패널 면 — 유건님이 보여 주신 실제 에이미 화면 실측(2026-12-08, 자료/유건님-에이미-실제화면) */
+  --card: #f2f2f3;          /* 위젯 카드 실측 */
+  --card-2: #eaeaec;
+  --secondary: #e6e6e9;
+  --fg: #16181c;            /* 에이미 glass 본문 rgb(22 24 28) */
+  --fg-2: #45474d;          /* --text-secondary(glass) */
+  --fg-3: #5f6167;          /* 섹션 라벨 rgb(84 86 91)과 같은 계열, 흰 면 대비 5.9:1 */
+  --border: rgba(0, 0, 0, 0.09);
+  --border-soft: rgba(0, 0, 0, 0.055);
+
+  /* 프라이머리 = 그래파이트(유건 2026-12-08 「프라이머리 컬러를 옐로우 쓰지 않아도 될거같다. 그냥 그래파이트로 하고」).
+     값은 그래파이트 테마(globals.css :root[data-theme='graphite'])와 같다 — 밝은 면 위 검은 버튼, 액션 색 하나. */
+  --primary: #1a1a1a;
+  --primary-strong: #000000;
+  --primary-hover: #000000;
+  --primary-fg: #ffffff;
+  --primary-fg-dim: rgba(255, 255, 255, 0.78);
+  --primary-fg-line: rgba(255, 255, 255, 0.5);
+  --primary-soft: rgba(0, 0, 0, 0.06);
+
+  --ok: #186531; --ok-soft: rgba(27, 113, 54, 0.1);
+  --info: #3453b8; --info-soft: rgba(52, 83, 184, 0.1);
+  --warn: #c2410c; --warn-soft: rgba(194, 65, 12, 0.1);
+  --danger: #9c2721; --danger-soft: rgba(176, 47, 41, 0.09);
+
+  --ring: rgba(0, 0, 0, 0.28);
+  --selection: rgba(0, 0, 0, 0.1);
+  --overlay: rgba(20, 22, 28, 0.32);
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px -8px rgba(20, 24, 40, 0.24), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --accent: #1a1a1a; --accent-rgb: 26, 26, 26;
+  --ink-rgb: 22, 24, 28; --paper-rgb: 255, 255, 255;
+  --r: 16px;                /* glass 카드 모서리 */
+
+  /* 에이미 glass 재질(tokens.css glass 블록 그대로) */
+  --g-scene: #888888;       /* 창 바깥 틀 실측(바탕화면이 비친 회색) — 사진 없이 */
+  --g-scene-img: none;
+  --g-side: #dddddd;        /* 사이드바 실측 */
+  --g-main: #e3e3e6;        /* 본문 패널 실측 */
+  --g-insight: #e5e6e8;     /* 오른쪽 열 실측 */
+  --g-note: #fefefe;        /* 오른쪽 열 결정 카드 실측 */
+  --g-float: #ffffff;        /* 떠 있는 면(창·메뉴·서랍·알림) — 표면 4단계의 맨 위 */
+  --g-float-shadow: 0 16px 40px -12px rgba(20, 24, 40, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  --tone-usage: #f5d9d2; --tone-usage-fg: #b5452c;
+  --tone-tasks: #d5eae6; --tone-tasks-fg: #1f7a6a;
+  --tone-team: #d3dff4; --tone-team-fg: #3453b8;
+  --tone-routines: #d3e7d8; --tone-routines-fg: #1b7136;
+  --tone-mail: #dedff7; --tone-mail-fg: #4b4fc4;
+  --tone-memory: #f3e6c6; --tone-memory-fg: #8a6a1f;
+  --g-hair: rgba(0, 0, 0, 0.07);
+  --g-raise: rgba(255, 255, 255, 0.92);
+  --g-hover: rgba(0, 0, 0, 0.045);
+  --g-pill: rgba(255, 255, 255, 0.72);
+  --g-rail: linear-gradient(180deg, #2a2c31, #1f2125);
+  --g-rail-fg: rgba(255, 255, 255, 0.62);
+  --g-rail-on: rgba(255, 255, 255, 0.14);
+  --g-rail-shadow: 0 8px 24px -10px rgba(20, 24, 40, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---- 토큰: 다크. 고정(aimee-dark)과 시스템 자동(aimee + 시스템 다크) 두 자리에 같은 값을 둔다(그래파이트와 같은 방식).
+   두 블록이 갈리지 않게 test/aimee-look.test.mjs가 잠근다. ---- */
+:root[data-theme='aimee-dark'] {
+  color-scheme: dark;
+  --bg: #151517;
+  --card: #1c1c1f;
+  --card-2: #242427;
+  --secondary: #2a2a2d;
+  --fg: #efeff0;
+  --fg-2: #b0b2b7;
+  --fg-3: #8f9197;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-soft: rgba(255, 255, 255, 0.06);
+  --primary: #ededed;
+  --primary-strong: #ffffff;
+  --primary-hover: #ffffff;
+  --primary-fg: #1a1a1a;
+  --primary-fg-dim: rgba(26, 26, 26, 0.72);
+  --primary-fg-line: rgba(26, 26, 26, 0.45);
+  --primary-soft: rgba(255, 255, 255, 0.1);
+  --ok: #4cc77a; --ok-soft: rgba(76, 199, 122, 0.14);
+  --info: #8aa4ff; --info-soft: rgba(138, 164, 255, 0.14);
+  --warn: #ff8a55; --warn-soft: rgba(255, 138, 85, 0.14);
+  --danger: #ff6b61; --danger-soft: rgba(255, 107, 97, 0.13);
+  --ring: rgba(255, 255, 255, 0.32);
+  --selection: rgba(255, 255, 255, 0.16);
+  --overlay: rgba(0, 0, 0, 0.55);
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --accent: #ededed; --accent-rgb: 237, 237, 237;
+  --ink-rgb: 239, 239, 240; --paper-rgb: 28, 28, 31;
+  --r: 16px;
+  --g-scene: #0c0c0e;
+  --g-scene-img: none;
+  --g-side: rgba(0, 0, 0, 0.18);
+  --g-main: rgba(21, 21, 23, 0.9);
+  --g-insight: #17171a;
+  --g-note: #222225;
+  --g-float: #26262a;
+  --g-float-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --tone-usage: rgba(245, 120, 90, 0.18); --tone-usage-fg: #ff9c82;
+  --tone-tasks: rgba(40, 180, 160, 0.18); --tone-tasks-fg: #5fd3bf;
+  --tone-team: rgba(80, 130, 240, 0.2); --tone-team-fg: #8aa8ff;
+  --tone-routines: rgba(60, 180, 100, 0.18); --tone-routines-fg: #6fd391;
+  --tone-mail: rgba(110, 110, 240, 0.22); --tone-mail-fg: #a7a8ff;
+  --tone-memory: rgba(217, 184, 102, 0.18); --tone-memory-fg: #e3c47a;
+  --g-hair: rgba(255, 255, 255, 0.1);
+  --g-raise: rgba(44, 44, 46, 0.9);
+  --g-hover: rgba(255, 255, 255, 0.06);
+  --g-pill: rgba(255, 255, 255, 0.08);
+  --g-rail: #222224;
+  --g-rail-fg: rgba(255, 255, 255, 0.5);
+  --g-rail-on: rgba(255, 255, 255, 0.12);
+  --g-rail-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='aimee'] {
+    color-scheme: dark;
+    --bg: #151517;
+    --card: #1c1c1f;
+    --card-2: #242427;
+    --secondary: #2a2a2d;
+    --fg: #efeff0;
+    --fg-2: #b0b2b7;
+    --fg-3: #8f9197;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-soft: rgba(255, 255, 255, 0.06);
+    --primary: #ededed;
+    --primary-strong: #ffffff;
+    --primary-hover: #ffffff;
+    --primary-fg: #1a1a1a;
+    --primary-fg-dim: rgba(26, 26, 26, 0.72);
+    --primary-fg-line: rgba(26, 26, 26, 0.45);
+    --primary-soft: rgba(255, 255, 255, 0.1);
+    --ok: #4cc77a; --ok-soft: rgba(76, 199, 122, 0.14);
+    --info: #8aa4ff; --info-soft: rgba(138, 164, 255, 0.14);
+    --warn: #ff8a55; --warn-soft: rgba(255, 138, 85, 0.14);
+    --danger: #ff6b61; --danger-soft: rgba(255, 107, 97, 0.13);
+    --ring: rgba(255, 255, 255, 0.32);
+    --selection: rgba(255, 255, 255, 0.16);
+    --overlay: rgba(0, 0, 0, 0.55);
+    --shadow-card: none;
+    --shadow-float: 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --accent: #ededed; --accent-rgb: 237, 237, 237;
+    --ink-rgb: 239, 239, 240; --paper-rgb: 28, 28, 31;
+    --r: 16px;
+    --g-scene: #0c0c0e;
+    --g-scene-img: none;
+    --g-side: rgba(0, 0, 0, 0.18);
+    --g-main: rgba(21, 21, 23, 0.9);
+    --g-insight: #17171a;
+    --g-note: #222225;
+    --g-float: #26262a;
+    --g-float-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --tone-usage: rgba(245, 120, 90, 0.18); --tone-usage-fg: #ff9c82;
+    --tone-tasks: rgba(40, 180, 160, 0.18); --tone-tasks-fg: #5fd3bf;
+    --tone-team: rgba(80, 130, 240, 0.2); --tone-team-fg: #8aa8ff;
+    --tone-routines: rgba(60, 180, 100, 0.18); --tone-routines-fg: #6fd391;
+    --tone-mail: rgba(110, 110, 240, 0.22); --tone-mail-fg: #a7a8ff;
+    --tone-memory: rgba(217, 184, 102, 0.18); --tone-memory-fg: #e3c47a;
+    --g-hair: rgba(255, 255, 255, 0.1);
+    --g-raise: rgba(44, 44, 46, 0.9);
+    --g-hover: rgba(255, 255, 255, 0.06);
+    --g-pill: rgba(255, 255, 255, 0.08);
+    --g-rail: #222224;
+    --g-rail-fg: rgba(255, 255, 255, 0.5);
+    --g-rail-on: rgba(255, 255, 255, 0.12);
+    --g-rail-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* ---- 캔버스: 창 재질이 없는 곳(브라우저·지금의 데스크톱 창)은 에이미와 같은 배경 사진 ---- */
+:root[data-theme^='aimee'] body { background: var(--g-scene) var(--g-scene-img) center / cover no-repeat fixed; }
+
+/* ---- 껍데기: 레일 · 사이드바 · 본문, 패널 사이 10px(에이미 실측 .app padding 0 10 10, 패널 x 10·72·354) ---- */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .shell {
+    grid-template-columns: 52px 272px minmax(0, 1fr);
+    column-gap: 10px; padding: 0 10px 10px;
+    height: calc(100vh / var(--z, 1)); min-height: 0; overflow: hidden;
+  }
+  :root[data-theme^='aimee'] .look-rail,
+  :root[data-theme^='aimee'] .side {
+    margin-top: 44px; height: calc(100vh / var(--z, 1) - 54px);
+    border-radius: 22px; position: relative; top: auto;
+  }
+  /* 사이드바 = 크루 목록 패널(바탕 사진이 비치는 재질, 에이미 .sidebar) */
+  :root[data-theme^='aimee'] .side {
+    border-right: 0; background: var(--g-side); box-shadow: inset 0 0 0 1px var(--g-hair);
+    padding: 10px 8px 8px;
+  }
+  /* 오른쪽 열 = 제목 막대(투명, 44px) + 본문 패널 */
+  :root[data-theme^='aimee'] .shell > div:has(> .topbar) { height: 100%; min-height: 0; }
+  :root[data-theme^='aimee'] .topbar { height: 44px; border-bottom: 0; background: transparent; padding: 0 4px 0 14px; position: relative; }
+  :root[data-theme^='aimee'] .content-row {
+    flex: 1; min-height: 0; border-radius: 22px; overflow: hidden;
+    background: var(--g-main); box-shadow: inset 0 0 0 1px var(--g-hair);
+  }
+  :root[data-theme^='aimee'] .content-row > .content { height: 100%; overflow-y: auto; max-width: none; margin: 0; padding: 28px 32px 64px; overscroll-behavior: contain; }
+  /* 화면 높이로 계산하던 화면(대화·기억)은 패널 높이를 채운다 */
+  :root[data-theme^='aimee'] .content:has(> .chat-cols) { height: 100%; padding-bottom: 18px; }
+  :root[data-theme^='aimee'] .chat-cols { height: auto; flex: 1; min-height: 0; margin-bottom: 0; }
+  :root[data-theme^='aimee'] main.content:has(.vault-split) { display: flex; flex-direction: column; }
+  :root[data-theme^='aimee'] main.content:has(.vault-split) .vault-split { height: auto; flex: 1; min-height: 0; }
+  :root[data-theme^='aimee'] .split-pane { position: relative; top: 0; height: auto; border-left: 1px solid var(--g-hair); background: transparent; }
+
+  /* 레일 = 회사 메뉴(에이미 .rail: 잉크 알약, 아이콘만 — 규칙 6-2). 맨 위는 Argo 별 마크(꽃 심볼 자리, 노랑). */
+  :root[data-theme^='aimee'] .look-rail {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 12px 0; z-index: 30;
+    background: var(--g-rail); box-shadow: var(--g-rail-shadow);
+  }
+  /* 메뉴는 레일로 옮겼다 — 사이드바에서는 숨긴다(같은 목록을 두 번 보이지 않음, 규칙 7-5) */
+  :root[data-theme^='aimee'] .side .side-nav,
+  :root[data-theme^='aimee'] .side > a.nav-item:first-child,
+  :root[data-theme^='aimee'] .side .side-settings { display: none; }
+}
+
+/* 레일 부품 */
+:root[data-theme^='aimee'] .look-rail-mark,
+:root[data-theme^='aimee'] .look-rail-btn {
+  position: relative; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+  color: var(--g-rail-fg); transition: background 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms;
+}
+:root[data-theme^='aimee'] .look-rail-mark { color: #ffffff; margin-bottom: 8px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .look-rail-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; } }
+:root[data-theme^='aimee'] .look-rail-btn:active { background: rgba(255, 255, 255, 0.08); color: #fff; }
+:root[data-theme^='aimee'] .look-rail-btn.on { background: var(--g-rail-on); color: #fff; }
+:root[data-theme^='aimee'] .look-rail-btn:focus-visible, :root[data-theme^='aimee'] .look-rail-mark:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 1px; }
+/* 이름표 — 레일 오른쪽에 뜬다(아이콘만 있는 레일의 이름 확인) */
+:root[data-theme^='aimee'] .look-rail [data-tip]::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+  padding: 5px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none;
+  font-size: 12px; font-weight: 500; line-height: 16px;
+  background: var(--card); color: var(--fg); box-shadow: var(--shadow-float);
+  opacity: 0; transition: opacity 80ms;
+}
+@media (hover: hover) { :root[data-theme^='aimee'] .look-rail [data-tip]:hover::after { opacity: 1; transition-delay: 300ms; } }
+:root[data-theme^='aimee'] .look-rail [data-tip]:focus-visible::after { opacity: 1; }
+
+/* ---- 사이드바 행(에이미 .row: 둥근 8, 선택은 한 단계 밝은 면, 강조색 없음) ---- */
+:root[data-theme^='aimee'] .nav-item { border-radius: 8px; font-size: 14px; font-weight: 400; color: var(--fg); padding: 6px 8px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .nav-item:hover { background: var(--g-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .nav-item:active { background: var(--g-hover); color: var(--fg); }
+:root[data-theme^='aimee'] .nav-item.active { background: var(--g-raise); color: var(--fg); font-weight: 500; }
+:root[data-theme^='aimee'] .nav-item svg { color: var(--fg-2); }
+:root[data-theme^='aimee'] .nav-item.active svg { color: var(--fg); }
+/* 활성 행 안의 '프라이머리 위 글자' 토큰을 본문 색으로(그래파이트와 같은 이유 — 활성 면이 노랑이 아니다) */
+:root[data-theme^='aimee'] .nav-item.active,
+:root[data-theme^='aimee'] .row.active,
+:root[data-theme^='aimee'] .crew-row.active { --primary-fg-dim: color-mix(in srgb, var(--primary-fg) 78%, transparent); --primary-fg-line: color-mix(in srgb, var(--primary-fg) 22%, transparent); }
+/* 활성 줄(주 색으로 채운 알약) 위의 듀얼 세션·고정핀 — 채운 색에 묻히지 않게 글자 색 계열로(유건 2026-12-09) */
+:root[data-theme^='aimee'] .crew-row.active :is(.crew-pin, .crew-side) { color: var(--primary-fg-dim) !important; }
+:root[data-theme^='aimee'] .crew-row.active .crew-side:disabled { opacity: 0.55; }
+@media (hover: hover) { :root[data-theme^='aimee'] .crew-row.active :is(.crew-pin, .crew-side):not(:disabled):hover { background: color-mix(in srgb, var(--primary-fg) 16%, transparent) !important; color: var(--primary-fg) !important; } }
+:root[data-theme^='aimee'] .side-group {
+  font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none;
+  color: var(--fg-3); padding: 0 8px; margin: 14px 0 4px;
+}
+:root[data-theme^='aimee'] .side-footer { border-top: 1px solid var(--g-hair); }
+
+/* ---- 제목 막대 ---- */
+:root[data-theme^='aimee'] .topbar-title { font-size: 15px; font-weight: 600; }
+:root[data-theme^='aimee'] .topbar-clock { font-family: var(--font); font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+:root[data-theme^='aimee'] .search-pill { background: var(--g-pill); border-color: var(--g-hair); height: 32px; }
+
+/* ---- 카드·수치 ---- */
+:root[data-theme^='aimee'] .card { border-color: var(--g-hair); }
+:root[data-theme^='aimee'] .card-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+:root[data-theme^='aimee'] .num { font-family: var(--font); font-weight: 600; letter-spacing: -0.02em; }
+
+/* ---- 단추(에이미: 알약 32, 보조는 흰 면 + 헤어라인, 주 동작은 노랑 면 + 잉크 글자) ---- */
+:root[data-theme^='aimee'] .btn { height: 32px; font-size: 13px; font-weight: 500; border-color: var(--g-hair); background: var(--card); }
+@media (hover: hover) { :root[data-theme^='aimee'] .btn:hover { background: var(--card-2); } }
+:root[data-theme^='aimee'] .btn:active { background: var(--card-2); }
+:root[data-theme^='aimee'] .btn.sm { height: 28px; font-size: 12px; }
+:root[data-theme^='aimee'] .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+@media (hover: hover) { :root[data-theme^='aimee'] .btn-primary:hover { background: var(--primary-hover); } }
+:root[data-theme^='aimee'] .btn-primary:active { background: var(--primary-hover); }
+
+/* ---- 칩: 에이미는 고정폭 대문자 라벨을 쓰지 않는다 — 문장형 작은 알약 ---- */
+:root[data-theme^='aimee'] .chip {
+  font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none;
+  padding: 3px 10px; border-color: transparent; background: var(--secondary); color: var(--fg-2);
+}
+:root[data-theme^='aimee'] .chip.fill { background: var(--primary); color: var(--primary-fg); }
+:root[data-theme^='aimee'] .chip.danger { background: var(--danger-soft); color: var(--danger); }
+:root[data-theme^='aimee'] .invert { border-color: var(--g-hair); }
+:root[data-theme^='aimee'] .invert .chip { border-color: transparent; color: var(--fg); background: var(--primary-soft); }
+:root[data-theme^='aimee'] .pill { border-color: transparent; background: var(--secondary); }
+
+/* ---- 입력 ---- */
+:root[data-theme^='aimee'] .input-bar { border-color: var(--g-hair); background: var(--card); }
+
+/* ---- 표 머리: 고정폭 대문자 → 작은 본문 라벨 ---- */
+:root[data-theme^='aimee'] .table th { font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* 회사 이름 줄은 사이드바 바닥(설정 링크가 레일로 옮겨 가 밀어 줄 요소가 없다 — 인라인 marginTop 6을 이긴다) */
+@media (min-width: 901px) { :root[data-theme^='aimee'] .side .side-footer { margin-top: auto !important; } }
+
+/* 작은 라벨·숫자 — 에이미는 고정폭 대문자 라벨을 쓰지 않는다. 숫자 자리는 같은 글꼴의 고른 폭 숫자(tabular-nums)로 */
+:root[data-theme^='aimee'] .microlabel { font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--fg-3); }
+:root[data-theme^='aimee'] .mono:not(code):not(pre):not(kbd) { font-family: var(--font); letter-spacing: 0; }
+/* 러너 안내 — 강조를 테두리로 하지 않는다(규칙 5-3). 카드 면 + 헤어라인, 단추가 주 동작 */
+:root[data-theme^='aimee'] .runner-banner { border-color: var(--g-hair) !important; }
+/* 데크 머리 줄 — 에이미 홈 인사말(.ah-greet 30/36 600)과 같은 크기 */
+:root[data-theme^='aimee'] .deck-title { font-size: 30px; line-height: 36px; font-weight: 600; }
+:root[data-theme^='aimee'] .deck-date { font-size: 14px; color: var(--fg-2); }
+:root[data-theme^='aimee'] .board { --board-gap: 16px; }
+
+/* 휴대폰·좁은 창(≤900): 패널 사이 틈 없이, 본문은 넓은 화면과 같은 면 위에(배경 사진 위에 카드가 바로 뜨지 않게) */
+@media (max-width: 900px) {
+  :root[data-theme^='aimee'] .content-row { background: var(--g-main); min-height: calc(100vh / var(--z, 1) - 56px); }
+  :root[data-theme^='aimee'] .topbar { background: var(--g-main); border-bottom-color: var(--g-hair); }
+  :root[data-theme^='aimee'] .side:where(:not(.msgr-side)) { background: var(--bg); }
+}
+
+
+/* ---- 데크 홈 2판: 에이미 홈 구성(유건님이 보여 주신 실제 화면, 2026-12-08) ---- */
+@media (min-width: 901px) {
+  /* 본문 패널 안을 꽉 채운다 — 가운데 열은 스스로 스크롤, 큰 입력은 아래에 붙고, 오른쪽 열은 패널 높이 전체 */
+  :root[data-theme^='aimee'] .content:has(> .deck-home) { padding: 0; overflow: hidden; }
+  :root[data-theme^='aimee'] .deck-home { height: 100%; min-height: 0; align-items: stretch; }
+  :root[data-theme^='aimee'] .deck-main { height: 100%; min-height: 0; overflow-y: auto; padding: 28px 32px 0; overscroll-behavior: contain; }
+  :root[data-theme^='aimee'] .deck-insight { height: 100%; min-height: 0; overflow-y: auto; padding: 32px 24px; background: var(--g-insight); border-left: 1px solid var(--g-hair); }
+  :root[data-theme^='aimee'] .deck-ask { position: sticky; bottom: 0; margin-top: auto; padding: 20px 0 22px; background: linear-gradient(to bottom, transparent, var(--g-main) 28%); z-index: 6; }
+}
+:root[data-theme^='aimee'] .wcard { border-color: var(--g-hair); border-radius: 18px; }
+:root[data-theme^='aimee'] .wcard-icon.tone-usage { background: var(--tone-usage); color: var(--tone-usage-fg); }
+:root[data-theme^='aimee'] .wcard-icon.tone-tasks { background: var(--tone-tasks); color: var(--tone-tasks-fg); }
+:root[data-theme^='aimee'] .wcard-icon.tone-team { background: var(--tone-team); color: var(--tone-team-fg); }
+:root[data-theme^='aimee'] .wcard-icon.tone-routines { background: var(--tone-routines); color: var(--tone-routines-fg); }
+:root[data-theme^='aimee'] .wcard-icon.tone-mail { background: var(--tone-mail); color: var(--tone-mail-fg); }
+:root[data-theme^='aimee'] .wcard-icon.tone-memory { background: var(--tone-memory); color: var(--tone-memory-fg); }
+/* 심볼은 잉크 단색(유건 2026-12-08 「골드는 쓰지마... 완전 별로야」) — 회사 머리 타일 = 프라이머리 판 위 반전 글자색 */
+:root[data-theme^='aimee'] .wcard .chip { background: var(--g-note); color: var(--fg); box-shadow: inset 0 0 0 1px var(--g-hair); }
+/* 오른쪽 열 카드(결재·조회)는 한 단계 밝은 면(실측 #fefefe) */
+:root[data-theme^='aimee'] .deck-insight .card { background: var(--g-note); border-color: var(--g-hair); }
+/* 큰 입력 — 에이미 「Ask Aimee —」: 테두리·면 없이 큰 글자 */
+:root[data-theme^='aimee'] .deck-ask .input-bar { background: transparent; border: 0; box-shadow: none; padding: 0; gap: 14px; }
+:root[data-theme^='aimee'] .deck-ask .input-bar:focus-within { box-shadow: none; }
+:root[data-theme^='aimee'] .deck-ask .input-bar input { height: 60px; font-size: 44px; font-weight: 600; letter-spacing: -0.025em; }
+:root[data-theme^='aimee'] .deck-ask .input-bar input::placeholder { color: var(--fg); }
+:root[data-theme^='aimee'] .deck-ask .input-bar > span:first-child { color: var(--fg); }
+:root[data-theme^='aimee'] .deck-ask .input-bar > span:first-child { display: inline-flex; transform: translateY(2px); } /* 에이미 꽃 자리 = 검정 페이드 원(유건 2026-12-08). 둥근 원은 글자 대문자 높이 가운데보다 살짝 아래가 바르게 보인다 */
+:root[data-theme^='aimee'] .deck-ask .chip { background: transparent; }
+
+/* 잉크 원(Ask Argo·회사 머리) — 그래파이트 프라이머리와 같은 규칙: 라이트는 검정, 다크는 밝게 반전(검정 원은 어두운 바탕에 묻힌다) */
+:root[data-theme='aimee-dark'] .orb.orb-ink { --orb-a: #f4f4f5 !important; --orb-b: #d9d9de !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .orb.orb-ink { --orb-a: #f4f4f5 !important; --orb-b: #d9d9de !important; } }
+
+/* ---- 에이전트 프로필 — 글자 없는 그라데이션 원(처음 판, 색만 트렌드 팔레트, 유건 2026-12-08) ---- */
+:root[data-theme^='aimee'] .avatar { width: 30px !important; height: 30px !important; border: 0; color: transparent;
+  background: radial-gradient(60% 45% at 50% 12%, var(--orb-top, transparent), transparent 70%), linear-gradient(135deg, var(--orb-a, #000), var(--orb-b, #141414));
+  -webkit-mask: radial-gradient(closest-side, #000 52%, rgba(0, 0, 0, 0.55) 76%, transparent 100%); mask: radial-gradient(closest-side, #000 52%, rgba(0, 0, 0, 0.55) 76%, transparent 100%); }
+:root[data-theme^='aimee'] .avatar.sm { width: 20px !important; height: 20px !important; }
+:root[data-theme^='aimee'] .avatar > .avatar-letter { display: none; }
+:root[data-theme^='aimee'] .crew-text { flex: 1; display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+:root[data-theme^='aimee'] .crew-text > .crew-name { flex: 0 1 auto; min-width: 0; max-width: 72%; }
+:root[data-theme^='aimee'] .crew-text > .nav-sub { flex: 1 1 0; min-width: 0; font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); }
+:root[data-theme^='aimee'] .nav-item.active .crew-text > .nav-sub { color: var(--fg-2); }
+:root[data-theme^='aimee'] .wrow-main.one-line { flex-direction: row; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; }
+:root[data-theme^='aimee'] .wrow-main.one-line > .wrow-title { flex: 0 1 auto; min-width: 0; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme^='aimee'] .wrow-main.one-line > .wrow-sub { flex: 1 1 0; min-width: 0; font-size: 13px; }
+
+/* ---- 외곽선 없는 단추·칩(에이미 홈과 같음, 유건 2026-12-08 「버튼들 외곽선 없애서 에이미 스타일이랑 맞추고」) ----
+   보조 단추·칩은 한 단계 밝은 면(--g-note)만, 주 단추는 프라이머리 면. 경계선은 쓰지 않는다. */
+:root[data-theme^='aimee'] .btn { border-color: transparent; background: var(--g-note); }
+@media (hover: hover) { :root[data-theme^='aimee'] .btn:hover { background: var(--card-2); } }
+:root[data-theme^='aimee'] .btn-primary { border-color: transparent; }
+:root[data-theme^='aimee'] .wcard .chip, :root[data-theme^='aimee'] .chip { box-shadow: none; border-color: transparent; background: var(--g-note); color: var(--fg); }
+:root[data-theme^='aimee'] .kbd { border: 0; background: var(--g-note); }
+:root[data-theme^='aimee'] .deck-ask .btn:not(.btn-primary), :root[data-theme^='aimee'] .deck-ask .chip { background: transparent; }
+:root[data-theme^='aimee'] .deck-ask .chip { color: var(--fg-2); }
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-ask .chip:hover { background: var(--g-note); color: var(--fg); } }
+:root[data-theme^='aimee'] .deck-ask .chip:active { background: var(--g-note); color: var(--fg); }
+:root[data-theme^='aimee'] .search-pill { border-color: transparent; }
+:root[data-theme^='aimee'] .topbar .chip { background: rgba(255, 255, 255, 0.55); }
+:root[data-theme='aimee-dark'] .topbar .chip { background: rgba(255, 255, 255, 0.08); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .topbar .chip { background: rgba(255, 255, 255, 0.08); } }
+/* 주 단추는 위 보조 단추 규칙보다 뒤에 둔다(같은 강도 — 앞에 두면 흰 면에 흰 글자로 사라진다) */
+:root[data-theme^='aimee'] .btn.btn-primary { background: var(--primary); color: var(--primary-fg); }
+@media (hover: hover) { :root[data-theme^='aimee'] .btn.btn-primary:hover { background: var(--primary-hover); } }
+:root[data-theme^='aimee'] .btn.btn-primary:active { background: var(--primary-hover); }
+
+/* 패널 머리 — 회사 이름 + 검색 돋보기(에이미 사이드바 머리처럼, 유건 2026-12-08) */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .side-head { display: flex; align-items: center; gap: 8px; padding: 6px 4px 10px 8px; min-width: 0; }
+}
+:root[data-theme^='aimee'] .side-head-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme^='aimee'] .side-head-btn { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; border: 0; background: transparent; color: var(--fg-2); cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .side-head-btn:hover { background: var(--g-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .side-head-btn:active { background: var(--g-hover); color: var(--fg); }
+
+/* 바닥 줄의 회사 이름은 패널 머리로 옮겼다(유건 2026-12-08 「아래 회사명은 빼도 되잖아」).
+   로그인 모드면 계정 줄(이메일·로그아웃)만 남기고, 로컬 모드면 바닥 줄 자체를 없앤다. */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .side-footer:not(.has-auth) { display: none; }
+  :root[data-theme^='aimee'] .side-footer.has-auth > .avatar { display: none; }
+  :root[data-theme^='aimee'] .side-footer.has-auth > span > span:first-child { display: none; }
+}
+
+/* 「예시로 시작」 — 고스트 알약(유건 2026-12-08): 면 없이 가는 선만, 누르면 면이 찬다 */
+:root[data-theme^='aimee'] .deck-ask .chip {
+  height: 30px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
+  background: transparent; color: var(--fg-2); border: 1px solid rgba(var(--ink-rgb), 0.16) !important; box-shadow: none;
+}
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-ask .chip:hover { background: var(--g-note); color: var(--fg); border-color: transparent !important; } }
+:root[data-theme^='aimee'] .deck-ask .chip:active { background: var(--g-note); color: var(--fg); border-color: transparent !important; }
+
+/* Ask Argo 줄 정리(유건 2026-12-08 「텍스트 중앙 맞추고, 꺽임 화살표(엔터) 표시 빼고 옵션창 디자인도 무드에 맞추자」) */
+:root[data-theme^='aimee'] .deck-ask .kbd { display: none; }
+:root[data-theme^='aimee'] .deck-ask .microlabel { display: inline-flex; align-items: center; height: 30px; line-height: 1; font-size: 13px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .deck-ask .chip { display: inline-flex; align-items: center; line-height: 1; }
+/* 옵션 창 — 에이미 카드 결: 한 단계 밝은 면, 테두리 없음, 입력칸은 본문 면 위 알약 */
+:root[data-theme^='aimee'] .deck-ask .card { background: var(--g-note); border: 0; border-radius: 16px; padding: 12px 14px !important; gap: 8px !important; box-shadow: var(--shadow-float); }
+:root[data-theme^='aimee'] .deck-ask .card input { height: 36px !important; border: 0 !important; border-radius: 999px !important; background: var(--bg) !important; padding: 0 14px !important; font-size: 13.5px !important; color: var(--fg); }
+:root[data-theme^='aimee'] .deck-ask .card input:focus { box-shadow: 0 0 0 2px var(--ring); }
+:root[data-theme^='aimee'] .deck-ask .card .microlabel { height: auto; padding: 0 4px; }
+
+:root[data-theme^='aimee'] .ask-field { border-color: rgba(var(--ink-rgb), 0.16); }
+
+/* ---- 표면 단계(디자인 시스템, 유건 2026-12-08 「안보이는 디테일들도 전부 테마 통일」) ----
+   0 바깥 틀(--g-scene) → 1 패널(--g-side·--g-main) → 2 카드(--card) → 3 떠 있는 면(--g-float).
+   눌러야 나오는 것(모달·백그라운드 작업·대화 서랍·메뉴·드롭다운·알림)은 모두 3단계 하나: 불투명, 모서리 18, 그림자, 선 없음.
+   같은 단계는 같은 모양이다(디자인 일관성). 아래 면과 밝기 차이로 떠 보이게 한다(가시성). */
+:root[data-theme^='aimee'] :is(.card-float, .tasks-panel, .crew-drawer) { background: var(--g-float) !important; border: 0 !important; border-radius: 18px; box-shadow: var(--g-float-shadow) !important; backdrop-filter: none; }
+:root[data-theme^='aimee'] .tasks-panel::before { background: var(--g-float); }
+:root[data-theme^='aimee'] .tasks-panel { top: 52px; right: 14px; }
+:root[data-theme^='aimee'] :is(.board-menu, .board-tools, .board-ghost) { background: var(--g-float); border: 0; box-shadow: var(--g-float-shadow); }
+:root[data-theme^='aimee'] .look-rail [data-tip]::after { background: var(--g-float); box-shadow: var(--g-float-shadow); }
+/* 떠 있는 면 안의 줄·단추는 한 단계 아래 면(카드색)으로 눌림·선택을 보인다 */
+:root[data-theme^='aimee'] :is(.card-float, .tasks-panel, .crew-drawer) :is(.btn:not(.btn-primary), .chip) { background: var(--card); }
+:root[data-theme^='aimee'] :is(.card-float, .tasks-panel, .crew-drawer) .card-head .rule { border-top-color: transparent; }
+/* 드롭다운 단추 — 선 대신 면 */
+:root[data-theme^='aimee'] .dropup-btn { border-color: transparent !important; background: var(--g-note) !important; border-radius: 999px !important; }
+/* 모달 뒤 막 — 회색 틀과 같은 결의 어둡기 */
+:root[data-theme^='aimee'] { --overlay: rgba(28, 30, 36, 0.36); }
+
+/* 대화 화면 — 입력창은 선 두 겹 대신 떠 있는 면 하나, 빈 상태 안내는 점선 대신 카드 면(디자인 일관성: 같은 역할 = 같은 모양) */
+:root[data-theme^='aimee'] .composer-stack .input-bar, :root[data-theme^='aimee'] form.input-bar[style*='border-radius: 22'] { border: 0 !important; background: var(--g-float) !important; box-shadow: var(--g-float-shadow) !important; }
+:root[data-theme^='aimee'] form.input-bar:not(.deck-ask *):focus-within { box-shadow: var(--g-float-shadow), 0 0 0 2px var(--ring) !important; }
+:root[data-theme^='aimee'] .empty { border: 0; background: var(--card); border-radius: 18px; color: var(--fg-2); }
+:root[data-theme^='aimee'] .card-head .rule { border-top-color: transparent; }
+
+/* ---- 상단 막대 오른쪽(유건 2026-12-08 「이쪽 부근 전체가 지금 디자인이랑 어울리지 않는다」) ----
+   에이미 제목 막대처럼 회색 틀 위에 그대로 놓인다: 테두리·흰 원 없음, 반투명 면 하나(--g-bar), 시계 없음. */
+:root[data-theme^='aimee'] { --g-bar: rgba(255, 255, 255, 0.38); --g-bar-hover: rgba(255, 255, 255, 0.6); --g-bar-fg: rgba(22, 24, 28, 0.78); }
+:root[data-theme='aimee-dark'] { --g-bar: rgba(255, 255, 255, 0.07); --g-bar-hover: rgba(255, 255, 255, 0.13); --g-bar-fg: rgba(255, 255, 255, 0.72); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --g-bar: rgba(255, 255, 255, 0.07); --g-bar-hover: rgba(255, 255, 255, 0.13); --g-bar-fg: rgba(255, 255, 255, 0.72); } }
+:root[data-theme^='aimee'] .topbar .topbar-clock { display: none; }
+:root[data-theme^='aimee'] .topbar .chip { height: 28px; padding: 0 12px; border: 0 !important; background: var(--g-bar) !important; color: var(--g-bar-fg) !important; font-size: 12px; font-weight: 500; box-shadow: none; }
+:root[data-theme^='aimee'] .topbar .topbar-ver { background: transparent !important; padding: 0 4px; }
+:root[data-theme^='aimee'] .topbar .btn, :root[data-theme^='aimee'] .topbar .btn.btn-icon { width: 30px; height: 30px; border: 0 !important; border-radius: 8px; background: transparent !important; color: var(--g-bar-fg); box-shadow: none; }
+@media (hover: hover) { :root[data-theme^='aimee'] .topbar .btn:hover, :root[data-theme^='aimee'] .topbar .chip:hover { background: var(--g-bar-hover) !important; } }
+:root[data-theme^='aimee'] .topbar .btn:active, :root[data-theme^='aimee'] .topbar .btn[aria-expanded='true'] { background: var(--g-bar-hover) !important; }
+:root[data-theme^='aimee'] .topbar .search-pill { height: 30px; border: 0; background: var(--g-bar); color: var(--g-bar-fg); }
+:root[data-theme^='aimee'] .topbar .search-pill input::placeholder { color: var(--g-bar-fg); }
+:root[data-theme^='aimee'] .topbar .topbar-title { color: var(--fg); }
+
+/* 오른쪽 열 — 섹션마다 같은 문법: 제목 줄(아이콘·제목) → 내용. 카드는 떠 있는 면이 아니라 한 단계 밝은 면(--g-note), 선 없음 */
+:root[data-theme^='aimee'] .deck-insight .card { box-shadow: none; padding: 14px 16px !important; }
+:root[data-theme^='aimee'] .deck-insight .card .card-head { padding: 0 0 6px !important; }
+:root[data-theme^='aimee'] .deck-insight .card .card-title { font-size: 13.5px; }
+:root[data-theme^='aimee'] .insight-head .wrow-sub { font-size: 12.5px; }
+
+/* 아침 조회도 다른 섹션과 같은 문법(제목 줄 → 내용) — 테두리 카드 대신 열 바탕 위에 그대로 */
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief > .card { background: transparent !important; border: 0 !important; padding: 0 !important; border-radius: 0; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head { padding: 0 0 8px !important; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head > :first-child { font-size: 14px; font-weight: 600; color: var(--fg); }
+:root[data-theme^='aimee'] .deck-insight .card { border-color: transparent !important; }
+/* 섹션 제목 앞 아이콘 통일(결재함 ✓ · 최근 활동 ∿ 와 같은 15px 선 아이콘) — 아침 조회 = 시계 */
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head > :first-child { display: inline-flex; align-items: center; gap: 8px; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head > :first-child::before {
+  content: ''; flex: none; width: 15px; height: 15px; background: var(--fg-2);
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/></svg>") center / contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/></svg>") center / contain no-repeat;
+}
+
+:root[data-theme^='aimee'] .activity-card { background: var(--g-note); }
+@media (hover: hover) { :root[data-theme^='aimee'] .activity-card:hover { background: var(--g-float); box-shadow: var(--g-float-shadow); } }
+
+/* ---- 오른쪽 열 통일(유건 2026-12-08 「우측 패널 스타일 전체적으로 통일하고, 카드 컬러 붕 뜨지 않게 눌러」) ----
+   모든 섹션 = 선 아이콘 제목 줄 → 카드. 카드는 열 바탕(#e5e6e8)에서 한 단계만 밝은 면(흰 50%) — 위젯 카드(#f2f2f3)와 같은 밝기대.
+   빈 상태(결재할 것 없음)도 같은 카드에 담는다. */
+:root[data-theme^='aimee'] .deck-insight { --insight-card: rgba(255, 255, 255, 0.5); --insight-card-hover: rgba(255, 255, 255, 0.78); }
+:root[data-theme='aimee-dark'] .deck-insight { --insight-card: rgba(255, 255, 255, 0.04); --insight-card-hover: rgba(255, 255, 255, 0.08); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .deck-insight { --insight-card: rgba(255, 255, 255, 0.04); --insight-card-hover: rgba(255, 255, 255, 0.08); } }
+:root[data-theme^='aimee'] .deck-insight :is(.card, .activity-card, .insight-empty) { background: var(--insight-card) !important; border: 0 !important; box-shadow: none !important; border-radius: 14px; }
+:root[data-theme^='aimee'] .deck-insight .insight-empty { padding: 12px 14px; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief > .card { padding: 12px 14px !important; border-radius: 14px; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head { padding: 0 0 8px !important; }
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-insight .activity-card:hover { background: var(--insight-card-hover) !important; box-shadow: none !important; } }
+:root[data-theme^='aimee'] .deck-insight .activity-card:active { background: var(--insight-card-hover) !important; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec { gap: 10px; }
+:root[data-theme^='aimee'] .deck-insight { gap: 24px; }
+
+/* 아침 조회 — 제목은 다른 섹션처럼 카드 밖 제목 줄, 카드 안 머리에는 기간(최근 16시간)만 */
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief:not(:has(.card)) { display: none; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief > .card { background: var(--insight-card) !important; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head > :first-child { display: none !important; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head { justify-content: flex-start; padding: 0 0 6px !important; font-size: 12px; color: var(--fg-3); }
+/* 아침 조회 카드 — 위 기간 줄 빈 자리 없이 숫자만, 네 개를 한 덩어리로(줄 간격 좁게) */
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief .card-head { display: none !important; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief > .card { gap: 4px !important; }
+:root[data-theme^='aimee'] .deck-insight .insight-sec.brief > .card > * { row-gap: 4px !important; column-gap: 16px !important; margin: 0 !important; }
+
+/* Ask Argo 큰 입력은 어떤 상태에서도 테두리·링·면이 없다(유건 2026-12-08 「Ask Argo 칸에 테두리 치지마」) */
+:root[data-theme^='aimee'] .deck-ask .input-bar, :root[data-theme^='aimee'] .deck-ask .input-bar:focus-within { border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none; }
+:root[data-theme^='aimee'] .deck-ask .input-bar input:focus { outline: none; box-shadow: none; }
+
+/* 아침 조회 숫자 — 한 줄 네 칸(위 숫자 · 아래 이름), 꺾임 없음(유건 2026-12-08 「줄이 2줄인 것도 마음에 안들고」) */
+:root[data-theme^='aimee'] .deck-insight .brief-stats { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 !important; }
+:root[data-theme^='aimee'] .deck-insight .brief-stats > span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; font-size: 11.5px; font-weight: 500 !important; color: var(--fg-3); white-space: nowrap; }
+:root[data-theme^='aimee'] .deck-insight .brief-stats > span + span { padding-left: 10px; border-left: 1px solid var(--g-hair); }
+:root[data-theme^='aimee'] .deck-insight .brief-stats b { font-size: 18px; line-height: 22px; font-weight: 600; color: var(--fg); }
+:root[data-theme^='aimee'] .deck-insight .brief-stats > span[style*='danger'] b { color: var(--danger); }
+
+:root[data-theme^='aimee'] .deck-insight .brief-stats { display: none !important; }
+:root[data-theme^='aimee'] .deck-insight .brief-line { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+:root[data-theme^='aimee'] .deck-insight .brief-line p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg-2); word-break: keep-all; text-wrap: pretty; }
+:root[data-theme^='aimee'] .deck-insight .brief-err { height: 28px; padding: 0 12px; text-decoration: none; gap: 4px; background: var(--danger-soft) !important; color: var(--danger) !important; }
+
+/* 데크 머리 단추(배치 편집 · 위젯 추가) — 같은 32px 원, 같은 17px 선 아이콘, 면 없음 → 누르면/켜지면 면(유건 2026-12-08) */
+:root[data-theme^='aimee'] .deck-tool { width: 32px; height: 32px; color: var(--fg-2); }
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-tool:hover { background: var(--g-note); color: var(--fg); } }
+:root[data-theme^='aimee'] .deck-tool.on { background: var(--primary); color: var(--primary-fg); }
+/* 모듈 위치 단추 — 카드 윗선에 걸친 흰 알약 대신, 편집 중에는 카드 머리 줄 오른쪽(칩 자리)에 면 없는 작은 단추 */
+:root[data-theme^='aimee'] .board-tools { top: 16px; right: 14px; background: transparent !important; box-shadow: none !important; padding: 0; gap: 2px; }
+:root[data-theme^='aimee'] .board-tool { width: 28px; height: 28px; border-radius: 8px; color: var(--fg-2); }
+@media (hover: hover) { :root[data-theme^='aimee'] .board-tool:hover { background: var(--card-2); color: var(--fg); } }
+:root[data-theme^='aimee'] .board.editing .wcard-aside { visibility: hidden; }
+:root[data-theme^='aimee'] .board.editing .board-w { outline: 1.5px dashed rgba(var(--ink-rgb), 0.18); outline-offset: 2px; border-radius: 18px; }
+:root[data-theme^='aimee'] .board-tools .board-menu { top: calc(100% + 6px); }
+
+/* 데크 머리 단추 — 아이콘 대신 작은 글자 알약(유건 2026-12-08 「알약 스타일로 '편집', '추가' 라고 작게」). 같은 높이·같은 면, 켜지면 프라이머리 */
+:root[data-theme^='aimee'] .deck-head .deck-tool { width: auto; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; background: var(--g-note); color: var(--fg); display: inline-flex; align-items: center; }
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-head .deck-tool:hover { background: var(--g-float); } }
+:root[data-theme^='aimee'] .deck-head .deck-tool.on { background: var(--primary); color: var(--primary-fg); }
+:root[data-theme^='aimee'] .deck-head .board-add { margin-left: -2px; }
+
+/* ==== 대화 화면 — 에이미 대화 결(유건 2026-12-08 「회의실을 포함한 모든 채팅창 에이미 스타일로 교체」) ==== */
+/* 1) 상단 막대 = 본문 패널의 머리 줄(패널과 한 몸, 제목 + 작업 단추). 모든 화면 공통 */
+:root[data-theme^='aimee'] { --g-head: #eff0f3; }
+:root[data-theme='aimee-dark'] { --g-head: #1a1a1d; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --g-head: #1a1a1d; } }
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .shell { padding: 10px; }
+  :root[data-theme^='aimee'] .look-rail, :root[data-theme^='aimee'] .side { margin-top: 0; height: calc(100vh / var(--z, 1) - 20px); }
+  :root[data-theme^='aimee'] .topbar { height: 52px; padding: 0 14px 0 22px; background: var(--g-head); border-radius: 22px 22px 0 0; border-bottom: 1px solid var(--g-hair); box-shadow: inset 1px 0 0 var(--g-hair), inset -1px 0 0 var(--g-hair), inset 0 1px 0 var(--g-hair); }
+  :root[data-theme^='aimee'] .content-row { border-radius: 0 0 22px 22px; }
+  :root[data-theme^='aimee'] .topbar .topbar-title { font-size: 15px; }
+}
+/* 머리 줄 위 단추·칩은 패널 결(밝은 면)로 */
+:root[data-theme^='aimee'] { --g-bar: rgba(0, 0, 0, 0.045); --g-bar-hover: rgba(0, 0, 0, 0.08); --g-bar-fg: var(--fg-2); }
+:root[data-theme='aimee-dark'] { --g-bar: rgba(255, 255, 255, 0.06); --g-bar-hover: rgba(255, 255, 255, 0.11); --g-bar-fg: var(--fg-2); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --g-bar: rgba(255, 255, 255, 0.06); --g-bar-hover: rgba(255, 255, 255, 0.11); --g-bar-fg: var(--fg-2); } }
+
+/* 2) 메시지 — 에이전트 답은 말풍선 없이 본문 글, 내 말은 오른쪽 회색 말풍선 */
+:root[data-theme^='aimee'] .msg-user, :root[data-theme^='aimee'] .bubble-user { background: var(--g-note) !important; color: var(--fg) !important; border-radius: 18px !important; padding: 10px 16px !important; font-size: 14px !important; line-height: 1.55; box-shadow: none; }
+:root[data-theme^='aimee'] .msg-user { --primary-fg: var(--fg); --primary-fg-dim: var(--fg-2); --primary-fg-line: var(--border); }
+:root[data-theme^='aimee'] .thread .msg-crew { max-width: 100%; }
+:root[data-theme^='aimee'] .thread .msg-crew > .avatar { display: none; }
+:root[data-theme^='aimee'] .thread .msg-crew .msg-wrap > .card { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 2px 0 !important; font-size: 14px; line-height: 1.7; }
+:root[data-theme^='aimee'] .thread { gap: 28px; }
+/* 첫 안내 — 점선 상자 대신 가운데 조용한 글 */
+:root[data-theme^='aimee'] .thread .empty { background: transparent !important; border: 0 !important; padding: 48px 24px; color: var(--fg-3); }
+
+/* 3) 입력창 — 흰 카드 하나, 테두리 없음, 아래 도구 줄은 면 없는 작은 단추 */
+:root[data-theme^='aimee'] .composer-stack + form.input-bar, :root[data-theme^='aimee'] form.input-bar:not(.deck-ask *) { border-radius: 22px !important; padding: 10px 10px 10px 18px !important; min-height: 56px; }
+:root[data-theme^='aimee'] .chat-cols .chip, :root[data-theme^='aimee'] .room-composer .chip { background: transparent !important; color: var(--fg-2) !important; }
+:root[data-theme^='aimee'] .composer-stack { border: 0; background: var(--g-note); border-radius: 16px; box-shadow: none; }
+
+/* 4) 대화·회의 기록 목록 — 사이드바 행과 같은 문법(선택 = 한 단계 밝은 면, 둥근 10) */
+:root[data-theme^='aimee'] .side-rail .card, :root[data-theme^='aimee'] .side-rail .rail-item { border: 0 !important; box-shadow: none !important; border-radius: 10px; }
+:root[data-theme^='aimee'] .side-rail .rail-item.active, :root[data-theme^='aimee'] .side-rail .row.active { background: var(--g-note) !important; color: var(--fg) !important; }
+/* 머리 줄 단추 — 아이콘 단추만 30px 정사각, 글자 단추는 글자 폭대로(겹침 방지) */
+:root[data-theme^='aimee'] .topbar .btn:not(.btn-icon) { width: auto !important; padding: 0 12px; font-size: 12.5px; }
+/* 대화 입력창 — 커서가 있어도 링 없이 그림자만 한 단계 진하게(늘 포커스 상태라 링이 상시 보이던 것) */
+:root[data-theme^='aimee'] form.input-bar:not(.deck-ask *):focus-within { box-shadow: 0 18px 44px -14px rgba(20, 24, 40, 0.34), 0 0 0 1px rgba(0, 0, 0, 0.06) !important; }
+:root[data-theme='aimee-dark'] form.input-bar:not(.deck-ask *):focus-within { box-shadow: var(--g-float-shadow) !important; }
+:root[data-theme^='aimee'] form.input-bar:not(.deck-ask *) { border: 0 !important; background: var(--g-float) !important; box-shadow: var(--g-float-shadow) !important; }
+
+/* ==== 대화 화면 3판 — 에이미 Conversation·Composer 실측 값(Aimee app.css .convo-col·.bubble·.md·.work-line·.composer, tokens.css --prose-w 760)
+   유건 2026-12-08 「잘 봐바 에이미 채팅창, 입력창, 입력창 하단 인터페이스, 사고과정 등 참조하라고」 ==== */
+/* 대화 열 — 가운데 760, 차례 사이 32, 위 24 */
+:root[data-theme^='aimee'] .chat-cols .thread { gap: 32px; padding-top: 24px; }
+:root[data-theme^='aimee'] .chat-cols .thread > * { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; }
+/* 내 말 — 회색 말풍선(최대 80%, 12×16, 모서리 18, 줄 높이 1.65) */
+:root[data-theme^='aimee'] .chat-cols .thread .msg-user { max-width: min(80%, 608px) !important; padding: 12px 16px !important; border-radius: 18px !important; background: rgba(0, 0, 0, 0.055) !important; line-height: 1.65; }
+:root[data-theme='aimee-dark'] .chat-cols .thread .msg-user { background: rgba(255, 255, 255, 0.08) !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .chat-cols .thread .msg-user { background: rgba(255, 255, 255, 0.08) !important; } }
+/* 답 — 본문 글(14 / 1.65), 아래 시각·도구는 12px 옅은 글자 */
+:root[data-theme^='aimee'] .thread .msg-crew .msg-wrap > .card { font-size: 14px; line-height: 1.65 !important; }
+:root[data-theme^='aimee'] .thread .msg-time { font-family: var(--font) !important; font-size: 12px !important; color: var(--fg-3) !important; }
+/* 입력 카드 — 위 글 칸(16·16·0, 두 줄 높이) / 아래 도구 줄(8). 흰 면, 아주 옅은 그림자(에이미 --shadow-composer) */
+:root[data-theme^='aimee'] .chat-cols > div:has(form.chat-input) { width: 100%; max-width: 760px; margin: 0 auto; }
+:root[data-theme^='aimee'] form.chat-input { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 0 !important; padding: 0 !important; border-radius: 22px !important; background: var(--g-float) !important; box-shadow: 0 0 0 1px #ececee, 0 2px 6px rgba(0, 0, 0, 0.035) !important; }
+:root[data-theme^='aimee'] form.chat-input:focus-within { box-shadow: 0 0 0 1px #e2e2e5, 0 2px 8px rgba(0, 0, 0, 0.05) !important; }
+:root[data-theme='aimee-dark'] form.chat-input { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.1), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] form.chat-input { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.1), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; } }
+:root[data-theme^='aimee'] form.chat-input > textarea { flex: 1 0 100%; order: 1; padding: 16px 16px 0 !important; min-height: 54px; font-size: 14px; line-height: 20px; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools { flex: 1 1 0; order: 2; padding: 8px 4px 8px 8px !important; margin: 0; min-height: 44px !important; flex-wrap: nowrap !important; }
+:root[data-theme^='aimee'] form.chat-input > .btn-primary { order: 3; flex: none; width: 28px !important; height: 28px !important; margin: 0 8px 0 0; border-radius: 999px; }
+:root[data-theme^='aimee'] form.chat-input > .btn-primary:disabled { background: var(--fg-3) !important; opacity: 0.45; }
+:root[data-theme^='aimee'] .composer-tools .btn, :root[data-theme^='aimee'] .composer-tools .chip { background: transparent !important; color: var(--fg-2) !important; font-size: 13px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .composer-tools .btn:hover, :root[data-theme^='aimee'] .composer-tools .chip:hover { background: rgba(0, 0, 0, 0.045) !important; color: var(--fg) !important; } }
+
+/* ==== 조건 11(유건 2026-12-08 16:30 「여기도 디자인 바꾸고」 「패널 열었을 때, 카드 등…센스껏 고쳐」) ==== */
+/* 첫 화면(회사 목록) — 회색 틀 위에 본문 패널 하나. 머리 줄은 패널 위 투명, 알림·입력·카드는 같은 부품 */
+:root[data-theme^='aimee'] .home-page { min-height: calc(100vh / var(--z, 1)); padding: 10px; display: flex; flex-direction: column; }
+:root[data-theme^='aimee'] .home-page > .topbar { position: static; height: 52px; border-radius: 22px 22px 0 0; background: var(--g-head); border-bottom: 1px solid var(--g-hair); padding: 0 22px; }
+:root[data-theme^='aimee'] .home-page > .home-main { flex: 1; width: 100%; max-width: none !important; margin: 0 !important; background: var(--g-main); border-radius: 0 0 22px 22px; padding: 64px max(24px, calc(50% - 330px)) 90px !important; }
+:root[data-theme^='aimee'] .home-main .card { border: 0 !important; background: var(--g-note); box-shadow: none; }
+:root[data-theme^='aimee'] .home-main .card.fade-up:has(.btn-primary):first-child { background: var(--g-note); }
+:root[data-theme^='aimee'] .home-main .input-bar { border: 0; background: var(--g-float); box-shadow: 0 0 0 1px #ececee, 0 2px 6px rgba(0, 0, 0, 0.035); }
+:root[data-theme^='aimee'] .home-main .chip { background: transparent; color: var(--fg-2); border: 1px solid rgba(var(--ink-rgb), 0.16) !important; height: 28px; padding: 0 12px; font-size: 12.5px; }
+:root[data-theme^='aimee'] .home-main .chip.fill { background: var(--primary) !important; color: var(--primary-fg) !important; border-color: transparent !important; }
+:root[data-theme^='aimee'] .home-main .card .chip { border: 0 !important; background: var(--g-float); }
+:root[data-theme^='aimee'] .home-main h1 { font-size: 30px; line-height: 38px; font-weight: 600; letter-spacing: -0.01em; }
+
+/* 탭 — 밝은 면 알약, 숫자는 본문 글꼴 */
+:root[data-theme^='aimee'] .tabbar { border-bottom: 0; padding: 10px 16px 6px; gap: 2px; }
+:root[data-theme^='aimee'] .tabbar .tab { height: 30px; padding: 0 12px; border-radius: 999px; font-weight: 500; font-size: 13px; color: var(--fg-2); }
+:root[data-theme^='aimee'] .tabbar .tab[aria-selected="true"] { background: var(--card); color: var(--fg); }
+:root[data-theme^='aimee'] .tabbar .tab-n { font-family: var(--font); color: var(--fg-3); }
+
+/* 선택 상자 — 기본 모양 대신 알약 + 선 쉐브론 */
+:root[data-theme^='aimee'] select { -webkit-appearance: none; appearance: none; height: 32px; padding: 0 30px 0 12px !important; border: 0 !important; border-radius: 999px !important; background: var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") right 10px center / 13px no-repeat !important; color: var(--fg); font-size: 13px; cursor: pointer; }
+:root[data-theme^='aimee'] select:focus { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+:root[data-theme^='aimee'] .card-float input:not([type=checkbox]):not([type=radio]), :root[data-theme^='aimee'] .card-float textarea { border: 0 !important; background: var(--card) !important; border-radius: 12px !important; }
+
+/* 작업·파일 서랍 — 화면 끝에 붙어 입력창을 덮던 것: 본문 패널 안 오른쪽 떠 있는 면 + 본문이 그만큼 비켜 준다 */
+@media (min-width: 901px) {
+  /* 유건 2026-12-09 「'패널' 눌러서 뜰 때 굳이 채팅창 좌측으로 밀 필요 없이 그 자리에서 나타나게 하고 상단에 빈 부분까지 채워」 —
+     채팅을 비켜 주던 padding-right 392 규칙을 지웠다. 서랍의 기준 상자는 본문 패널(머리 줄 바로 아래)이라 top 12 = 머리 줄 밑 12px */
+  /* 아래 끝은 입력창 위에서 멈춘다 — 채팅을 밀지 않으니 끝까지 내리면 보내기 단추·모델 선택을 덮었다(1512×982 실측: 입력창 위 856, 서랍 아래 844) */
+  :root[data-theme^='aimee'] .crew-drawer { top: 12px !important; right: 12px !important; bottom: 128px !important; width: 360px; border-radius: 18px !important; border: 0 !important; overflow: hidden; }
+}
+:root[data-theme^='aimee'] .crew-drawer-tabs { border-bottom: 0; padding: 10px 12px 4px; }
+:root[data-theme^='aimee'] .crew-drawer-tabs button { height: 30px; padding: 0 12px; border-radius: 999px; border: 0; font-size: 13px; }
+
+/* 머리 줄의 페이지 단추(새 세션·패널·카드·새 대화·옆에 열기) — 같은 높이 고스트 알약, 켜진 것만 면 */
+:root[data-theme^='aimee'] #argo-topbar-slot { gap: 2px; }
+:root[data-theme^='aimee'] #argo-topbar-slot :is(.btn, .chip) { height: 30px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; font-weight: 500; background: transparent !important; color: var(--fg-2) !important; }
+:root[data-theme^='aimee'] #argo-topbar-slot :is(.btn, .chip)[aria-pressed='true'], :root[data-theme^='aimee'] #argo-topbar-slot :is(.btn, .chip).on { background: var(--g-bar) !important; color: var(--fg) !important; }
+:root[data-theme^='aimee'] #argo-topbar-slot :is(.btn, .chip):disabled { opacity: 0.4; }
+/* 에이전트 카드 모달 — 빈 바닥 없이 내용 높이만큼(최대 화면 높이), 선택 상자 글자는 본문 글꼴, 해고는 연한 빨강 면 */
+:root[data-theme^='aimee'] .crew-card-modal { height: auto !important; max-height: calc(100vh / var(--z, 1) - 80px) !important; }
+:root[data-theme^='aimee'] select { font-family: var(--font) !important; letter-spacing: 0 !important; }
+:root[data-theme^='aimee'] .card-float .btn[style*='danger'], :root[data-theme^='aimee'] .card-float .btn.danger { border: 0 !important; background: var(--danger-soft) !important; color: var(--danger) !important; }
+
+/* 백그라운드 작업 항목 — 점·제목·시간을 한 줄(제목 줄)에 맞춘다(유건 2026-12-08). 아래 줄은 제목 왼쪽 선에 */
+:root[data-theme^='aimee'] .tasks-panel .task-row { display: grid !important; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; }
+:root[data-theme^='aimee'] .tasks-panel .task-row > :first-child { margin-top: 7px; }
+:root[data-theme^='aimee'] .tasks-panel .task-row > .t-main { min-width: 0; }
+:root[data-theme^='aimee'] .tasks-panel .task-row > .mono:last-child { line-height: 20px; }
+:root[data-theme^='aimee'] .tasks-panel .t-title { line-height: 20px; }
+/* 팝오버 폭을 줄여 오른쪽 열을 덜 덮게, 단추 바로 아래에 */
+:root[data-theme^='aimee'] .tasks-panel { width: 340px !important; top: 58px !important; right: 20px !important; }
+
+/* 머리 줄 정리(페퍼 검수 3, 제가 정한 것): 사이드바·제목과 겹치는 정보는 머리 줄에서 뺀다 —
+   직무(사이드바에 있음), 세션 상태 칩, 버전 칩. 남는 것: 이름 · 패널 · 카드 · 새 대화 · 옆에 열기 · 새 소식 · 작업 목록 */
+:root[data-theme^='aimee'] .topbar .topbar-ver { display: none !important; }
+:root[data-theme^='aimee'] #argo-topbar-slot > .nav-sub, :root[data-theme^='aimee'] #argo-topbar-slot > .pill { display: none !important; }
+/* 좁아졌다고 슬롯을 본문 띠로 내리지 않는다 — 머리 줄에 단추가 다 들어간다(밴드로 내려가 본문 위에 떠 있던 결함) */
+@media (min-width: 1100px) { :root[data-theme^='aimee'][data-narrow-shell] #argo-topbar-slot { display: flex !important; } :root[data-theme^='aimee'][data-narrow-shell] .crew-phone-band { display: none !important; } }
+
+/* ==== 회의실·경쟁 시안(유건 2026-12-08 「회의실, 경쟁 시안 페이지들도 정비 필요」) — 에이전트 대화와 같은 부품 ==== */
+/* 입력 — 흰 카드, 테두리 없음, 에이미 composer 그림자 */
+:root[data-theme^='aimee'] .chat-cols form.input-bar:not(.chat-input) { border: 0 !important; background: var(--g-float) !important; border-radius: 22px !important; min-height: 56px; padding: 10px 10px 10px 18px !important; align-items: center !important; box-shadow: 0 0 0 1px #ececee, 0 2px 6px rgba(0, 0, 0, 0.035) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.input-bar { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.1), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .chat-cols form.input-bar { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.1), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; } }
+:root[data-theme^='aimee'] .chat-cols form.input-bar > .btn-primary { width: 32px !important; height: 32px !important; border-radius: 999px; }
+/* 첫 안내 — 큰 회색 상자 대신 가운데 조용한 글 */
+:root[data-theme^='aimee'] .chat-cols .empty { background: transparent !important; border: 0 !important; padding: 64px 40px 0 !important; color: var(--fg-3); font-size: 13.5px; line-height: 1.7; text-wrap: balance; word-break: keep-all; }
+/* 입력 아래 도구 줄의 칩·단추 — 면 없는 작은 글자 */
+:root[data-theme^='aimee'] .chat-cols form.input-bar ~ * :is(.chip, .pill, .btn:not(.btn-primary)) { background: transparent !important; border: 0 !important; color: var(--fg-2) !important; }
+/* 기록 열 머리 글(회의 기록·경쟁 기록)과 페이지 소개 줄 */
+:root[data-theme^='aimee'] .chat-cols > .side-rail .microlabel { font-size: 12px; color: var(--fg-3); }
+/* 회의실·경쟁 입력 아래 도구(폴더·첨부·위임·에이전트 고르기) — 면 없는 작은 단추로(대화 화면과 같게) */
+:root[data-theme^='aimee'] .chat-cols :is(.btn.btn-icon.sm, .pill):not(form *) { background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--fg-2) !important; }
+
+/* 회의실·경쟁도 에이전트 대화와 같은 입력 카드(글 칸 위 / 도구 줄 아래) — 유건 2026-12-08 「대화창 디자인 다르잖아. 통일하고」 */
+:root[data-theme^='aimee'] form.chat-input > input:not([type=file]) { flex: 1 0 100%; order: 1; padding: 16px 16px 0 !important; min-height: 40px; height: auto; font-size: 14px; border: 0; background: transparent; outline: none; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools { justify-content: flex-start !important; gap: 6px 12px !important; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools > :last-child:not(:first-child) { margin-left: auto; }
+/* 페이지 설명 줄은 없애고 내용을 위로(유건 「기존에 있던 페이지 설명들 없애고 위로 올려」) */
+:root[data-theme^='aimee'] .page-intro { display: none !important; }
+:root[data-theme^='aimee'] .chat-cols { padding-top: 0 !important; }
+:root[data-theme^='aimee'] .chat-cols > .side-rail { top: 24px; }
+:root[data-theme^='aimee'] .chat-cols .empty { padding-top: 24px !important; }
+/* 경쟁 도구 줄 — 라벨(에이전트·모델)은 옅은 작은 글, 고르기 단추는 면 없는 알약, 링크는 같은 글자색 */
+:root[data-theme^='aimee'] .composer-tools .microlabel { font-size: 12.5px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .composer-tools .dropup-btn { background: transparent !important; height: 30px !important; font-size: 13px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .composer-tools .dropup-btn:hover { background: rgba(0, 0, 0, 0.045) !important; } }
+:root[data-theme^='aimee'] .composer-tools a { color: var(--fg-2) !important; font-weight: 500 !important; font-size: 13px !important; }
+
+/* ==== 균형(유건 2026-12-08 「아르고는 에이미같이 균형감이 안느껴지네?」) ====
+   기록 열(대화 세션·회의 기록·경쟁 기록)이 본문을 왼쪽에서 밀어 입력·안내가 오른쪽으로 치우쳤다.
+   에이미처럼 본문은 패널 가운데 한 줄기(760)로 두고, 기록 열은 왼쪽 위 작은 알약으로 접어 두었다가 올리거나 누르면 떠 있는 목록으로 연다. */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .chat-cols { grid-template-columns: minmax(0, 1fr) !important; position: relative; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail { position: absolute !important; top: 16px !important; left: 20px; z-index: 20; width: 240px; max-height: 70vh; overflow: hidden; padding: 0; border-radius: 16px; background: transparent; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail > :first-child { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--g-note); color: var(--fg-2); font-size: 12.5px; cursor: pointer; justify-self: start; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail > :first-child::after { content: ''; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center / contain no-repeat; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail > :not(:first-child) { display: none !important; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail:focus-within { padding: 8px; background: var(--g-float); box-shadow: var(--g-float-shadow); overflow-y: auto; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail:focus-within > :not(:first-child) { display: block !important; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail:focus-within > :first-child { background: transparent; }
+}
+
+/* ==== 입력 카드 도구 줄 — 한 줄의 모든 요소를 같은 높이(30)·같은 가운데선·같은 쉐브론으로 ==== */
+:root[data-theme^='aimee'] form.chat-input > .composer-tools, :root[data-theme^='aimee'] form.chat-input > .composer-tools > div { align-items: center !important; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools * { line-height: 1; }
+:root[data-theme^='aimee'] .composer-tools .microlabel { display: inline-flex; align-items: center; height: 30px; margin-right: -6px; }
+:root[data-theme^='aimee'] .composer-tools .dropup-btn { display: inline-flex !important; align-items: center; gap: 6px; padding: 0 10px !important; color: var(--fg) !important; font-weight: 500; }
+:root[data-theme^='aimee'] .composer-tools .dropup-btn > span[aria-hidden] { transform: none !important; color: var(--fg-3); }
+:root[data-theme^='aimee'] .composer-tools a { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--g-note) !important; color: var(--fg) !important; text-decoration: none; }
+
+/* 스켈레톤 — 면 위 한 단계 진한 옅은 막대, 은은한 흐름 */
+:root[data-theme^='aimee'] .skeleton { background: rgba(var(--ink-rgb), 0.07); border-radius: 6px; }
+/* 회의·경쟁·대화 기록 알약 — 다른 알약(편집·추가·칩)과 같은 높이 30·글자 13·가운데선, 본문 왼쪽 여백에 맞춤 */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .chat-cols > .side-rail { top: 20px !important; left: 24px; }
+  :root[data-theme^='aimee'] .chat-cols > .side-rail > :first-child { height: 30px; padding: 0 10px 0 14px !important; margin: 0 !important; font-family: var(--font) !important; font-size: 13px !important; font-weight: 500 !important; letter-spacing: 0 !important; text-transform: none !important; line-height: 30px; color: var(--fg) !important; }
+}
+/* 경쟁 도구 줄의 모델 로딩 자리도 알약 모양 */
+:root[data-theme^='aimee'] .composer-tools .skeleton { height: 30px !important; width: 160px !important; border-radius: 999px; }
+
+/* ==== 실제 글래스 재질(유건 2026-12-08 「모든 카드들이나 디자인이 글래스모피즘이 적용된 게 맞니?」) ====
+   떠 있는 면(모달·메뉴·작업 창·서랍·팝오버·툴팁) = 뒤 화면이 비치는 반투명 유리: 흰 62% + 블러 28 + 채도 1.6 + 안쪽 위 헤어라인.
+   유리 위에 유리를 겹치지 않는다(에이미 규칙) — 유리 안의 상자·입력은 반투명 흰 면(블러 없음). */
+:root[data-theme^='aimee'] { --glass-face: rgba(255, 255, 255, 0.62); --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.55); --glass-inner: rgba(255, 255, 255, 0.55); }
+:root[data-theme='aimee-dark'] { --glass-face: rgba(34, 34, 38, 0.58); --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.08); --glass-inner: rgba(255, 255, 255, 0.06); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --glass-face: rgba(34, 34, 38, 0.58); --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.08); --glass-inner: rgba(255, 255, 255, 0.06); } }
+:root[data-theme^='aimee'] :is(.card-float, .tasks-panel, .crew-drawer, .board-menu, .look-rail [data-tip]::after) {
+  background: var(--glass-face) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: var(--glass-rim), 0 24px 60px -20px rgba(20, 24, 40, 0.35) !important;
+}
+:root[data-theme^='aimee'] .tasks-panel::before { display: none; }
+/* 모달 뒤 막을 옅게 — 유리가 비칠 내용이 남도록 */
+:root[data-theme^='aimee'] { --overlay: rgba(28, 30, 36, 0.18); }
+/* 유리 안의 상자·입력·원문 — 반투명 흰 면, 선 없음 */
+:root[data-theme^='aimee'] .card-float :is(input:not([type=checkbox]):not([type=radio]), textarea, select, .card, pre) { background-color: var(--glass-inner) !important; border: 0 !important; box-shadow: none !important; }
+:root[data-theme^='aimee'] .card-float .tabbar .tab[aria-selected="true"] { background: var(--glass-inner); }
+
+/* ==== 설정 화면 — 에이미 설정 결 + 유리(유건 2026-12-08 「설정 페이지로 오면 좌측 패널에 에이전트들 있는 위치에 설정 메뉴가 나와야 하고, 설정 페이지 컴포넌트도 글래스모피즘 스타일로 전부 통일」) ====
+   설정 메뉴는 사이드바 에이전트 목록 자리(.side-settings-menu)가 맡고, 화면 위 탭 줄은 숨긴다.
+   본문은 가운데 720 한 줄기: 큰 제목 → 유리 카드(면 --glass-face + 테두리 빛 --glass-rim), 카드 안 입력·단추는 안쪽 유리 알약. */
+:root[data-theme^='aimee'] .side.on-settings :is(.side-team, .side-skel, .side-hire) { display: none !important; }
+:root[data-theme^='aimee'] .side-settings-menu { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+:root[data-theme^='aimee'] .side-settings-menu .nav-item.tone-danger:not(.active) { color: var(--danger, #d4483b); }
+:root[data-theme^='aimee'] .settings-page > .settings-tabs { display: none !important; }
+:root[data-theme^='aimee'] .settings-page { max-width: 720px !important; gap: 16px !important; }
+:root[data-theme^='aimee'] .settings-page > .settings-head { font-family: var(--font); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; color: var(--fg); padding: 8px 0 4px; }
+:root[data-theme^='aimee'] .settings-page .cardrow { grid-template-columns: minmax(0, 1fr) !important; gap: 16px; }
+:root[data-theme^='aimee'] .settings-page .card {
+  background: var(--glass-face) !important; border: 0 !important; border-radius: 18px; padding: 18px 20px !important;
+  box-shadow: var(--glass-rim), 0 10px 30px -18px rgba(20, 24, 40, 0.22) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4);
+}
+:root[data-theme^='aimee'] .settings-page .card .card { background: var(--glass-inner) !important; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-theme^='aimee'] .settings-page .card-title { font-size: 15px; font-weight: 600; }
+:root[data-theme^='aimee'] .settings-page :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select) { background-color: var(--glass-inner) !important; border: 0 !important; border-radius: 999px !important; min-height: 36px; padding: 0 14px !important; box-shadow: none !important; }
+:root[data-theme^='aimee'] .settings-page select { padding-right: 32px !important; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") !important; background-repeat: no-repeat !important; background-position: right 12px center !important; background-size: 13px !important; -webkit-appearance: none; appearance: none; }
+:root[data-theme^='aimee'] .settings-page textarea { background-color: var(--glass-inner) !important; border: 0 !important; border-radius: 14px !important; padding: 10px 14px !important; }
+:root[data-theme^='aimee'] .settings-page :is(input, select, textarea):focus-visible { outline: 2px solid color-mix(in srgb, var(--fg) 22%, transparent); outline-offset: 1px; }
+:root[data-theme^='aimee'] .settings-page .card .microlabel { font-size: 12.5px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .settings-page .btn { border-radius: 999px !important; border: 0 !important; box-shadow: none !important; }
+:root[data-theme^='aimee'] .settings-page .btn:not(.btn-primary):not(.btn-danger) { background: var(--glass-inner) !important; }
+:root[data-theme^='aimee'] .settings-page .chip { border: 0 !important; border-radius: 999px !important; background: var(--glass-inner) !important; }
+:root[data-theme^='aimee'] .settings-page .chip[aria-pressed="true"] { background: var(--fg) !important; color: var(--bg) !important; }
+:root[data-theme^='aimee'] .settings-page [role="group"] { background: var(--glass-inner) !important; border: 0 !important; }
+
+/* 유리 안 선택 상자도 쉐브론 유지(배경 줄임말이 쉐브론 그림을 지우던 것) */
+:root[data-theme^='aimee'] .card-float select { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6d72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") !important; background-repeat: no-repeat !important; background-position: right 10px center !important; background-size: 13px !important; }
+
+/* 기록 목록은 눌러야 열린다(올리기만 해도 열리던 것이 너무 민감했다, 유건 2026-12-08). 알약에 올리면 면만 진해진다 */
+@media (hover: hover) { :root[data-theme^='aimee'] .chat-cols > .side-rail:not(:focus-within) > :first-child:hover { background: var(--g-float); } }
+
+/* 카드·편집 같은 가운데 창은 화면 가운데가 아니라 본문 패널(채팅창) 가운데에 뜬다(유건 2026-12-08).
+   막은 화면 전체를 덮고, 왼쪽 여백만 레일+사이드바(10+52+10+272+10=354) 폭만큼 더해 가운데를 옮긴다. */
+@media (min-width: 901px) {
+  /* 카드 창은 본문(채팅) 패널 기준으로 이미 가운데에 놓인다 — 예전 왼쪽 여백 보정(378px)이 한 번 더 밀어 172px 어긋났다(유건 2026-12-08 「카드 띄울때 채팅창 가운데 라인이 맞추라고」). 좌우 같은 여백만 둔다 */
+  :root[data-theme^='aimee'] .shell div[style*="position: fixed"][style*="place-items: center"]:has(> .card-float) { padding-left: 24px !important; padding-right: 24px !important; }
+}
+/* 백그라운드 작업 단추 자리 고정 — 창을 열면 머리 줄 접기(fitBar)가 스페이서를 접어 단추가 왼쪽으로 옮겨 가던 것 */
+:root[data-theme^='aimee'] .topbar .topbar-spacer { display: block !important; flex: 1 1 0 !important; }
+:root[data-theme^='aimee'] .topbar .btn.btn-icon[aria-label] { margin-left: auto; }
+
+/* 떠 있는 창 안의 단추 — 모두 같은 알약(높이 32, 가운데선 맞춤). 위험 동작은 연한 빨강 면 + 빨강 글자(유건 2026-12-08 「취소랑 제한 풀기 위치 안 맞는다. 버튼 알약으로」) */
+:root[data-theme^='aimee'] .card-float .btn { display: inline-flex !important; align-items: center !important; justify-content: center; height: 32px !important; min-height: 32px; padding: 0 16px !important; border-radius: 999px !important; border: 0 !important; line-height: 1 !important; font-size: 13px !important; font-weight: 500; white-space: nowrap; background: var(--glass-inner) !important; color: var(--fg) !important; }
+:root[data-theme^='aimee'] .card-float .btn.btn-primary { background: var(--primary) !important; color: var(--primary-fg) !important; }
+:root[data-theme^='aimee'] .card-float .btn[style*='danger'] { background: var(--danger-soft) !important; color: var(--danger) !important; }
+:root[data-theme^='aimee'] .card-float .card-head .btn { height: 28px !important; padding: 0 12px !important; font-size: 12.5px !important; }
+:root[data-theme^='aimee'] .card-float[style*='danger'] { box-shadow: var(--glass-rim), 0 24px 60px -20px rgba(20, 24, 40, 0.35) !important; }
+/* 위임 확인 창은 입력 카드(form) 안에서 열린다 — 입력 카드의 둥근 보내기 단추 규칙(폭 32)이 주 단추를 원으로 누르던 것 */
+:root[data-theme^='aimee'] .card-float .btn { width: auto !important; min-width: 0 !important; }
+
+/* ==== 톤앤매너 — 웜 뉴트럴 + 검은 알약 + 라임 포인트(유건 2026-12-08 레퍼런스 「톤앤매너 딱 요런 톤으로 맞추자」, 자료/톤-레퍼런스) ====
+   바탕은 따뜻한 회색, 카드는 흰 면(큰 모서리, 그림자 없음), 선택·주 단추는 검은 알약, 강조는 라임 한 곳.
+   위젯 머리의 파스텔 색 칩은 회색 칩으로 누르고, 라임은 「지금 볼 것」 하나(진행 중 작업)에만 쓴다. 라이트만 바꾼다. */
+:root[data-theme='aimee-light'] {
+  --bg: #ebeae6; --card: #ffffff; --card-2: #f3f2ee; --secondary: #f1f0ec;
+  --g-scene: #d3d2cf; --g-side: #ffffff; --g-main: #ebeae6; --g-insight: #ebeae6; --g-note: #ffffff;
+  --g-hover: rgba(0, 0, 0, 0.04); --g-pill: #f1f0ec; --g-hair: rgba(0, 0, 0, 0.06);
+  --glass-face: rgba(255, 255, 255, 0.94); --glass-inner: #f3f2ee;
+  --lime: #eef26b; --lime-fg: #1a1a1a;
+  --tone-usage: var(--lime); --tone-usage-fg: #1a1a1a;
+  --tone-tasks: var(--lime); --tone-tasks-fg: #1a1a1a;
+  --tone-team: var(--lime); --tone-team-fg: #1a1a1a;
+  --tone-routines: var(--lime); --tone-routines-fg: #1a1a1a;
+  --tone-mail: var(--lime); --tone-mail-fg: #1a1a1a;
+  --tone-memory: var(--lime); --tone-memory-fg: #1a1a1a;
+  --r: 20px;
+}
+@media (prefers-color-scheme: light) { :root[data-theme='aimee'] {
+  --bg: #ebeae6; --card: #ffffff; --card-2: #f3f2ee; --secondary: #f1f0ec;
+  --g-scene: #d3d2cf; --g-side: #ffffff; --g-main: #ebeae6; --g-insight: #ebeae6; --g-note: #ffffff;
+  --g-hover: rgba(0, 0, 0, 0.04); --g-pill: #f1f0ec; --g-hair: rgba(0, 0, 0, 0.06);
+  --glass-face: rgba(255, 255, 255, 0.94); --glass-inner: #f3f2ee;
+  --lime: #eef26b; --lime-fg: #1a1a1a;
+  --tone-usage: var(--lime); --tone-usage-fg: #1a1a1a;
+  --tone-tasks: var(--lime); --tone-tasks-fg: #1a1a1a;
+  --tone-team: var(--lime); --tone-team-fg: #1a1a1a;
+  --tone-routines: var(--lime); --tone-routines-fg: #1a1a1a;
+  --tone-mail: var(--lime); --tone-mail-fg: #1a1a1a;
+  --tone-memory: var(--lime); --tone-memory-fg: #1a1a1a;
+  --r: 20px;
+} }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --lime: #e4ea5c; } }
+:root[data-theme='aimee-dark'] { --lime: #e4ea5c; --lime-fg: #1a1a1a; }
+/* 선택된 메뉴 = 검은 알약(다크는 흰 알약) */
+:root[data-theme^='aimee'] .side :is(.nav-item.active, .side-settings-menu .nav-item.active) { background: var(--primary) !important; color: var(--primary-fg) !important; border-radius: 999px; }
+:root[data-theme^='aimee'] .side .nav-item.active svg { color: var(--primary-fg); }
+:root[data-theme^='aimee'] .side .nav-item.active, :root[data-theme^='aimee'] .side .nav-item.active * { color: var(--primary-fg) !important; -webkit-text-fill-color: var(--primary-fg); }
+:root[data-theme^='aimee'] .side .nav-item.active { height: 36px; padding: 0 14px; margin: 0 2px; }
+/* 검은 알약 안은 흰 글자 — 264행이 선택 행의 --primary-fg를 본문색으로 덮으므로 값을 직접 쓴다 */
+:root[data-theme='aimee'] .side .nav-item.active, :root[data-theme='aimee'] .side .nav-item.active *,
+:root[data-theme='aimee-light'] .side .nav-item.active, :root[data-theme='aimee-light'] .side .nav-item.active * { color: #ffffff !important; -webkit-text-fill-color: #ffffff; }
+:root[data-theme='aimee-dark'] .side .nav-item.active, :root[data-theme='aimee-dark'] .side .nav-item.active * { color: #1a1a1a !important; -webkit-text-fill-color: #1a1a1a; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .side .nav-item.active, :root[data-theme='aimee'] .side .nav-item.active * { color: #1a1a1a !important; -webkit-text-fill-color: #1a1a1a; } }
+/* 위젯 머리 아이콘 바탕 = 라임(유건 2026-12-08 「메인 카피 앞에 아이콘 배경 컬러는 내가 고른 옐로우톤」), 다크에서도 라임 위 검은 아이콘 */
+:root[data-theme^='aimee'] { --tone-usage: var(--lime); --tone-tasks: var(--lime); --tone-team: var(--lime); --tone-routines: var(--lime); --tone-mail: var(--lime); --tone-memory: var(--lime);
+  --tone-usage-fg: #1a1a1a; --tone-tasks-fg: #1a1a1a; --tone-team-fg: #1a1a1a; --tone-routines-fg: #1a1a1a; --tone-mail-fg: #1a1a1a; --tone-memory-fg: #1a1a1a; }
+/* 머리 줄·오른쪽 열도 같은 웜 뉴트럴(푸른 회색이 섞여 불협화음, 유건 2026-12-08 「배경이랑 상단 윈도우 컬러 톤앤매너 맞추고」) */
+:root[data-theme='aimee-light'] { --g-bar: #f1f0ec; --g-bar-fg: #16181c; }
+@media (prefers-color-scheme: light) { :root[data-theme='aimee'] { --g-bar: #f1f0ec; --g-bar-fg: #16181c; } }
+:root[data-theme='aimee-light'] .topbar, :root[data-theme='aimee-dark'] .topbar { background: var(--bg) !important; border-bottom: 1px solid var(--g-hair) !important; }
+:root[data-theme='aimee-light'] .deck-insight, :root[data-theme='aimee-dark'] .deck-insight { background: var(--bg) !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .topbar { background: var(--g-main) !important; } :root[data-theme='aimee'] .deck-insight { background: var(--g-insight) !important; } }
+/* Ask Argo 원 = 카드 아이콘 바탕과 같은 라임(유건 2026-12-08 「Ask Argo 컬러 메인 옐로우 컬러로 바꿔바. (카드 뱃지 컬러랑 같은걸로)」) */
+:root[data-theme^='aimee'] .orb.ask-orb { --orb-a: var(--lime) !important; --orb-b: var(--lime) !important; --orb-top: transparent !important; }
+/* 레일 로고 = 라임(유건 2026-12-08 「레일에 아르고 로고도」, Ask Argo 원·카드 아이콘과 같은 색) */
+:root[data-theme^='aimee'] .look-rail-mark { color: var(--lime) !important; }
+/* 「지난 작업」 이동 줄 — 넓은 회색 띠가 다른 카드의 이동 칩과 달랐다(유건 2026-12-08). 다른 카드 오른쪽 칩과 같은 알약으로 */
+:root[data-theme^='aimee'] .wempty .wrow-more { display: inline-flex; align-self: flex-start; width: auto; margin: 4px 0 0; padding: 0 12px; height: 28px; gap: 6px; border-radius: 999px; background: var(--card-2); font-size: 12.5px; }
+:root[data-theme^='aimee'] .wempty .wrow-more .wrow-main { flex: none; }
+@media (hover: hover) { :root[data-theme^='aimee'] .wempty a.wrow-more:hover { background: var(--g-hover); } }
+/* 진행 중 표시 — 파란 점 대신 라임 점 + 본문 회색 글자(톤 하나로) */
+:root[data-theme^='aimee'] .wrow-live { color: var(--fg-2) !important; font-size: 12px; }
+:root[data-theme^='aimee'] .wrow-live .dot { background: var(--lime) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 35%, transparent); }
+/* 쪽지함 큰 숫자 — 카드 바닥이 아니라 머리 바로 아래에서 시작(다른 카드와 같은 시작선) */
+:root[data-theme^='aimee'] .wcard .wbig { margin-top: 4px !important; align-items: baseline; }
+:root[data-theme^='aimee'] .insight-dot:not(.bad) { background: var(--fg) !important; }
+/* 다크에서 프로필 원은 흰 계열로 뒤집는다(검정 원은 어두운 면에서 안 보인다) */
+:root[data-theme='aimee-dark'] .avatar { filter: invert(1); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .avatar { filter: invert(1); } }
+
+/* 사이드바 검색 칸 — 회사 이름 자리를 같은 높이의 알약 입력으로 바꾼다 */
+:root[data-theme^='aimee'] .side-head.searching { gap: 6px; }
+:root[data-theme^='aimee'] .side-search { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--card-2); color: var(--fg); font-size: 13.5px; outline: none; }
+:root[data-theme^='aimee'] .side-search:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--fg) 18%, transparent); }
+.side-search-empty { margin: 8px 14px; font-size: 12.5px; color: var(--fg-3); }
+
+/* 설정 — 제원 카드 숨김(유건 2026-12-08 「제원 빼」), 위 작은 머리 대신 탭 이름이 큰 제목 */
+:root[data-theme^='aimee'] .settings-page .settings-spec { display: none !important; }
+:root[data-theme^='aimee'] .settings-page > .settings-head { display: none !important; }
+.settings-tab-title { display: none; }
+:root[data-theme^='aimee'] .settings-tab-title { display: block; margin: 8px 0 4px; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; color: var(--fg); }
+/* 위험 구역은 메뉴 맨 아래(유건 2026-12-08) */
+:root[data-theme^='aimee'] .side.on-settings .side-settings-menu { flex: 1; }
+:root[data-theme^='aimee'] .side-settings-menu .tone-danger { margin-top: auto; margin-bottom: 8px; }
+
+/* AI 연결 — 에이미 러너 화면 결: 설명 → 「연결됨 N」 라벨 → 흰 목록 → 접힌 미연결 알약 */
+.runner-groups { display: flex; flex-direction: column; gap: 10px; }
+.runner-groups-help { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: var(--fg-2); }
+.runner-groups-label { font-size: 12.5px; color: var(--fg-3); padding: 0 4px; margin-top: 6px; }
+:root[data-theme^='aimee'] .settings-page .runner-list { padding: 0 !important; overflow: hidden; }
+.runner-list > div { padding: 14px 18px !important; border-top: 1px solid var(--g-hair, var(--border-soft)) !important; }
+.runner-list > div:first-child { border-top: 0 !important; }
+.runner-list > div > button[aria-expanded] { width: 100%; }
+.runner-groups-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--card-2); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; margin-top: 8px; }
+.runner-groups-more svg { transform: rotate(-90deg); transition: transform .16s ease; }
+.runner-groups-more[aria-expanded="true"] svg { transform: none; }
+@media (hover: hover) { .runner-groups-more:hover { background: var(--g-hover, var(--card-2)); } }
+:root[data-theme^='aimee'] .side-head input.side-search { border: 0 !important; box-shadow: none !important; outline: none !important; background: var(--card-2) !important; }
+:root[data-theme^='aimee'] .side-head.searching .side-head-btn { background: transparent !important; border: 0 !important; }
+
+/* ==== 루틴 표 — 린 폴리시(유건 2026-12-08). 모든 칸의 첫 줄을 28px 한 선에 맞추고, 글자 단계는 제목 15 · 본문 13 · 보조 12.5 ==== */
+:root[data-theme^='aimee'] .routine-table th { font-size: 12.5px; font-weight: 500; color: var(--fg-3); padding-top: 10px; padding-bottom: 10px; }
+:root[data-theme^='aimee'] .routine-table td { vertical-align: top; padding-top: 16px; padding-bottom: 16px; font-size: 13px !important; }
+:root[data-theme^='aimee'] .routine-table td > :not([aria-hidden="true"]):first-of-type,
+:root[data-theme^='aimee'] .routine-table td > span:not([aria-hidden]) { line-height: 28px; }
+:root[data-theme^='aimee'] .routine-table td.routine-when { font-family: var(--font) !important; font-size: 13px !important; line-height: 28px; color: var(--fg); }
+:root[data-theme^='aimee'] .routine-table td .pill { height: 28px; margin: 0; }
+:root[data-theme^='aimee'] .routine-table td .btn.sm { height: 28px; border: 0 !important; box-shadow: none !important; background: transparent; border-radius: 999px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .routine-table td .btn.sm:hover { background: var(--card-2); } }
+:root[data-theme^='aimee'] .routine-table tbody tr + tr td { border-top: 1px solid var(--g-hair); }
+
+/* ==== 쪽지함 — 실패가 있으면 실패 카드가 보내기 아래 맨 앞, 참조 칩은 체크/더하기로 누를 수 있음을 보인다 ==== */
+.mail-page > div.card:not(.mail-dead) { order: 2; }
+.mail-page > .mail-dead { order: 3; }
+.mail-page > .mail-dead.has-dead { order: 1; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent); }
+.mail-cc { gap: 5px; }
+:root[data-theme^='aimee'] .mail-cc { border: 0 !important; background: var(--card-2) !important; color: var(--fg-2) !important; font-weight: 500 !important; }
+:root[data-theme^='aimee'] .mail-cc[aria-pressed="true"] { background: var(--fg) !important; color: var(--bg) !important; }
+
+/* ==== 유리 투명도 조절(유건 2026-12-08 「글래스 테마에서는 에이미처럼 가운데 창 투명도, 옆 패널 투명도 조절바 적용해」) ====
+   설정 > 테마의 두 조절바가 --g-main-a(가운데 창)·--g-side-a(사이드바·오른쪽 열)를 0.4~1로 바꾼다(기본 1 = 지금 모양).
+   패널 색 = 바탕색을 그 비율로 투명과 섞은 값, 뒤 바탕에는 은은한 빛 번짐을 두어 비침이 보이게 한다. */
+:root[data-theme='aimee-light'] { --g-main-base: #ebeae6; --g-side-base: #ffffff; --g-insight-base: #ebeae6;
+  --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #f6f2e6 0%, transparent 62%), radial-gradient(900px 700px at 88% 92%, #cfcbc2 0%, transparent 60%), linear-gradient(135deg, #dedcd6, #c9c7c1); }
+@media (prefers-color-scheme: light) { :root[data-theme='aimee'] { --g-main-base: #ebeae6; --g-side-base: #ffffff; --g-insight-base: #ebeae6;
+  --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #f6f2e6 0%, transparent 62%), radial-gradient(900px 700px at 88% 92%, #cfcbc2 0%, transparent 60%), linear-gradient(135deg, #dedcd6, #c9c7c1); } }
+:root[data-theme='aimee-dark'] { --g-main-base: #151517; --g-side-base: #0b0b0c; --g-insight-base: #17171a;
+  --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #2a2a30 0%, transparent 62%), linear-gradient(135deg, #101012, #050506); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --g-main-base: #151517; --g-side-base: #0b0b0c; --g-insight-base: #17171a;
+  --g-scene-img: radial-gradient(1100px 760px at 12% 8%, #2a2a30 0%, transparent 62%), linear-gradient(135deg, #101012, #050506); } }
+:root[data-theme^='aimee'] {
+  --g-main: color-mix(in srgb, var(--g-main-base) calc(var(--g-main-a, 0.82) * 100%), transparent);
+  --g-insight: color-mix(in srgb, var(--g-insight-base) calc(var(--g-side-a, 0.82) * 100%), transparent);
+  --g-side: color-mix(in srgb, var(--g-side-base) calc(var(--g-side-a, 0.82) * 100%), transparent);
+}
+:root[data-theme^='aimee'] :is(.side, .content-row) { -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3); }
+:root[data-theme^='aimee'] .topbar { background: transparent !important; }
+:root[data-theme^='aimee'] .deck-insight { background: var(--g-insight) !important; }
+/* 조절바 — 에이미 설정 줄(제목·설명 왼쪽, 막대와 세 눈금 글 오른쪽) */
+.glass-range { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: center; }
+.glass-range-title { font-size: 13.5px; font-weight: 600; color: var(--fg); }
+.glass-range-desc { margin: 2px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-2); }
+.glass-range input[type=range] { width: 100%; accent-color: var(--fg); }
+.glass-range-ticks { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--fg-3); margin-top: 2px; }
+.glass-range-ticks button { all: unset; cursor: pointer; }
+.glass-range-ticks button:hover { color: var(--fg); }
+@media (max-width: 640px) { .glass-range { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+/* 단색 마크(Kimi·OpenRouter·xAI·Z.ai)는 currentColor — 다크에서 흰색으로 */
+:root[data-theme^='aimee'] .runner-logo { color: var(--fg); }
+
+
+/* ==== 대화창 — 스크롤 막대 없이 위아래 페이드(유건 2026-12-08 「대화창 스크롤 없애고 에이미처럼 위 아래 페이드 효과 넣어」) ====
+   스크롤은 그대로 되고 막대만 숨긴다. 가장자리 36px은 마스크로 바탕에 녹인다(에이미 .convo-col과 같은 방식). */
+:root[data-theme^='aimee'] :is(.thread, .side, .content-row > .content, .deck-insight) { scrollbar-width: none; }
+:root[data-theme^='aimee'] :is(.thread, .side, .content-row > .content, .deck-insight)::-webkit-scrollbar { display: none; }
+:root[data-theme^='aimee'] .thread {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+  padding-top: 24px; padding-bottom: 24px;
+}
+/* 검은 알약(선택 줄) 안의 흑색 원은 흰 원으로 뒤집는다 — 안 그러면 원이 알약에 묻힌다 */
+:root:is([data-theme='aimee'], [data-theme='aimee-light']) .side .nav-item.active .avatar { filter: invert(1); }
+:root[data-theme='aimee-dark'] .side .nav-item.active .avatar { filter: none; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .side .nav-item.active .avatar { filter: none; } }
+
+/* 상단 줄 = 본문과 같은 바탕(가운데 창 투명도도 같이 따른다), 오른쪽 새 소식·검색 = 카드 색(유건 2026-12-08) */
+:root[data-theme^='aimee'] .topbar { background: var(--g-main) !important; border-bottom: 0 !important; box-shadow: none !important; }
+:root[data-theme^='aimee'] .shell > div:has(> .topbar) { background: var(--g-main) !important; }
+:root[data-theme^='aimee'] .topbar .chip,
+:root[data-theme^='aimee'] .topbar .search-pill,
+:root[data-theme^='aimee'] .topbar .search-pill input { background: var(--card) !important; border: 0 !important; box-shadow: none !important; color: var(--fg) !important; }
+:root[data-theme^='aimee'] .topbar .search-pill { border-radius: 999px; }
+:root[data-theme^='aimee'] .wempty .btn.btn-primary { background: var(--primary) !important; color: var(--primary-fg) !important; border-radius: 999px; padding: 0 14px; }
+/* 상단 줄을 감싼 상자도 본문 패널과 같은 22px 둥글기 — 바탕을 칠하면서 모서리가 각졌던 것(유건 2026-12-08 「메인창 모서리 둥글기 깨졌다고」) */
+:root[data-theme^='aimee'] .shell > div:has(> .topbar) { border-radius: 22px; overflow: hidden; }
+:root[data-theme^='aimee'] .topbar { border-radius: 22px 22px 0 0; }
+:root[data-theme^='aimee'] .shell > div:has(> .topbar) > .content-row { border-radius: 0 0 22px 22px; box-shadow: none; }
+/* 언어 카드 한 장 — 안쪽 두 카드는 면·그림자 없이 줄로 나눈다 */
+.lang-merged { display: flex; flex-direction: column; padding: 0 !important; }
+.lang-merged > .card { background: transparent !important; box-shadow: none !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: 0 !important; }
+.lang-merged > .card + .card { border-top: 1px solid var(--g-hair, var(--border-soft)) !important; }
+:root[data-theme^='aimee'] .settings-page .card.lang-merged > .card { background: transparent !important; box-shadow: none !important; padding: 18px 20px !important; }
+:root[data-theme^='aimee'] .settings-page .card.lang-merged > .card + .card { border-top: 1px solid var(--g-hair) !important; }
+:root[data-theme^='aimee'] .settings-page .card.lang-merged { padding: 0 !important; }
+
+/* 루틴 표 — 제목 칸 밖의 칸(에이전트·예약·최근 실행·상태·작업)은 행 전체의 세로 가운데(설명 줄)에 맞춘다(유건 2026-12-08 파란 선 기준) */
+:root[data-theme^='aimee'] .routine-table td { vertical-align: middle !important; }
+:root[data-theme^='aimee'] .routine-table td:first-child { vertical-align: top !important; }
+/* 행 강조는 페이지 바탕과 다른 음영 — 바탕과 같은 색이라 선택처럼 보여 헷갈렸다(유건 2026-12-08) */
+:root[data-theme^='aimee'] .table tbody tr:hover > td { background: transparent !important; }
+/* (위) 칸은 투명, 행만 카드보다 3% 진한 음영 */
+:root[data-theme^='aimee'] .table tbody tr:hover { background: color-mix(in srgb, var(--fg) 3%, var(--card)) !important; }
+:root[data-theme^='aimee'] .look-rail-btn.on { background: rgba(255, 255, 255, 0.16) !important; }
+
+/* 루틴 표 — 강조 행은 둥근 알약 띠(행에는 모서리를 못 주므로 칸에 칠하고 양 끝 칸만 둥글게), 작업 단추는 모두 알약(유건 2026-12-08) */
+:root[data-theme^='aimee'] .routine-table { border-collapse: separate !important; border-spacing: 0; }
+:root[data-theme^='aimee'] .routine-table tbody tr:hover { background: transparent !important; }
+:root[data-theme^='aimee'] .routine-table tbody tr:hover > td { background: color-mix(in srgb, var(--fg) 3%, var(--card)) !important; }
+:root[data-theme^='aimee'] .routine-table tbody tr > td:first-child { border-radius: 16px 0 0 16px; }
+:root[data-theme^='aimee'] .routine-table tbody tr > td:last-child { border-radius: 0 16px 16px 0; }
+:root[data-theme^='aimee'] .routine-table tbody tr + tr td { border-top: 0 !important; }
+:root[data-theme^='aimee'] .routine-table tbody tr + tr { box-shadow: none; }
+:root[data-theme^='aimee'] .routine-table td .btn.sm { background: var(--card-2) !important; height: 30px; min-width: 30px; padding: 0 12px; gap: 6px; }
+:root[data-theme^='aimee'] .routine-table td .btn.sm.btn-icon { width: 30px !important; padding: 0; justify-content: center; }
+@media (hover: hover) { :root[data-theme^='aimee'] .routine-table td .btn.sm:hover { background: color-mix(in srgb, var(--fg) 9%, var(--card)) !important; } }
+:root[data-theme^='aimee'] .routine-table td .btn.sm:not(.btn-icon) svg { fill: currentColor; }
+:root[data-theme^='aimee'] .routine-table { width: calc(100% - 16px) !important; margin: 0 8px 8px; }
+/* 작업 단추 세 개를 카드 끝에서 떼어 왼쪽으로(유건 2026-12-08 「실행부터 3개 왼쪽으로 좀 땡겨」) */
+:root[data-theme^='aimee'] .routine-table td:last-child { padding-right: 28px !important; }
+:root[data-theme^='aimee'] .routine-table td:last-child { white-space: nowrap; width: 1%; }
+:root[data-theme^='aimee'] .routine-table td:last-child > span { flex-wrap: nowrap !important; display: inline-flex; gap: 6px; }
+
+/* 글래스 스킨 색 — 글래스 테마 + html[data-glass-skin]일 때만 기존 스킨의 색(--gs-*)을 토큰으로 옮긴다. 다른 테마에는 닿지 않는다 */
+:root[data-theme^='aimee'][data-glass-skin] { --g-main-base: var(--gs-bg); --g-insight-base: var(--gs-bg); --bg: var(--gs-bg); --card: var(--gs-card); --lime: var(--gs-primary); }
+
+/* ==== AI 연결 펼친 칸 정돈(유건 2026-12-08) ==== 본문은 러너 이름 선(로고 20 + 간격 10)에 맞추고, 간격 12 한 단계.
+   방식 고르기는 한 덩어리 세그먼트, 입력과 저장은 한 줄, 안내는 그 아래 작은 글 */
+.runner-list > div { gap: 12px !important; }
+.runner-list > div > :not(button[aria-expanded]) { margin-left: 30px; }
+.runner-list .rr-seg { display: inline-flex !important; align-self: flex-start; gap: 2px !important; padding: 3px; border-radius: 999px; background: var(--card-2); }
+.runner-list .rr-seg .chip { border: 0 !important; background: transparent !important; color: var(--fg-2) !important; height: 28px; padding: 0 14px !important; }
+.runner-list .rr-seg .chip[aria-pressed="true"] { background: var(--card) !important; color: var(--fg) !important; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--g-hair, var(--border-soft)) !important; }
+.runner-list .rr-keyrow input { height: 38px !important; border-radius: 999px !important; }
+.runner-list .rr-keyrow .btn { height: 38px; padding: 0 18px; border-radius: 999px; }
+.runner-list .btn.sm:not(.btn-primary) { background: var(--card-2) !important; border: 0 !important; border-radius: 999px; }
+.runner-list .rr-chevron { margin-left: auto; }
+.runner-list > div > button[aria-expanded] > .rr-chevron { order: 9; margin-left: auto; }
+.runner-list > div > button[aria-expanded="true"] > .rr-chevron { transform: rotate(180deg) !important; }
+.runner-list .rr-seg { width: fit-content; }
+.runner-list > div > p { margin-left: 30px !important; }
+
+/* 오늘 사용량 — 여러 러너면 링 + 오른쪽 러너 목록(로고·이름·막대·%) */
+.wusage:has(.wusage-list) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px; }
+.wusage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.wusage-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 20px minmax(0, auto) minmax(30px, 1fr) 36px; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px; color: var(--fg-2); }
+.wusage-row[aria-selected="true"] { background: var(--card-2); color: var(--fg); font-weight: 600; }
+@media (hover: hover) { .wusage-row:hover { background: var(--card-2); } }
+.wusage-row:focus-visible { outline: 2px solid var(--ring); }
+.wusage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wusage-bar { height: 4px; border-radius: 999px; background: var(--card-2); overflow: hidden; }
+.wusage-row[aria-selected="true"] .wusage-bar { background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
+.wusage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--fg); }
+.wusage-pct { text-align: right; font-variant-numeric: tabular-nums; }
+.wusage:has(.wusage-list) .wring { width: 132px; height: 132px; }
+/* 사용량 목록 — 이름이 0폭으로 사라지던 것: 이름 칸을 늘이고 막대는 고정 폭 */
+.wusage-row { grid-template-columns: 20px minmax(0, 1fr) 36px 34px !important; }
+.wusage:has(.wusage-list) { gap: 14px; }
+.wusage:has(.wusage-list) .wring { width: 116px; height: 116px; }
+/* 러너 줄 쉐브론 — 닫힘 ›, 열림 ⌄ */
+.runner-list > div > button[aria-expanded="true"] > .rr-chevron { transform: rotate(90deg) !important; }
+/* 좁은 카드 — 이름은 로고가 대신하고(제목·낭독은 이름) 막대에 폭을 준다 */
+.wusage-row { grid-template-columns: 20px minmax(0, 1fr) 36px !important; }
+.wusage-row .wusage-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.wusage:has(.wusage-list) { display: grid !important; grid-template-columns: 116px minmax(0, 1fr) !important; width: 100%; justify-items: stretch; }
+.wusage-list { width: 100%; }
+.brief-errs { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ==== 활동 화면(유건 2026-12-08 「활동 페이지도 고쳐」) ==== 오류는 칩이 말하고 본문은 회색, 링크는 알약, 시각·링크·종류는 고정 열 */
+:root[data-theme^='aimee'] .act-time { font-family: var(--font) !important; font-size: 12px !important; width: 64px !important; }
+:root[data-theme^='aimee'] .act-desc { color: var(--fg-2) !important; font-size: 12.5px !important; }
+:root[data-theme^='aimee'] .act-link { font-family: var(--font) !important; font-size: 12px !important; text-decoration: none !important; display: inline-flex; align-items: center; justify-content: center; height: 26px; min-width: 64px; padding: 0 12px; border-radius: 999px; background: var(--card-2); color: var(--fg) !important; }
+@media (hover: hover) { :root[data-theme^='aimee'] .act-link:hover { background: color-mix(in srgb, var(--fg) 9%, var(--card)); } }
+:root[data-theme^='aimee'] .act-kind { min-width: 64px; justify-content: center; border: 0 !important; background: var(--card-2) !important; color: var(--fg-2) !important; height: 26px; font-size: 12px; }
+:root[data-theme^='aimee'] .act-kind.danger { background: var(--danger-soft) !important; color: var(--danger) !important; }
+:root[data-theme^='aimee'] .meter .meter-track { height: 4px !important; border-radius: 999px; background: var(--card-2) !important; border: 0 !important; background-image: none !important; }
+:root[data-theme^='aimee'] .meter .meter-fill { height: 100% !important; border-radius: 999px; background: var(--fg) !important; }
+
+/* ==== 스킬·도구 화면(유건 2026-12-08 「스킬 도구 페이지도 디자인 통일하고 레이아웃 정돈해」) ====
+   섹션 = 흰 카드(여백 20), 항목 = 연한 면 카드(테두리 없음, 16 모서리, 같은 줄 같은 높이, 경로는 바닥), 입력·단추는 40 높이 알약 */
+:root[data-theme^='aimee'] .market-page > .card { padding-bottom: 6px; }
+:root[data-theme^='aimee'] .market-page > .card > .card-head { padding: 18px 20px 12px !important; }
+:root[data-theme^='aimee'] .market-page .card .card-i { background: var(--card-2) !important; border: 0 !important; box-shadow: none !important; border-radius: 16px !important; padding: 16px !important; gap: 8px !important; min-height: 118px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .market-page .card .card-i:hover { background: color-mix(in srgb, var(--fg) 6%, var(--card)) !important; } }
+:root[data-theme^='aimee'] .market-page .card .card-i > span:not(.mono) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+:root[data-theme^='aimee'] .market-page .card .card-i > .mono { margin-top: auto; font-size: 11px !important; }
+:root[data-theme^='aimee'] .market-page .card .card-i .btn.sm { background: var(--card) !important; border: 0 !important; border-radius: 999px; height: 28px; padding: 0 12px; }
+:root[data-theme^='aimee'] .market-page > .card > div[style*="grid-template-columns"] { gap: 12px !important; padding: 0 20px 20px !important; }
+:root[data-theme^='aimee'] .market-page .input-bar { height: 40px; min-height: 40px; border-radius: 999px !important; border: 0 !important; box-shadow: none !important; padding: 0 16px !important; display: flex; align-items: center; }
+:root[data-theme^='aimee'] .market-page .input-bar input { background: transparent !important; border: 0 !important; height: 100%; font-size: 13px; }
+:root[data-theme^='aimee'] .market-page form .btn,
+:root[data-theme^='aimee'] .market-page form button[type=submit],
+:root[data-theme^='aimee'] .market-page .input-bar ~ .btn { height: 40px; padding: 0 18px; border-radius: 999px; }
+:root[data-theme^='aimee'] .market-page > .card > form { border-top: 1px solid var(--g-hair); margin: 6px 20px 0; padding: 16px 0 18px !important; }
+:root[data-theme^='aimee'] .market-page .microlabel { font-size: 12.5px; color: var(--fg-3); text-transform: none; letter-spacing: 0; }
+:root[data-theme^='aimee'] .meter, :root[data-theme^='aimee'] .meter-track { height: 4px !important; min-height: 0 !important; border-radius: 999px; overflow: hidden; }
+:root[data-theme^='aimee'] .meter-fill { height: 4px !important; }
+
+/* ==== 기억 화면 — 문서 나무·그래프를 흰 판에 담고 패널 높이를 채운다(유건 2026-12-08 「기억 페이지도 정돈해」) ==== */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .vault-split { height: calc(100vh / var(--z, 1) - 150px) !important; gap: 12px; }
+  :root[data-theme^='aimee'] .vault-tree, :root[data-theme^='aimee'] .vault-content { background: var(--card); border-radius: 18px; border: 0 !important; overflow: hidden; }
+  :root[data-theme^='aimee'] .vault-tree { padding: 10px 8px; }
+  :root[data-theme^='aimee'] .vault-handle { background: transparent !important; width: 4px; }
+  :root[data-theme^='aimee'] .vault-content > * { height: 100%; }
+}
+:root[data-theme^='aimee'] .vault-tabs { border-bottom: 1px solid var(--g-hair) !important; padding: 6px 10px 0; }
+:root[data-theme^='aimee'] .vault-tab { border-radius: 10px 10px 0 0; }
+/* Ask Argo 아래 줄 — 위 36px만 페이드, 글자 자리부터는 불투명 바탕(투명도 조절과 무관하게 뒤 카드가 비치지 않게, 유건 2026-12-08) */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .deck-ask { background: linear-gradient(to bottom, transparent 0, var(--g-main-base) 36px) !important; padding-top: 40px !important; }
+}
+
+/* 빈 회의실 — 가운데 한 줄 질문 + 에이전트 알약 + 작은 도움말 */
+.room-empty { display: grid; justify-items: center; gap: 14px; padding: 18vh 24px 24px !important; text-align: center; }
+.room-empty-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--fg); }
+.room-empty-crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.room-call { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 8px; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 13px; }
+:root[data-theme^='aimee'] .room-call { border: 0 !important; background: var(--card) !important; color: var(--fg) !important; border-radius: 999px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .room-call:hover { background: color-mix(in srgb, var(--fg) 6%, var(--card)) !important; } }
+.room-empty-hint { margin: 4px 0 0; max-width: 520px; font-size: 12.5px; line-height: 1.6; color: var(--fg-3); }
+/* 회의실 빈 상태 — 대화창 공용 .empty 규칙(.chat-cols .empty)보다 강하게 */
+:root[data-theme^='aimee'] .chat-cols .empty.room-empty { padding: 16vh 24px 24px !important; color: var(--fg-3); }
+:root[data-theme^='aimee'] .chat-cols .room-empty .chip.room-call { background: var(--card) !important; border: 0 !important; color: var(--fg) !important; box-shadow: 0 1px 2px rgba(0,0,0,0.05) !important; }
+@media (hover: hover) { :root[data-theme^='aimee'] .chat-cols .room-empty .chip.room-call:hover { background: color-mix(in srgb, var(--fg) 6%, var(--card)) !important; } }
+
+/* 넘침 줄(외 N개) — 목록 마지막 줄 자리, 연한 알약 이동 */
+.wmore-li { list-style: none; }
+.wmore { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; margin-top: 2px; border-radius: 999px; background: var(--card-2); color: var(--fg-2); font-size: 12.5px; cursor: pointer; }
+@media (hover: hover) { .wmore:hover { background: color-mix(in srgb, var(--fg) 8%, var(--card)); color: var(--fg); } }
+.wmore:focus-visible { outline: 2px solid var(--ring); }
+.insight-more { margin-top: 4px; }
+/* 사용량 — 「+N」 알약, 펼치면 카드 안에서 전체(스크롤 막대 없이 위아래 페이드) */
+.wusage-more { all: unset; box-sizing: border-box; height: 28px; padding: 0 12px; margin-left: 30px; border-radius: 999px; background: var(--card-2); color: var(--fg-2); font-size: 12px; cursor: pointer; }
+.wusage-list.all { max-height: 150px; overflow-y: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); }
+.wusage-list.all::-webkit-scrollbar { display: none; }
+/* 사용량 러너 목록 — 링·카드 크기는 그대로, 목록만 링 높이 안에서 스크롤(막대 없이 위아래 페이드) (유건 2026-12-08) */
+.wusage-list.scroll { max-height: 132px; overflow-y: auto; scrollbar-width: none; padding: 6px 0; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
+.wusage-list.scroll::-webkit-scrollbar { display: none; }
+.wcard button.wlink { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+/* ==== 대화 작업 과정 — Claude Code·Codex 결(유건 2026-12-08) ====
+   답 위 회색 한 줄(「N단계 작업 · 시간 ›」), 펼치면 상자 없이 왼쪽 세로 안내선 + ● 점 단계 + ⎿ 결과 한 줄. 시각·복사는 마우스를 올릴 때만 */
+:root[data-theme^='aimee'] .trace-body { background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; padding: 2px 0 4px 14px !important; margin: 4px 0 0 4px !important; border-left: 1px solid var(--g-hair) !important; }
+:root[data-theme^='aimee'] .trace-ico { display: none; }
+.trace-dot { display: none; }
+:root[data-theme^='aimee'] .trace-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 55%, transparent); margin: 0 2px; }
+:root[data-theme^='aimee'] .trace-dot.think { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); }
+:root[data-theme^='aimee'] .trace-dot.err { background: var(--danger); }
+:root[data-theme^='aimee'] .trace-dot.run { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 35%, transparent); }
+.trace-out { display: none; }
+:root[data-theme^='aimee'] .trace-out { display: block; margin: -1px 0 4px 15px; padding-left: 14px; position: relative; font-family: var(--mono); font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme^='aimee'] .trace-out::before { content: '⎿'; position: absolute; left: 0; top: -1px; color: var(--fg-3); }
+/* 시각·복사·빨간펜 — 마우스를 올린 메시지에서만 */
+@media (hover: hover) {
+  :root[data-theme^='aimee'] .thread .msg-time, :root[data-theme^='aimee'] .thread .msg-actions:not(.msg-actions-crew) { opacity: 0; transition: opacity .12s; }
+  :root[data-theme^='aimee'] .thread .msg-wrap:hover .msg-time, :root[data-theme^='aimee'] .thread .msg-wrap:hover .msg-actions,
+  :root[data-theme^='aimee'] .thread .msg-wrap:focus-within .msg-actions { opacity: 1; }
+}
+:root[data-theme^='aimee'] .trace-out { font-family: var(--font) !important; font-size: 12px !important; }
+@media (hover: hover) {
+  :root[data-theme^='aimee'] .trace-body .trace-chev { opacity: 0; transition: opacity .12s; }
+  :root[data-theme^='aimee'] .trace-body button:hover .trace-chev, :root[data-theme^='aimee'] .trace-body button[aria-expanded="true"] .trace-chev { opacity: 1; }
+}
+
+@media (prefers-color-scheme: light) { :root[data-theme='aimee'] .topbar, :root[data-theme='aimee'] .deck-insight { background: var(--bg) !important; } }
+.default-engine { display: grid; gap: 10px; }
+.default-engine-desc { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--fg-2); }
+.default-engine-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.default-engine-row label { display: grid; gap: 6px; min-width: 0; }
+@media (max-width: 640px) { .default-engine-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* ==== 대화 4판 — 에이미 Conversation 그대로(유건 2026-12-08 「챗 UI를 이렇게 … Aimee 코드 가져다 쓰면 되는걸?」)
+   값 출처: Aimee app.css .turn(gap 12)·.work-line(28 높이·13px·rule 1px)·.msg-actions(gap 4, 위로 -4)·.msg-meta(12px)·.composer-bar(gap 4·8 안쪽) */
+:root[data-theme^='aimee'] .chat-cols .thread { gap: 32px; }
+:root[data-theme^='aimee'] .trace-sum { margin: 0 0 4px !important; }
+:root[data-theme^='aimee'] .thread .msg-crew { align-self: stretch; width: 100%; }
+:root[data-theme^='aimee'] .thread .msg-crew .msg-wrap { gap: 0; flex: 1 1 auto; min-width: 0; width: 100%; max-width: 100%; }
+:root[data-theme^='aimee'] .thread .msg-crew .msg-wrap > .card + .msg-actions-crew { margin-top: 8px; }
+:root[data-theme^='aimee'] .msg-actions-crew .msg-act { color: var(--fg-3); }
+/* 실패 안내 — 말풍선 아래 오른쪽, 빨간 글 한 덩어리 + 알약 단추 두 개(에이미 ErrorItem 결) */
+:root[data-theme^='aimee'] .msg-fail-btn { background: var(--g-note); }
+/* 입력 도구 줄 — 첨부 · 폴더 이름 · 권한 / 오른쪽 모델 · 러너. 사이 간격은 에이미 composer-bar gap 4 */
+:root[data-theme^='aimee'] form.chat-input > .composer-tools > div:first-child { gap: 2px !important; }
+/* 내 말풍선 — 에이미처럼 말풍선 아래 빈 줄을 남기지 않는다. 시각·복사·다시 보내기는 말풍선 왼쪽 아래에 겹쳐, 마우스를 올릴 때만 */
+:root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user) { position: relative; }
+:root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user) > .msg-time { position: absolute; right: calc(100% + 8px); bottom: 34px; white-space: nowrap; }
+:root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user) > .msg-actions { position: absolute; right: calc(100% + 4px); bottom: 2px; white-space: nowrap; }
+:root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user):has(> .msg-fail) > .msg-time,
+:root[data-theme^='aimee'] .thread .msg-wrap:has(> .msg-user):has(> .msg-fail) > .msg-actions { display: none; }
+
+/* ==== 대화 5판 — 에이미 값 그대로(유건 2026-12-08 「이게 Aimee랑 똑같은거야??」 「'똑같다'라는 의미를 몰라서 이런거야??」)
+   값 출처: Aimee src/renderer/src/styles/tokens.css(:root·dark)·app.css(.convo-col·.md·.md table·.md code·.composer·.composer textarea·.composer-bar·.tool-btn·.send).
+   앞 판의 입력창 규칙이 `form.input-bar:not(.deck-ask *)`(특이도 더 높음)에 밀려 안 먹었다 — 여기서는 같은 꼴에 .chat-input을 더해 이긴다. */
+:root[data-theme^='aimee'] { --font: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Segoe UI', 'Noto Sans KR', sans-serif; }
+/* 대화 열 — 에이미 .convo-col: 760 안에서 양옆 24 → 글 폭 712 */
+:root[data-theme^='aimee'] .chat-cols .thread { max-width: 712px; margin-left: auto; margin-right: auto; width: 100%; }
+:root[data-theme^='aimee'] .chat-cols > div:has(form.chat-input) { max-width: 712px !important; }
+/* 답 본문 — 14 / 22, 블록 사이 8 */
+:root[data-theme^='aimee'] .thread .msg-crew .msg-wrap > .card,
+:root[data-theme^='aimee'] .thread .msg-crew .md { font-size: 14px !important; line-height: 22px !important; }
+:root[data-theme^='aimee'] .thread .md > * { margin: 0 !important; }
+:root[data-theme^='aimee'] .thread .md > * + * { margin-top: 8px !important; }
+:root[data-theme^='aimee'] .thread .msg-user { line-height: 22px !important; font-size: 14px !important; }
+/* 표 — 세로 선 없음, 아래 선만(border-default), 13 / 18, 칸 8×12, 머리 600 */
+:root[data-theme^='aimee'] .thread .md table { font-size: 13px !important; line-height: 18px !important; border-collapse: collapse; }
+:root[data-theme^='aimee'] .thread .md th, :root[data-theme^='aimee'] .thread .md td { border: 0 !important; border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important; padding: 8px 12px !important; text-align: left; }
+:root[data-theme^='aimee'] .thread .md th { font-weight: 600 !important; }
+/* 글 안 코드 — 0.9em, 2×4, 모서리 4, bg-hover, 테두리 없음 */
+:root[data-theme^='aimee'] .thread .md code { font-size: 0.9em !important; padding: 2px 4px !important; border-radius: 4px !important; border: 0 !important; background: rgba(0, 0, 0, 0.05) !important; }
+/* 입력창 — 모서리 22, 안쪽 0, bg-raised, shadow-composer */
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *) { padding: 0 !important; background: #ffffff !important; box-shadow: 0 0 0 1px #f0f0f0, 0 2px 6px rgba(0, 0, 0, 0.035) !important; border-radius: 22px !important; }
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: 0 0 0 1px #e6e6e6, 0 2px 8px rgba(0, 0, 0, 0.05) !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > textarea { padding: 16px 16px 0 !important; min-height: 54px !important; font-size: 14px !important; line-height: 20px !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .composer-tools { padding: 8px 0 8px 8px !important; min-height: 44px !important; gap: 4px !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .composer-tools > div { gap: 4px !important; }
+/* 도구 단추 — 28 높이, 0×8, 13px, 알약 */
+:root[data-theme^='aimee'] .chat-cols form.chat-input .composer-tools :is(.btn, .ce-btn, .chip) { height: 28px !important; min-height: 28px !important; padding: 0 8px !important; font-size: 13px !important; border-radius: 9999px !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .composer-tools .ce-clip { width: 28px !important; padding: 0 !important; }
+/* 보내기 — 28 원, btn-primary, 못 누를 때 0.25 */
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .btn-primary { width: 28px !important; height: 28px !important; min-width: 28px !important; margin: 0 8px 0 4px !important; border: 0 !important; background: #18181a !important; color: #ffffff !important; opacity: 1; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input > .btn-primary:disabled { background: #18181a !important; opacity: 0.25 !important; }
+/* 다크 — Aimee :root[data-theme='dark'] 값 */
+:root[data-theme='aimee-dark'] .thread .md :is(th, td) { border-bottom-color: rgba(232, 232, 234, 0.09) !important; }
+:root[data-theme='aimee-dark'] .thread .md code { background: rgba(232, 232, 234, 0.06) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.input-bar.chat-input:not(.deck-ask *) { background: rgba(255, 255, 255, 0.055) !important; box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.13), 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px -4px rgba(0, 0, 0, 0.36) !important; }
+:root[data-theme='aimee-dark'] .chat-cols form.chat-input > .btn-primary, :root[data-theme='aimee-dark'] .chat-cols form.chat-input > .btn-primary:disabled { background: rgba(232, 232, 234, 0.88) !important; color: #161618 !important; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='aimee'] .thread .md :is(th, td) { border-bottom-color: rgba(232, 232, 234, 0.09) !important; }
+  :root[data-theme='aimee'] .thread .md code { background: rgba(232, 232, 234, 0.06) !important; }
+  :root[data-theme='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *) { background: rgba(255, 255, 255, 0.055) !important; box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.3) !important; }
+  :root[data-theme='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: 0 0 0 0.5px rgba(232, 232, 234, 0.13), 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 12px -4px rgba(0, 0, 0, 0.36) !important; }
+  :root[data-theme='aimee'] .chat-cols form.chat-input > .btn-primary, :root[data-theme='aimee'] .chat-cols form.chat-input > .btn-primary:disabled { background: rgba(232, 232, 234, 0.88) !important; color: #161618 !important; }
+}
+/* 도구 줄 글자 — 에이미 .picker-btn: 이름표(모델·러너)는 text-secondary, 값은 text-primary 500. 권한은 .tool-btn 한 줄(쉐브론 없음, 보통 굵기) */
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-k { color: var(--fg-2) !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-v { font-weight: 500 !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-perm .ce-btn > svg:last-child { display: none; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-perm:not(.perm-full) .ce-v { color: var(--fg-2) !important; font-weight: 400 !important; }
+:root[data-theme^='aimee'] .chat-cols form.chat-input .ce-perm.perm-full .ce-v { font-weight: 400 !important; }
+/* 말풍선 안 인용 줄 — 번호 + 인용(12, 옅게) + 메모(13). 왼쪽 색 띠 없음(규칙집 2-13) */
+:root[data-theme^='aimee'] .thread .msg-user .msg-quote { background: rgba(0, 0, 0, 0.04); }
+:root[data-theme='aimee-dark'] .thread .msg-user .msg-quote { background: rgba(255, 255, 255, 0.05); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .thread .msg-user .msg-quote { background: rgba(255, 255, 255, 0.05); } }
+
+/* 경쟁 시안 입력창 아래 줄 — 크루 대화 입력 줄과 같은 한 줄(이름표 text-secondary 13, 값 단추 28, 사이 4). 모델이 둘째 줄로 꺾이던 결함(유건 2026-12-08 「모델 고르는쪽 어그러졌으니까」) */
+:root[data-theme^='aimee'] form.chat-input > .compete-tools { padding: 8px 0 8px 12px !important; min-height: 44px !important; }
+/* 넓은 화면에서만 한 줄(이름표와 값이 갈라지지 않게). 좁은 폭(1280 × 배율 2 등)은 종전처럼 줄바꿈 — 문서 가로 넘침 방지 핀(display-zoom-layout)과 한 세트 */
+@media (min-width: 1100px) {
+  :root[data-theme^='aimee'] form.chat-input > .compete-tools, :root[data-theme^='aimee'] .compete-tools > .compete-picks, :root[data-theme^='aimee'] .compete-tools > .compete-picks > div { flex-wrap: nowrap !important; }
+  :root[data-theme^='aimee'] form.chat-input > .compete-tools { gap: 4px !important; }
+  :root[data-theme^='aimee'] .compete-tools > .compete-picks { gap: 4px !important; }
+  :root[data-theme^='aimee'] .compete-tools > .compete-picks > div { gap: 2px !important; }
+}
+:root[data-theme^='aimee'] .compete-tools .compete-k { font-size: 13px; color: var(--fg-2); white-space: nowrap; flex: none; padding: 0 2px 0 4px; }
+:root[data-theme^='aimee'] .compete-tools .compete-vs { font-size: 12px; color: var(--fg-3); padding: 0 2px; }
+:root[data-theme^='aimee'] .compete-tools .dropup-btn { height: 28px !important; padding: 0 8px !important; white-space: nowrap; max-width: 150px; }
+:root[data-theme^='aimee'] .compete-tools .dropup-btn > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ==== 데크 3판(유건 2026-12-08 「표 1은 권장안대로 하고, 표 2번도 적용해」) — 에이미 홈 오른쪽 열 결정 대기·제안 카드, 잠자기, 진행 막대, 사이드바 결재·휴지통 ==== */
+/* 오른쪽 열 카드 — 기존 활동 카드와 같은 면(--insight-card)·모서리 14·안쪽 12×14. 종류 글자만 주의색, 단추는 알약 28 */
+:root[data-theme^='aimee'] .insight-count { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .dside-list { display: flex; flex-direction: column; gap: 8px; }
+:root[data-theme^='aimee'] .deck-insight .dside-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--insight-card); min-width: 0; }
+:root[data-theme^='aimee'] .dside-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--fg); word-break: keep-all; }
+:root[data-theme^='aimee'] .dcard-kind { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--warn); }
+:root[data-theme^='aimee'] .dcard-high { font-weight: 500; color: var(--danger); }
+:root[data-theme^='aimee'] .dcard-title { font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--fg); text-decoration: none; word-break: keep-all; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (hover: hover) { :root[data-theme^='aimee'] a.dcard-title:hover { text-decoration: underline; text-underline-offset: 2px; } }
+:root[data-theme^='aimee'] a.dcard-title:active { text-decoration: underline; }
+:root[data-theme^='aimee'] .dcard-meta { font-size: 12px; line-height: 16px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme^='aimee'] .dcard-why { margin: 2px 0 0; font-size: 12.5px; line-height: 19px; color: var(--fg-2); word-break: keep-all; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+:root[data-theme^='aimee'] .dcard-cmd { display: block; margin-top: 2px; font-size: 11.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; padding: 0; }
+:root[data-theme^='aimee'] .dcard-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+:root[data-theme^='aimee'] .dside-pill { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--g-note); color: var(--fg); font: inherit; font-size: 12.5px; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+:root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill { background: var(--insight-card-hover); }
+:root[data-theme^='aimee'] .dside-pill.primary, :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.primary { background: var(--primary); color: var(--primary-fg); }
+:root[data-theme^='aimee'] .dside-pill.danger, :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.danger { background: var(--danger-soft); color: var(--danger); align-self: flex-start; margin-top: 6px; }
+:root[data-theme^='aimee'] .dside-pill:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { :root[data-theme^='aimee'] .dside-pill:not(:disabled):hover { filter: brightness(0.96); } }
+:root[data-theme^='aimee'] .dside-pill:not(:disabled):active { filter: brightness(0.92); }
+:root[data-theme^='aimee'] .dside-fail { margin: 8px 0 0; font-size: 12px; color: var(--danger); }
+/* 잠자기 단추 — 머리 줄 알약(편집·추가와 같은 꼴), 켜지면 진하게 */
+:root[data-theme^='aimee'] .deck-head .deck-sleep { gap: 6px; }
+/* 진행 막대 — 흐르는 막대 + 「N단계 · 2분 전」. 끝을 모르므로 채움 대신 흐름 */
+:root[data-theme^='aimee'] .wprog { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
+:root[data-theme^='aimee'] .wprog-bar { position: relative; flex: none; width: 120px; height: 4px; border-radius: 999px; background: var(--g-note); overflow: hidden; }
+:root[data-theme^='aimee'] .wprog-bar > span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 999px; background: var(--lime); animation: wprog 1.6s ease-in-out infinite; }
+@keyframes wprog { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme^='aimee'] .wprog-bar > span { animation: none; width: 100%; opacity: 0.5; } }
+:root[data-theme^='aimee'] .wprog-text { font-size: 12px; color: var(--fg-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 오늘 사용량 바닥 — 로고 왼쪽, 구독 표지 오른쪽 */
+:root[data-theme^='aimee'] .wusage-foot { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+:root[data-theme^='aimee'] .wusage-foot .runner-logo { width: 18px; height: 18px; display: inline-flex; }
+:root[data-theme^='aimee'] .wusage-sub { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+/* 사이드바 결재 대기·휴지통 — 에이전트 줄과 같은 높이·글자, 수는 오른쪽 옅게(결재는 있을 때 주의색) */
+:root[data-theme^='aimee'] .side .side-pending, :root[data-theme^='aimee'] .side .side-trash { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg-2); }
+:root[data-theme^='aimee'] .side .side-pending { margin-bottom: 6px; }
+:root[data-theme^='aimee'] .side .side-trash { margin-top: auto; }
+:root[data-theme^='aimee'] .side-count { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .side-pending .side-count { color: var(--warn); font-weight: 600; }
+:root[data-theme^='aimee'] .wrow-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+:root[data-theme^='aimee'] .wrow-line > .wrow-title { flex: 0 1 auto; min-width: 0; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme^='aimee'] .wrow-line > .wrow-sub { flex: 1 1 0; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme^='aimee'] .wrow-main > .wprog { align-self: stretch; }
+
+/* ==== 리퀴드 글래스 재질(유건 2026-12-08 「카드 외곽선이나 입체감 등등 애플 네이티브 리퀴드 글래스 효과를 적용해줘… 지금껀 Aimee 테마를 '흉내낸 수준'」) ====
+   애플 Liquid Glass(macOS 26)의 다섯 겹을 CSS로: ① 반투명 면 + 블러·채도(뒤가 비침) ② 위쪽 반사광(면 위 40%에 옅은 빛)
+   ③ 반사 테두리(1px 고리, 왼쪽 위와 오른쪽 아래가 밝고 옆은 흐림 — 빛이 가장자리에서 굽는 모양) ④ 안쪽 하이라이트(위 1px 밝게, 아래 1px 어둡게 = 두께)
+   ⑤ 깊이 그림자(가까운 접지 그림자 + 먼 퍼짐). 누르면 0.97로 줄었다가 스프링으로 돌아온다(에이미 --g-spring).
+   카드(큰 면)는 ①~⑤, 알약(작은 단추)은 ①②④⑤(테두리 고리는 말풍선 도움말 ::after와 겹치지 않게 그림자로), 패널은 ②④ + 테두리선. */
+:root[data-theme^='aimee'] {
+  --lg-fill: rgba(255, 255, 255, 0.66);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 42%);
+  --lg-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0, rgba(0, 0, 0, 0.07) 22px, rgba(0, 0, 0, 0.08) 100%);
+  --lg-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(0, 0, 0, 0.03);
+  --lg-shadow: 0 1px 2px rgba(20, 24, 40, 0.05), 0 12px 30px -14px rgba(20, 24, 40, 0.24);
+  --lg-blur: blur(24px) saturate(1.8);
+  --lg-pill: rgba(255, 255, 255, 0.6);
+  --lg-pill-hover: rgba(255, 255, 255, 0.85);
+  --lg-pill-shadow: 0 1px 2px rgba(20, 24, 40, 0.08);
+  --lg-panel-hl: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --lg-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 20.1%, 1.043 22.4%, 1.044 24.9%, 1.023 30.2%, 1.006 37.5%, 0.998 46.6%, 1);
+}
+:root[data-theme='aimee-dark'] {
+  --lg-fill: rgba(255, 255, 255, 0.075);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0) 45%);
+  --lg-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0, rgba(255, 255, 255, 0.19) 22px, rgba(255, 255, 255, 0.18) 100%);
+  --lg-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.55);
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 36px -14px rgba(0, 0, 0, 0.7);
+  --lg-pill: rgba(255, 255, 255, 0.08);
+  --lg-pill-hover: rgba(255, 255, 255, 0.13);
+  --lg-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lg-panel-hl: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] {
+  --lg-fill: rgba(255, 255, 255, 0.075);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0) 45%);
+  --lg-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0, rgba(255, 255, 255, 0.19) 22px, rgba(255, 255, 255, 0.18) 100%);
+  --lg-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.55);
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 36px -14px rgba(0, 0, 0, 0.7);
+  --lg-pill: rgba(255, 255, 255, 0.08);
+  --lg-pill-hover: rgba(255, 255, 255, 0.13);
+  --lg-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --lg-panel-hl: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+} }
+
+/* 카드 — 데크 위젯, 오른쪽 열 카드, 설정 카드, 입력창(대화·경쟁·회의), Ask Argo */
+:root[data-theme^='aimee'] :is(.wcard, .settings-page .card:not(.card .card), .chat-cols form.input-bar.chat-input:not(.deck-ask *)),
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .activity-card, .insight-empty, .card) {
+  position: relative;
+  background: var(--lg-sheen), var(--lg-fill) !important;
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: 0 !important;
+  box-shadow: var(--lg-inner), var(--lg-edge), var(--lg-shadow) !important;
+}
+/* 반사 테두리 고리 — 1px, 안쪽 내용 위에 겹쳐 그린다(누름은 통과) */
+:root[data-theme^='aimee'] :is(.wcard, .settings-page .card:not(.card .card), .chat-cols form.input-bar.chat-input:not(.deck-ask *))::before,
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .activity-card, .insight-empty)::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 2;
+  background: var(--lg-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-insight .activity-card:hover { background: var(--lg-sheen), var(--lg-pill-hover) !important; } }
+:root[data-theme^='aimee'] .deck-insight .activity-card:active { background: var(--lg-sheen), var(--lg-pill-hover) !important; }
+/* 입력 중에는 테두리 고리를 조금 더 밝게(초점) */
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: var(--lg-inner), 0 0 0 0.5px rgba(0, 0, 0, 0.14), var(--lg-shadow) !important; }
+
+/* 알약 — 머리 줄 단추·칩·카드 안 단추·예시·실패 줄 단추. 테두리 고리 대신 안쪽 하이라이트 + 바깥 0.5px 선 */
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .chip.wlink, .dside-pill:not(.primary):not(.danger), .ask-sub .chip, .msg-fail-btn, .chat-cols > .side-rail > :first-child) {
+  background: var(--lg-sheen), var(--lg-pill) !important;
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  border: 0 !important;
+  box-shadow: var(--lg-inner), var(--lg-edge), var(--lg-pill-shadow) !important;
+  transition: transform 300ms var(--lg-spring), background 120ms ease;
+}
+@media (hover: hover) { :root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .chip.wlink, .dside-pill:not(.primary):not(.danger), .ask-sub .chip, .msg-fail-btn, .chat-cols > .side-rail > :first-child):hover { background: var(--lg-sheen), var(--lg-pill-hover) !important; } }
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool, .chip.wlink, .dside-pill, .ask-sub .chip, .msg-fail-btn):active { transform: scale(0.97); }
+/* 주 알약(검정·흰) — 면은 그대로, 위 하이라이트와 깊이만 */
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool.on, .dside-pill.primary, .settings-page .btn-primary, .card-float .btn.btn-primary) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), var(--lg-edge), var(--lg-pill-shadow) !important; }
+
+/* 패널 — 사이드바·본문(머리 줄+본문)은 면 그대로 두고(유건 2026-12-08 「패널은 그대로 둬」) 위 가장자리 빛과 테두리선만 */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .side { box-shadow: var(--lg-panel-hl), inset 0 0 0 1px var(--g-hair), var(--lg-shadow) !important; }
+  :root[data-theme^='aimee'] .topbar { box-shadow: var(--lg-panel-hl), inset 1px 0 0 var(--g-hair), inset -1px 0 0 var(--g-hair), inset 0 1px 0 var(--g-hair) !important; }
+}
+
+/* 투명도 줄이기(손쉬운 사용) — 블러를 끄고 면을 불투명하게 */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme^='aimee'] :is(.wcard, .chat-cols form.input-bar.chat-input, .deck-insight .dside-card, .deck-insight .activity-card, .settings-page .card, .deck-head .deck-tool, .chip.wlink, .dside-pill, .ask-sub .chip, .msg-fail-btn) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: var(--card) !important; }
+}
+@media (prefers-reduced-motion: reduce) { :root[data-theme^='aimee'] :is(.deck-head .deck-tool, .chip.wlink, .dside-pill, .ask-sub .chip, .msg-fail-btn) { transition: none; } }
+/* 깊이 그림자가 보드 칸 경계에서 네모나게 잘리던 것 — 칸은 넘침을 자르지 않고, 내용 자르기는 카드 자신이 한다(그림자는 자기 overflow에 안 잘림) */
+:root[data-theme^='aimee'] .board-w.fixed > .board-wbody { overflow: visible; }
+:root[data-theme^='aimee'] .board-w.fixed > .board-wbody > .wcard { overflow: hidden; }
+
+/* 에이미 홈과 나란히 잰 값(유건 2026-12-08 「이 둘을 비교해봐」, 에이미 캡처 픽셀: 위젯 면 #26262b · 테두리 #48484c 고른 1px · 오른쪽 열 카드는 면 없이 테두리만) */
+/* 오른쪽 열 카드 — 면을 깔지 않고 1px 선만(에이미 결정 대기·제안 카드). 그림자·블러 없음 */
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .insight-empty, .card) { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none !important; }
+:root[data-theme^='aimee'] .deck-insight .activity-card { box-shadow: none !important; }
+/* 알약 — 보조는 면 없이 1px 선(에이미 「취소」·「잠자기」), 주 단추는 화면에 하나만 채운다: 첫 결재 카드의 「승인」만 채우고 나머지는 선 */
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .dside-pill:not(.primary):not(.danger)) { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--lg-hair-pill) !important; }
+@media (hover: hover) { :root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .dside-pill:not(.primary):not(.danger)):hover { background: var(--g-hover) !important; } }
+:root[data-theme^='aimee'] :is(.deck-head .deck-tool:not(.on), .dside-pill:not(.primary):not(.danger)):active { background: var(--g-hover) !important; }
+:root[data-theme^='aimee'] .dside-list > .dcard ~ .dcard .dside-pill.primary { background: transparent !important; color: var(--fg) !important; box-shadow: inset 0 0 0 1px var(--lg-hair-pill) !important; }
+:root[data-theme^='aimee'] { --lg-hair-pill: rgba(0, 0, 0, 0.14); }
+:root[data-theme='aimee-dark'] { --lg-hair-pill: rgba(255, 255, 255, 0.16); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --lg-hair-pill: rgba(255, 255, 255, 0.16); } }
+/* 면 없는 오른쪽 열 카드는 위 반사광이 바탕에 묻혀 윗선이 사라졌다(라이트) — 고른 1px 선(에이미 결정 카드) */
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .insight-empty)::before { background: rgba(0, 0, 0, 0.1); }
+:root[data-theme='aimee-dark'] .deck-insight :is(.dside-card, .insight-empty)::before { background: rgba(255, 255, 255, 0.16); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .deck-insight :is(.dside-card, .insight-empty)::before { background: rgba(255, 255, 255, 0.16); } }
+/* 테두리를 그리다 만 결함(유건 2026-12-08 「테두리를 그리다 말았잖아」): 마스크로 깎은 1px 고리(::before)는 브라우저 배율이 소수일 때
+   아래·오른쪽 변이 반 픽셀로 떨어져 사라졌다(2배율 캡처에서는 보여 놓침). 에이미와 같은 안쪽 그림자 1px 선으로 바꾼다 — 어떤 배율에서도 네 변이 그려진다.
+   위 가장자리만 한 단계 밝은 선(안쪽 위 1px)을 겹쳐 반사광을 남긴다. */
+:root[data-theme^='aimee'] { --lg-hair: rgba(0, 0, 0, 0.09); --lg-hair-top: rgba(255, 255, 255, 0.95); }
+:root[data-theme='aimee-dark'] { --lg-hair: rgba(255, 255, 255, 0.18); --lg-hair-top: rgba(255, 255, 255, 0.28); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --lg-hair: rgba(255, 255, 255, 0.18); --lg-hair-top: rgba(255, 255, 255, 0.28); } }
+:root[data-theme^='aimee'] :is(.wcard, .settings-page .card:not(.card .card), .chat-cols form.input-bar.chat-input:not(.deck-ask *))::before,
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .activity-card, .insight-empty)::before { content: none !important; display: none !important; }
+:root[data-theme^='aimee'] :is(.wcard, .settings-page .card:not(.card .card), .chat-cols form.input-bar.chat-input:not(.deck-ask *)) {
+  box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair), var(--lg-shadow) !important;
+}
+:root[data-theme^='aimee'] .chat-cols form.input-bar.chat-input:not(.deck-ask *):focus-within { box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px color-mix(in srgb, var(--fg) 26%, transparent), var(--lg-shadow) !important; }
+/* 오른쪽 열 카드 — 면 없이 고른 1px 선만(위 반사광 없음: 바탕에 묻혀 윗선이 끊겨 보였다) */
+:root[data-theme^='aimee'] .deck-insight :is(.dside-card, .insight-empty, .activity-card) { box-shadow: inset 0 0 0 1px var(--lg-hair) !important; }
+/* 가운데 본문 패널(가장 넓은 창) 테두리 — 머리 줄(.topbar)에만 위·옆 선이 있고 아래 본문(.content-row)에는 없어 선이 중간에 끊겼다
+   (유건 2026-12-08 「테두리를 그리다 말았잖아」「가장 넓은창」). 본문 위에 겹친 선으로 옆·아래를 잇는다 — 안쪽 내용(오른쪽 열 면)이 선을 덮지 않게 ::after로 위에 그린다(에이미 .main::after) */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .content-row { position: relative; }
+  :root[data-theme^='aimee'] .content-row::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 6; box-shadow: inset 1px 0 0 var(--g-hair), inset -1px 0 0 var(--g-hair), inset 0 -1px 0 var(--g-hair); }
+}
+/* 내 말풍선 폭 — 감싼 칸 75% × 말풍선 80%(최대 608)로 두 번 줄어 긴 글이 425px에 갇혔다(유건 2026-12-08 「대화 화면을 채팅창 너비만큼 쓰지 왜 좁게 쓰는거야?」).
+   한 번만 줄인다: 칸은 대화 폭의 85%까지, 말풍선은 그 칸을 다 쓴다. 답 글·입력창은 이미 대화 폭(712) 그대로 */
+:root[data-theme^='aimee'] .chat-cols .thread .msg-wrap:has(> .msg-user) { max-width: 85% !important; }
+:root[data-theme^='aimee'] .chat-cols .thread .msg-user { max-width: 100% !important; }
+
+/* ==== 아티팩트(유건 2026-12-08 「Aimee 참고해서 '아티팩트' 새로 만들어줘」) — 에이미 아티팩트 결 + 리퀴드 글래스 카드 ==== */
+:root[data-theme^='aimee'] .side.on-artifacts :is(.side-team, .side-skel, .side-hire, .side-pending) { display: none !important; }
+:root[data-theme^='aimee'] .art-card, :root[data-theme^='aimee'] .art-list {
+  border: 0; background: var(--lg-sheen), var(--lg-fill);
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair), var(--lg-shadow);
+}
+:root[data-theme^='aimee'] .art-row { border-top-color: var(--lg-hair); }
+:root[data-theme^='aimee'] :is(.art-search, .art-views, .side-art-field select) { background-color: var(--g-note); }
+:root[data-theme^='aimee'] .art-views button[aria-pressed="true"] { background: var(--lg-pill-hover); box-shadow: inset 0 1px 0 var(--lg-hair-top), 0 0 0 0.5px var(--lg-hair); }
+:root[data-theme^='aimee'] .art-thumb { background: var(--g-note); }
+:root[data-theme^='aimee'] .art-lightbox-card { background: var(--glass-face); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--glass-rim), 0 24px 60px -20px rgba(20, 24, 40, 0.35); }
+:root[data-theme^='aimee'] .art-pill { background: var(--lg-pill); box-shadow: inset 0 0 0 1px var(--lg-hair-pill); }
+@media (hover: hover) { :root[data-theme^='aimee'] .art-pill:hover { background: var(--lg-pill-hover); } }
+:root[data-theme^='aimee'] .art-pill:active { background: var(--lg-pill-hover); }
+/* 라이트 사이드바는 흰 면이라 흰 선택 상자가 묻혔다 — 옅은 잉크 면 */
+:root[data-theme^='aimee'] .side-art-field select { background-color: rgba(0, 0, 0, 0.05) !important; }
+:root[data-theme='aimee-dark'] .side-art-field select { background-color: rgba(255, 255, 255, 0.07) !important; }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .side-art-field select { background-color: rgba(255, 255, 255, 0.07) !important; } }
+/* 맨 아래로 — 리퀴드 글래스 알약 */
+:root[data-theme^='aimee'] .to-bottom { background: var(--lg-sheen), var(--lg-pill); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair), var(--lg-shadow); }
+@media (hover: hover) { :root[data-theme^='aimee'] .to-bottom:hover { background: var(--lg-sheen), var(--lg-pill-hover); } }
+:root[data-theme^='aimee'] .to-bottom:active { background: var(--lg-sheen), var(--lg-pill-hover); }
+/* 「맨 아래로」가 보일 때는 아래 페이드를 단추 자리까지 늘린다 — 단추 뒤로 글자가 읽히지 않게(유건 2026-12-08 「글씨 있는 곳에 뒤 요소 안비치게」, 에이미 .convo:has(> .to-bottom)) */
+:root[data-theme^='aimee'] .thread.has-down {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 112px), transparent calc(100% - 52px));
+          mask-image: linear-gradient(to bottom, transparent 0, #000 36px, #000 calc(100% - 112px), transparent calc(100% - 52px));
+}
+/* 「Hire an agent —」(Ask Argo보다 길다) — 큰 제목 글자가 입력 줄 폭에 맞춰 준다. 1512에서는 종전 44px, 좁은 창(1100)에서 잘리던 것(「Hire an ag」) 방지 */
+:root[data-theme^='aimee'] .deck-ask { container-type: inline-size; }
+:root[data-theme^='aimee'] .deck-ask .input-bar input { font-size: clamp(24px, 6.6cqi, 44px); }
+
+/* ==== 떠 있는 창은 뒤가 비치지 않게(유건 2026-12-08 「글래스모피즘에는 뒤가 안 비치게 어떻게 해야 하는지 에이미꺼랑 대조해서 고칠 부분들 고쳐줘」) ====
+   에이미 글래스: .popover = --bg-popover(라이트 rgba(246,247,250,.96) · 다크 rgba(24,24,24,.96)) + blur 20 · saturate 1.4, 1px 선(border-default) + shadow-3, 모서리 12.
+   종전 Argo는 58~62% 면이라 메뉴 아래 빨간 안내 글이 메뉴 글자와 겹쳐 읽혔다. 면은 96%로 올리고, 블러는 남은 4%에서만 결을 준다. */
+:root[data-theme^='aimee'] { --pop-face: rgb(246, 247, 250); --pop-edge: rgba(0, 0, 0, 0.11); --pop-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 8px 18px -4px rgba(0, 0, 0, 0.08); }
+:root[data-theme='aimee-dark'] { --pop-face: rgb(24, 24, 24); --pop-edge: rgba(255, 255, 255, 0.12); --pop-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 18px -4px rgba(0, 0, 0, 0.4); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] { --pop-face: rgb(24, 24, 24); --pop-edge: rgba(255, 255, 255, 0.12); --pop-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 18px -4px rgba(0, 0, 0, 0.4); } }
+:root[data-theme^='aimee'] :is(.ce-menu, .card-float, .board-menu, .tasks-panel, .crew-drawer) {
+  background: var(--pop-face) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.4) !important; backdrop-filter: blur(20px) saturate(1.4) !important;
+  box-shadow: 0 0 0 1px var(--pop-edge), var(--pop-shadow) !important;
+}
+:root[data-theme^='aimee'] .ce-menu { border-radius: 12px !important; padding: 4px !important; gap: 0 !important; }
+/* 권한 메뉴 — 에이미 .picker-pop 340 · .menu-label · .menu-item.tall · .menu-desc · .menu-note */
+:root[data-theme^='aimee'] .ce-menu.left { min-width: 0; width: 340px; max-width: min(340px, calc(100vw - 32px)); }
+:root[data-theme^='aimee'] .ce-label { height: 28px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--fg-3); }
+:root[data-theme^='aimee'] .ce-item-2 { align-items: flex-start; gap: 8px; padding: 8px !important; border-radius: 8px; }
+:root[data-theme^='aimee'] .ce-item-icon { flex: none; width: 16px; display: grid; place-items: center; margin-top: 1px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .ce-item-2.tone-warn .ce-item-icon { color: var(--warn); }
+:root[data-theme^='aimee'] .ce-item-2 .ce-item-main { gap: 2px; }
+:root[data-theme^='aimee'] .ce-item-2 .ce-item-main b { font-size: 13.5px; line-height: 18px; font-weight: 500; }
+:root[data-theme^='aimee'] .ce-item-2 .ce-item-main span { font-size: 11.5px; line-height: 16px; color: var(--fg-3); word-break: keep-all; }
+:root[data-theme^='aimee'] .ce-item-2 > svg:last-child { flex: none; margin-top: 2px; color: var(--fg); }
+:root[data-theme^='aimee'] .ce-item[aria-checked="true"] { background: rgba(0, 0, 0, 0.05); }
+:root[data-theme='aimee-dark'] .ce-item[aria-checked="true"] { background: rgba(255, 255, 255, 0.07); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .ce-item[aria-checked="true"] { background: rgba(255, 255, 255, 0.07); } }
+:root[data-theme^='aimee'] .ce-note { margin: 0; padding: 4px 8px 8px; font-size: 11px; line-height: 14px; color: var(--fg-3); word-break: keep-all; }
+/* 면을 96%가 아니라 불투명으로 — 메뉴가 입력창(블러가 걸린 유리) 안에 있으면 브라우저가 메뉴의 블러를 입력창 밖까지 넓히지 않아(backdrop root),
+   남은 4%로 뒤 대화 글자가 뭉개지지 않은 채 비쳤다(픽셀 실측 +5~7). 에이미는 블러가 그 4%를 뭉갠다. 어디에 놓이든 같게 보이도록 불투명 면을 쓴다 */
+
+/* ==== 할 일 · 대기 작업 · 루틴 상태 점(유건 2026-12-08) ==== */
+/* 루틴 시간 앞 상태 점 — 곧 돌 것은 라임(지금 볼 것), 오늘 돈 것은 초록, 실패는 빨강, 오늘 없음은 옅은 회색. 8px 원 */
+:root[data-theme^='aimee'] .rdot { flex: none; width: 8px; height: 8px; margin-right: 10px; border-radius: 999px; background: var(--fg-3); opacity: 0.45; }
+:root[data-theme^='aimee'] .rdot.next { background: var(--lime); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); }
+:root[data-theme^='aimee'] .rdot.done { background: #2fbf71; opacity: 1; }
+:root[data-theme^='aimee'] .rdot.fail { background: var(--danger); opacity: 1; }
+/* 할 일 — 원 체크(18), 기한 표지는 의미색 연한 면 */
+:root[data-theme^='aimee'] .todo-row { gap: 10px; }
+:root[data-theme^='aimee'] .todo-check { flex: none; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--fg-3); border-radius: 999px; background: transparent; cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .todo-check:hover { border-color: var(--fg); background: var(--g-hover); } }
+:root[data-theme^='aimee'] .todo-check:active { border-color: var(--fg); background: var(--g-hover); }
+:root[data-theme^='aimee'] .todo-due { flex: none; height: 24px; padding: 0 10px; font-size: 12px; border: 0 !important; box-shadow: none !important; }
+:root[data-theme^='aimee'] .todo-due.over { background: var(--danger-soft) !important; color: var(--danger) !important; }
+:root[data-theme^='aimee'] .todo-due.today, :root[data-theme^='aimee'] .todo-due.soon { background: color-mix(in srgb, var(--warn) 14%, transparent) !important; color: var(--warn) !important; }
+/* 바로 적기 줄 — 에이미 대기 작업 입력(옅은 면 알약, + 아이콘, 오른쪽 고르기) */
+:root[data-theme^='aimee'] .wadd { display: flex; align-items: center; gap: 8px; height: 34px; margin-top: 8px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--g-hover); color: var(--fg-3); }
+:root[data-theme^='aimee'] .wadd input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+:root[data-theme^='aimee'] .wadd.wide { margin: 2px 0 6px; }
+:root[data-theme^='aimee'] .wadd-who { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--fg-2); font-size: 12.5px; }
+:root[data-theme^='aimee'] .wadd-who select { border: 0 !important; background: transparent !important; background-image: none !important; color: var(--fg-2); font: inherit; font-size: 12.5px; padding: 0 4px !important; height: 28px; cursor: pointer; box-shadow: none !important; }
+:root[data-theme^='aimee'] .wmore-btn { align-self: center; margin-top: 6px; padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .wmore-btn:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .wmore-btn:active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .wlist.done .wrow-title { color: var(--fg-3); text-decoration: line-through; }
+/* 라이트에서는 라임 점이 흰 카드에 묻힌다 — 한 단계 진한 라임 */
+:root[data-theme^='aimee'] .rdot.next { background: #b9c21c; box-shadow: 0 0 0 3px rgba(185, 194, 28, 0.22); }
+:root[data-theme='aimee-dark'] .rdot.next { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); }
+@media (prefers-color-scheme: dark) { :root[data-theme='aimee'] .rdot.next { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 30%, transparent); } }
+/* 머리 줄(「데크」 줄) = 왼쪽 패널과 같은 면(유건 2026-12-08 「여기 제목쪽 라인 옆에 패널 컬러랑 똑같이 해줘」) — 같은 높이의 「Lean Studio」 머리와 한 줄로 이어 보이게 */
+@media (min-width: 901px) {
+  :root[data-theme^='aimee'] .topbar { background: var(--g-side) !important; -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3); }
+}
+
+/* ==== 기억 화면 — 에이미 기억 결(유건 2026-12-08 「기억 페이지도 Aimee 디자인으로 적용해줘」 「볼트 가져오기도 이 쪽에 있으면 좋지」) ==== */
+/* 왼쪽 패널: 에이전트 목록 대신 기억 탐색기(기억 화면이 #argo-side-slot에 그려 넣는다) */
+:root[data-theme^='aimee'] .side.on-vault :is(.side-team, .side-skel, .side-hire, .side-pending) { display: none !important; }
+:root[data-theme^='aimee'] .side-slot { display: contents; }
+:root[data-theme^='aimee'] .vs-tree { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: 6px; margin-top: 2px; }
+:root[data-theme^='aimee'] .vs-head { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px 0 10px; }
+:root[data-theme^='aimee'] .vs-title { flex: 1; font-size: 15px; font-weight: 600; color: var(--fg); }
+:root[data-theme^='aimee'] .vs-tb { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fg-2); cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vs-tb:hover { background: var(--g-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .vs-tb:active { background: var(--g-hover); color: var(--fg); }
+:root[data-theme^='aimee'] .vs-search { display: flex; align-items: center; gap: 8px; height: 34px; margin: 0 4px; padding: 0 12px; border-radius: 10px; background: var(--g-hover); color: var(--fg-3); }
+:root[data-theme^='aimee'] .vs-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; }
+:root[data-theme^='aimee'] .vs-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 4px 0; }
+:root[data-theme^='aimee'] .vs-msg { margin: 4px 10px; font-size: 12px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vs-tree .row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+:root[data-theme^='aimee'] .vs-tree .row.active { background: var(--g-hover); }
+@media (hover: hover) { :root[data-theme^='aimee'] .vs-tree .row:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .vs-tree .row:active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .vs-folder-icon { flex: none; display: inline-flex; color: var(--fg-2); }
+:root[data-theme^='aimee'] .vs-count { flex: none; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .vs-dot { flex: none; width: 6px; height: 6px; border-radius: 999px; }
+:root[data-theme^='aimee'] .vs-tree .tree-kids { padding-left: 12px; }
+:root[data-theme^='aimee'] .vs-tree .when { display: none; }
+:root[data-theme^='aimee'] .vs-foot { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--g-hair); }
+:root[data-theme^='aimee'] .vs-foot .row > svg, :root[data-theme^='aimee'] .vs-foot .row > span:first-child { color: var(--fg-2); }
+/* 휴지통 줄은 기억 탐색기 아래 「점검·기억 설정」과 겹치지 않게 그대로 맨 아래 */
+:root[data-theme^='aimee'] .side.on-vault .side-trash { margin-top: 0; }
+/* 본문: 머리(◎ 기억 N개) + 그래프가 칸을 채우고, 문서·점검·설정은 오른쪽 창 */
+:root[data-theme^='aimee'] .content-row > .content:has(> .vg) { padding: 0 !important; overflow: hidden; }
+:root[data-theme^='aimee'] .vg { display: flex; gap: 12px; height: 100%; min-height: 0; padding: 14px; }
+:root[data-theme^='aimee'] .vg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+:root[data-theme^='aimee'] .vg-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; color: var(--fg); }
+:root[data-theme^='aimee'] .vg-title { font-size: 15px; font-weight: 600; }
+:root[data-theme^='aimee'] .vg-sub { font-size: 12.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .vg-back { margin-left: 8px; cursor: pointer; }
+:root[data-theme^='aimee'] .vg-graph { position: relative; flex: 1; min-height: 0; }
+:root[data-theme^='aimee'] .vg-side { flex: 0 0 min(44%, 640px); min-width: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--lg-sheen), var(--lg-fill); box-shadow: inset 0 1px 0 var(--lg-hair-top), inset 0 0 0 1px var(--lg-hair); overflow: hidden; }
+:root[data-theme^='aimee'] .vg-side.wide { flex-basis: 100%; }
+:root[data-theme^='aimee'] .vg:has(.vg-side.wide) .vg-main { display: none; }
+:root[data-theme^='aimee'] .vg-tabs { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 6px; border-bottom: 1px solid var(--lg-hair); }
+:root[data-theme^='aimee'] .vg-tab { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; height: 30px; padding: 0 6px 0 10px; border-radius: 8px; color: var(--fg-2); font-size: 13px; cursor: pointer; }
+:root[data-theme^='aimee'] .vg-tab.on { background: var(--g-hover); color: var(--fg); }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-tab:hover { color: var(--fg); } }
+:root[data-theme^='aimee'] .vg-tab:active { color: var(--fg); }
+:root[data-theme^='aimee'] .vg-tab-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme^='aimee'] .vg-tab-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-3); cursor: pointer; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-tab-x:hover { background: var(--g-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .vg-tab-x:active { background: var(--g-hover); color: var(--fg); }
+:root[data-theme^='aimee'] .vg-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+:root[data-theme^='aimee'] .vg-settings { padding: 14px; }
+:root[data-theme^='aimee'] .vg-settings .card { background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 4px !important; }
+:root[data-theme^='aimee'] .vg-settings .card::before { content: none !important; }
+/* 기억 구 캔버스 + 묶음 목록 + 산출물 파일 페이지(유건 2026-12-08 「파티클로 3D 구현까지 해줘 에이미랑 똑같이」 「산출물 누르면 페이지 열리고 페이지에서 다운로드」) */
+:root[data-theme^='aimee'] .vg-graph .mem-canvas { position: absolute; inset: 0; display: block; }
+:root[data-theme^='aimee'] .vg-cluster { display: flex; flex-direction: column; gap: 4px; padding: 14px; }
+:root[data-theme^='aimee'] .vg-cluster-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vg-cluster-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 0; border-radius: 10px; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+:root[data-theme^='aimee'] .vg-cluster-item b { font-size: 13.5px; font-weight: 600; }
+:root[data-theme^='aimee'] .vg-cluster-item span { font-size: 12px; line-height: 18px; color: var(--fg-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-cluster-item:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .vg-cluster-item:active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .vg-file { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px; }
+:root[data-theme^='aimee'] .vg-file-path { margin: 0; font-size: 11.5px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vg-file-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+:root[data-theme^='aimee'] .vg-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; color: var(--fg); font-size: 12.5px; font-weight: 500; text-decoration: none; box-shadow: inset 0 0 0 1px var(--lg-hair-pill); }
+:root[data-theme^='aimee'] .vg-pill.primary { background: var(--primary); color: var(--primary-fg); box-shadow: none; }
+@media (hover: hover) { :root[data-theme^='aimee'] .vg-pill:not(.primary):hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .vg-pill:not(.primary):active { background: var(--g-hover); }
+:root[data-theme^='aimee'] .vg-file-title { margin: 6px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; word-break: break-all; }
+:root[data-theme^='aimee'] .vg-file-meta { margin: 0; font-size: 12.5px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vg-file-img { display: block; max-width: 100%; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--lg-hair); background: var(--g-hover); }
+:root[data-theme^='aimee'] .vg-file-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 200px; border-radius: 12px; background: var(--g-hover); color: var(--fg-3); font-size: 12px; font-weight: 600; }
+
+/* 설정 › 커넥터·비밀 값 — 유리 카드 안에 줄을 쌓는다(카드 안쪽 여백은 줄이 맡는다). 줄 사이 선·알약은 유리 안쪽 면 */
+:root[data-theme^='aimee'] .settings-page .card.set-card { padding: 4px 0 !important; }
+:root[data-theme^='aimee'] .settings-page .set-row + .set-row { box-shadow: inset 0 1px 0 var(--g-hair, rgba(127, 127, 127, 0.12)); }
+:root[data-theme^='aimee'] .settings-page .btn.pill.ghost { background: transparent !important; }
+:root[data-theme^='aimee'] .settings-page .set-badge:not(.ok):not(.bad):not(.warn):not(.accent) { background: var(--glass-inner); box-shadow: none; }
+:root[data-theme^='aimee'] .settings-page .vault-scope { background: var(--glass-inner); }
+:root[data-theme^='aimee'] .settings-page .conn-detail { border-top-color: var(--g-hair, rgba(127, 127, 127, 0.12)); }
+:root[data-theme^='aimee'] .settings-page .set-badge.accent { background: color-mix(in srgb, var(--lime, #eef26b) 22%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--lime, #eef26b) 70%, transparent); }
+
+/* 에이전트 카드 크기·자리 고정(유건 2026-12-09 「카드 위치 및 크기 고정」) — 구획을 바꿔도 카드가 줄거나 움직이지 않는다 */
+:root[data-theme^='aimee'] .crew-card-modal { width: min(760px, 100%) !important; height: min(600px, calc(100vh / var(--z, 1) - 80px)) !important; max-height: none !important; }
+:root[data-theme^='aimee'] .crew-card-main { border-top-color: var(--g-hair, rgba(127, 127, 127, 0.12)); }
+:root[data-theme^='aimee'] .crew-card-main > .crew-card-tabs { padding: 12px 8px; border-right-color: var(--g-hair, rgba(127, 127, 127, 0.12)); }
+:root[data-theme^='aimee'] .crew-card-main > .crew-card-tabs .tab { height: 32px; border-radius: 999px; justify-content: space-between; }
+:root[data-theme^='aimee'] .card-float .scope-list { background: var(--glass-inner); }
+:root[data-theme='aimee-light'] .scope-switch.on, :root[data-theme^='aimee'] .scope-switch.on { background: var(--fg); }
+:root[data-theme^='aimee'] .scope-switch.on::after { background: var(--bg, #fff); }
+
+/* 업무 현황·결재 대기 — 칸·카드는 유리 면(뒤가 비치지 않는 카드 면 --card), 테두리는 안쪽 빛 */
+:root[data-theme^='aimee'] :is(.ws-tile, .wb-c, .wb-card, .wb-chip) { background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); border-radius: 16px; }
+:root[data-theme^='aimee'] .wb-chip { border-radius: 999px; }
+:root[data-theme^='aimee'] .ws-panel .insight-sec, :root[data-theme^='aimee'] .ws-approvals .insight-sec { padding: 0; }
+/* 업무 현황·결재 대기 화면의 결재 카드 — 데크 오른쪽 전용(.deck-insight) 카드 결을 본문에서도(맨 글자로 보이던 것) */
+:root[data-theme^='aimee'] .ws-page .dside-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+:root[data-theme^='aimee'] .ws-page .dside-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 16px; min-width: 0; background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); }
+:root[data-theme^='aimee'] .ws-page .dside-card .dside-pill:not(.primary) { background: var(--glass-inner); }
+:root[data-theme^='aimee'] .ws-page .insight-sec { display: grid; gap: 10px; }
+:root[data-theme^='aimee'] .ws-page .insight-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; color: var(--fg); }
+:root[data-theme^='aimee'] .ws-page .insight-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--card-2); color: var(--fg-2); font-size: 12px; text-align: center; }
+:root[data-theme^='aimee'] .ws-page .insight-empty { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--glass-face, var(--card)); box-shadow: var(--glass-rim, inset 0 0 0 1px var(--border-soft)); font-size: 13px; color: var(--fg-3); }
+/* 결재 화면은 큰 제목이 이미 「결재 대기」 — 카드 묶음 제목을 겹쳐 달지 않는다 */
+:root[data-theme^='aimee'] .approvals-page .insight-title { display: none; }
+
+/* 왼쪽 패널 줄 — 호버와 활성이 같은 모양(유건 2026-12-09 「마우스 호버 시랑 활성화 시랑 모양이 다른 부분 고쳐」).
+   종전: 활성 = 높이 36·알약·좌우 14, 호버 = 높이 34~35·모서리 8·좌우 8. 이제 모든 줄이 활성과 같은 틀이고, 호버·활성은 색만 다르다 */
+:root[data-theme^='aimee'] .side .nav-item { min-height: 36px; padding-top: 0; padding-bottom: 0; padding-left: 14px; margin-left: 2px; margin-right: 2px; border-radius: 999px; }
+:root[data-theme^='aimee'] .side .side-pending { height: 36px; padding-right: 14px; }
+/* 결재 대기·업무 현황 두 줄은 한 묶음 — 사이 2px(다른 메뉴 줄과 같은 간격), 묶음 아래만 6px */
+:root[data-theme^='aimee'] .side .side-pending { margin-bottom: 0; } /* 패널 자체 간격 2px만 남긴다 */
+:root[data-theme^='aimee'] .side .side-pending:not(:has(+ .side-pending)) { margin-bottom: 6px; }
+
+/* 에이전트 카드 자리 — 세로 가운데면 아래 입력창에 붙어 보였다(유건 2026-12-09 「카드 위치 너무 낮아 좀 올려」). 머리 줄(62) 아래 일정한 자리에서 연다 */
+:root[data-theme^='aimee'] .shell div[style*="position: fixed"]:has(> .crew-card-modal) { place-items: start center !important; padding-top: 18px !important; }
+/* 카드 크기 = 머리 줄 아래 18px부터 입력창 위 42px까지(유건 2026-12-09 「카드 크기 파란 상자만큼으로 바꿔」, 1512×982에서 높이 734). 구획을 바꿔도 이 크기 그대로 */
+:root[data-theme^='aimee'] .crew-card-modal { height: max(520px, calc(100vh / var(--z, 1) - 248px)) !important; }
+/* 제안 카드 「취소」 — 주 단추(맡기기) 옆 덜 무거운 알약: 면 없이 글자만, 누르거나 올리면 옅은 면 */
+:root[data-theme^='aimee'] .dside-pill.ghost, :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost { background: transparent; color: var(--fg-2); }
+@media (hover: hover) { :root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost:hover { background: var(--insight-card-hover); color: var(--fg); } }
+:root[data-theme^='aimee'] .deck-insight .dside-card .dside-pill.ghost:active { background: var(--insight-card-hover); color: var(--fg); }
+/* 데크 카드 목록(루틴·할 일·기억·대기 작업·진행 중) 행간 — 줄 높이 38→30px, 누를 면은 같은 둥근 면 그대로 */
+:root[data-theme^='aimee'] .wcard .wlist { gap: 0; }
+:root[data-theme^='aimee'] .wcard .wrow { padding-top: 4px; padding-bottom: 4px; border-radius: 8px; }
+/* 오늘 사용량 — 한도 없는 러너(API 키)는 링 가운데 턴 수와 단위 */
+.wring-unit { fill: var(--fg-3); font-size: 13px; font-family: var(--font); }
+.runner-logo-text { display: inline-grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--fg-2); }
+/* 오늘 사용량 — 러너마다 한 장, 옆으로 넘기는 캐러셀(스크롤 스냅). 큰 링 + 오른쪽 정보 */
+.wu-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; outline: none; }
+.wu-track::-webkit-scrollbar { display: none; }
+.wu-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 22px; padding: 2px 2px 4px; }
+.wu-ring { width: clamp(120px, 36cqi, 172px); height: auto; aspect-ratio: 1; flex: none; }
+.wcard:has(.wu-track) { container-type: inline-size; }
+.wu-num { fill: var(--fg); font-size: 34px; font-weight: 600; font-family: var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wu-unit { fill: var(--fg-3); font-size: 15px; font-family: var(--font); }
+.wu-info { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.wu-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wu-who b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wu-who .runner-logo { width: 18px; height: 18px; display: inline-flex; flex: none; }
+.wu-who .chip { margin-left: auto; flex: none; }
+.wu-win { display: grid; gap: 5px; }
+.wu-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
+.wu-k { color: var(--fg-2); white-space: nowrap; }
+.wu-v { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wu-bar { display: block; height: 4px; border-radius: 999px; background: var(--card-2); overflow: hidden; }
+.wu-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--fg); }
+.wu-bar > span.warn { background: var(--warn); } .wu-bar > span.danger { background: var(--danger); }
+.wu-reset { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+@container (max-width: 340px) { .wu-slide { gap: 14px; } .wu-ring { width: 100px; } .wu-info { gap: 9px; } .wu-who b { font-size: 14px; } }
+/* 듀얼 세션처럼 좁은 칸의 입력창 — 도구 줄이 줄어들어 보내기 단추가 같은 줄 오른쪽에 남는다(유건 2026-12-09 「듀얼 세션 열었을 때 입력창 UI 깨지는 오류」) */
+:root[data-theme^='aimee'] form.chat-input { container-type: inline-size; }
+:root[data-theme^='aimee'] form.chat-input > .composer-tools { min-width: 0; overflow: visible; } /* 자르면 위로 펼치는 모델·러너 메뉴까지 잘린다(유건 2026-12-09 「러너랑 모델 안 열려」) — 폭은 아래 글자 숨기기·줄임으로만 맞춘다 */
+:root[data-theme^='aimee'] form.chat-input > .composer-tools > div { min-width: 0; }
+:root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 600px) {
+  :root[data-theme^='aimee'] form.chat-input .ce-folder-name, :root[data-theme^='aimee'] form.chat-input .ce-k { display: none; }
+  :root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 120px; }
+}
+@container (max-width: 440px) {
+  :root[data-theme^='aimee'] form.chat-input .ce-perm .ce-v { display: none; }
+  :root[data-theme^='aimee'] form.chat-input .ce-v { max-width: 96px; }
+}
+/* 할 일·대기 작업 줄 — 오른쪽 동작은 줄에 올렸을 때(또는 키보드로 들어왔을 때) 나타나는 같은 모양의 알약(유건 2026-12-09 「맡기기 버튼 디자인 일관성 통일」) */
+.task-row { position: relative; }
+.task-row .wrow-main { flex: 1; }
+.task-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+
+.task-acts .icon-pill { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; color: var(--fg-2); cursor: pointer; }
+@media (hover: hover) { .task-acts .icon-pill:hover { background: var(--g-hover, var(--card-2)); color: var(--fg); } }
+.task-acts .icon-pill:active { background: var(--g-hover, var(--card-2)); }
+.task-acts .icon-pill:focus-visible, .task-acts .pill-btn:focus-visible { outline: 2px solid var(--ring); opacity: 1; }
+.pill-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 11px; border-radius: 999px; background: var(--g-hover, var(--card-2)); color: var(--fg); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+@media (hover: hover) { .pill-btn:hover { background: color-mix(in srgb, var(--fg) 10%, var(--card)); } }
+.pill-btn:active { background: color-mix(in srgb, var(--fg) 10%, var(--card)); }
+.task-edit { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; outline: none; background: var(--g-hover, var(--card-2)); color: var(--fg); font: inherit; font-size: 13.5px; }
+.todo-check { display: inline-grid; place-items: center; color: var(--card); }
+.todo-check.on { background: var(--fg) !important; border-color: var(--fg) !important; }
+.task-row.is-done .wrow-title { color: var(--fg-3); text-decoration: line-through; }
+.task-undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 2px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--g-hover, var(--card-2)); font-size: 12.5px; color: var(--fg-2); }
+.task-undo .pill-btn { background: var(--card); }
+/* 수정·삭제 아이콘은 줄에 올렸을 때(키보드로 들어왔을 때)만 — all: unset 뒤에 둬야 숨김이 남는다(유건 2026-12-09 「마우스 올렸을 때에만」). 맡기기는 늘 보인다 */
+.task-acts > .icon-pill { opacity: 0; transition: opacity 120ms; }
+.task-row:focus-within .task-acts > .icon-pill { opacity: 1; }
+@media (hover: hover) { .task-row:hover .task-acts > .icon-pill { opacity: 1; } }
+@media (hover: none) { .task-acts > .icon-pill { opacity: 1; } }
+/* 입력칸의 「+」를 아래 줄 내용(체크 원·글)의 왼쪽 끝에 맞춘다 — 칸 바탕은 줄의 올렸을 때 바탕처럼 양옆으로 8px 나간다 */
+/* 입력칸은 카드 안쪽 폭 그대로(둥근 모서리·좌우 여백 유지), 아래 줄 내용이 입력칸의 「+」와 같은 왼쪽 선에서 시작하도록 줄을 들인다 */
+:root[data-theme^='aimee'] .wcard:has(.wadd.wide) .wlist .wrow { padding-left: 20px; padding-right: 14px; }
+:root[data-theme^='aimee'] .wcard:has(.wadd.wide) .wempty.left > p { margin-left: 12px; }
+.wu-note { margin: 0; font-size: 12px; color: var(--fg-3); line-height: 1.45; text-wrap: pretty; word-break: keep-all; }
+/* 「Hire an agent」 띠 — 불투명 바닥이 스크롤 영역(.deck-main) 양옆 여백 32px 앞에서 끊겨 세로 경계가 보였다. 띠를 영역 끝까지 넓히고 안쪽 자리는 그대로 둔다(유건 2026-12-09) */
+:root[data-theme^='aimee'] .deck-ask { margin-left: -32px; margin-right: -32px; padding-left: 32px; padding-right: 32px; }
+/* 사이드바 에이전트 우클릭 메뉴 — 글래스 띄운 판, 줄은 알약 */
+.ctx-menu { position: fixed; z-index: 1000; min-width: 188px; padding: 6px; border-radius: 14px; background: var(--g-float, var(--card)); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 8px 28px rgba(0, 0, 0, 0.16); backdrop-filter: blur(20px); display: grid; gap: 1px; }
+.ctx-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--fg); cursor: pointer; }
+.ctx-item svg { color: var(--fg-2); }
+@media (hover: hover) { .ctx-item:hover { background: var(--g-hover, var(--card-2)); } }
+.ctx-item:active, .ctx-item:focus-visible { background: var(--g-hover, var(--card-2)); }
+.ctx-item.sep { margin-top: 5px; position: relative; }
+.ctx-item.sep::before { content: ''; position: absolute; left: 10px; right: 10px; top: -3px; height: 1px; background: var(--border-soft, var(--border)); }
+.ctx-item.danger, .ctx-item.danger svg { color: var(--danger); }
+.side-archived .agent-unarchive { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 24px; padding: 0 10px; font-size: 12px; }
+.side-archived .agent-row { position: relative; }
+/* 사이드바 — 가운데(에이전트 목록·설정 메뉴)만 스크롤, 위·아래는 고정. 연한 구분선 + 목록 위아래 살짝 페이드(유건 2026-12-09) */
+:root[data-theme^='aimee'] aside.side { overflow: hidden !important; display: flex; flex-direction: column; }
+:root[data-theme^='aimee'] .side-scroll { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 8px 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%); }
+:root[data-theme^='aimee'] .side-scroll::-webkit-scrollbar { display: none; }
+:root[data-theme^='aimee'] .side-divider { display: block; flex: none; height: 1px; margin: 6px 12px; background: var(--border-soft, var(--border)); opacity: 0.7; }
+:root[data-theme^='aimee'] aside.side > :not(.side-scroll):not(.side-divider) { flex: none; }
+/* 카드 안 목록 스크롤 — 머리·입력칸은 고정, 목록만 스크롤하고 위아래 끝을 살짝 흐리게(스크롤 막대 없음) */
+.wscroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -8px; padding: 6px 8px 10px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%); }
+.wscroll::-webkit-scrollbar { display: none; }
+.wscroll > * { flex: none; } /* 안의 목록이 줄어들어 아래 「끝낸 항목 보기」와 겹치던 것 */
+.wcard:has(.wscroll) .wcard-body { display: flex; flex-direction: column; }
+.wcard:has(.wscroll) .wadd.wide { flex: none; }
+/* 할 일·대기 작업 줄 = 입력칸과 같은 상자(폭·모서리 10px·안쪽 여백 왼 12·오 6) — 글자는 「+」 선, 맡기기는 「아직 안 정함」 오른쪽 선에 맞는다.
+   올렸을 때 바탕도 입력칸과 같은 모양·같은 옅은 면(유건 2026-12-09 「활성화 표시가 디자인 일관성 안 맞고… 맡기기 버튼이랑 위에 우측 라인 맞아야지」) */
+:root[data-theme^='aimee'] .wcard .wscroll { margin: 0; padding: 6px 0 10px; }
+:root[data-theme^='aimee'] .wcard .wscroll .wlist .wrow.task-row { margin: 0; padding: 4px 6px 4px 12px; border-radius: 10px; min-height: 38px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .wcard .wscroll .task-row:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .wcard .wscroll .task-row:focus-within { background: var(--g-hover); }
+:root[data-theme^='aimee'] .wcard .wscroll .task-row .pill-btn { background: var(--card); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+:root[data-theme^='aimee'] .wcard .wscroll .wempty.left > p { margin-left: 12px; }
+:root[data-theme^='aimee'] .wcard .wscroll .task-undo { margin: 0 0 4px; }

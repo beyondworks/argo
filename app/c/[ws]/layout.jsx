@@ -3,7 +3,8 @@
 import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { StarMark, Icon, Avatar, Skeleton, Clock, ArgoSpinner, FeedbackModal, InputModal, api } from '../../ui';
+import { StarMark, ArgoMark, setPickedOrbs, Icon, Avatar, Skeleton, Clock, ArgoSpinner, FeedbackModal, InputModal, DangerModal, api, imeGuard } from '../../ui';
+import { createPortal } from 'react-dom';
 import { useLang, stageLabel } from '../../i18n';
 import { useAppUpdate } from '../../use-app-update';
 import { MOVE_REQUIRED } from '../../update-location.mjs';
@@ -14,6 +15,7 @@ import { parseSide, sideParam, withSide } from './split.mjs';
 import { useSplitAlive } from './split-alive';
 import { nextCompanyData, brokenCardsOf } from './company-load.mjs';
 import BrokenCardsNote from './broken-cards-note';
+import ArtifactsSide from './artifacts-side'; // 아티팩트 화면의 왼쪽 패널(폴더·종류·거르기)
 import MsgrArchiveNotice from './msgr-archive-notice'; // 메신저 기록을 옮겼다는 안내(0.1.113)
 import { watchTopbarContent, fitTopbar, isTopbarOver, TOPBAR_ATTRS } from './topbar-fit.mjs';
 import { emitSearch } from './search-bus.mjs'; // 상단 검색 → 데크·활동·기억(UL10)
@@ -68,7 +70,7 @@ function TasksDock({ ws, data, open, setOpen }) {
               <Link key={r.slug} className="task-row" href={`/c/${ws}/crew/${r.slug}`} onClick={() => setOpen(false)}>
                 <ArgoSpinner size={14} />
                 <span className="t-main">
-                  <span className="t-title">{r.name} — {stageLabel(t, r.stage, r.detail)}</span>
+                  <span className="t-title">{r.name} · {stageLabel(t, r.stage, r.detail)}</span>
                   <span className="t-sub mono">{r.stage === 'runner' ? '' : (r.detail || '')}</span>
                 </span>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--fg-3)', fontVariantNumeric: 'tabular-nums' }}>
@@ -91,7 +93,7 @@ function TasksDock({ ws, data, open, setOpen }) {
                     {[e.gist ? t(`tasks.type.${e.type}`) : '', e.slug ?? '', e.ok ? '' : t('tasks.failed')].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--fg-3)' }}>{fmtDur(e.ms)}</span>
+                {e.ms > 0 && <span className="mono t-time" style={{ fontSize: 11, color: 'var(--fg-3)' }}>{fmtDur(e.ms)}</span>}{/* 0초는 뜻 없는 값이라 숨긴다(페퍼 검수 2) */}
               </Link>
             ))}
           </div>
@@ -114,6 +116,16 @@ function Shell({ children, params }) {
   const { ws } = use(params);
   const { t, lang } = useLang(); // lang은 상단바 재판정 deps — fitBar 참조
   const pathname = usePathname();
+  const onSettings = pathname.endsWith('/settings');
+  const onArtifacts = pathname.endsWith('/artifacts');
+  const onVault = pathname.endsWith('/vault'); // 기억 화면 — 에이전트 목록 자리에 기억 탐색기(기억 화면이 이 자리로 그려 넣는다, 에이미 기억 결) // 아티팩트 화면 — 에이전트 목록 자리에 폴더·종류·거르기(설정과 같은 방식)
+  // 설정 화면이 지금 연 탭 — 설정 화면이 argo:settings-tab 이벤트로 알려 준다(저장값·?tab= 해석은 설정 화면 한 곳에만 둔다)
+  const [settingsTab, setSettingsTab] = useState(null);
+  useEffect(() => {
+    const on = (e) => setSettingsTab(e.detail);
+    window.addEventListener('argo:settings-tab', on);
+    return () => window.removeEventListener('argo:settings-tab', on);
+  }, []);
   // 폰 폭(≤900px) 사이드바 서랍 — 본문 위에 메뉴가 730px 쌓이던 것(UX-A04). 이동하면 닫힌다
   const [sideOpen, setSideOpen] = useState(false);
   useEffect(() => { setSideOpen(false); }, [pathname]);
@@ -258,7 +270,7 @@ function Shell({ children, params }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const refresh = useCallback(() => {
     api(`/api/companies/${ws}?light=1`)
-      .then((d) => { setData(d); setLoadFailed(false); })
+      .then((d) => { setPickedOrbs(d?.agents); setData(d); setLoadFailed(false); }) // 고른 원 색을 이름만 받는 아바타에도(ui.jsx setPickedOrbs)
       .catch((e) => { setData((prev) => nextCompanyData(prev, e)); setLoadFailed(true); });
   }, [ws]);
   // 팀 이름 변경 — 데크 크루 목록(삭제)에서 옮겨왔다. 그룹 헤더 호버 ✎ → 인앱 InputModal(window.prompt는 Tauri 무동작)
@@ -361,7 +373,34 @@ function Shell({ children, params }) {
 
   // 표시 순서 — crewOrder에 있는 크루가 그 순서대로 앞에, 없는 크루는 기본(이름순) 뒤에. sort는 안정 정렬.
   const orderIdx = new Map((data?.company?.crewOrder ?? []).map((s, i) => [s, i]));
-  const agents = [...(data?.agents ?? [])].sort((a, b) => (orderIdx.get(a.slug) ?? 1e9) - (orderIdx.get(b.slug) ?? 1e9));
+  // 보관한 에이전트는 팀 목록에서 빼고 맨 아래 「보관된 에이전트」에 둔다(유건 2026-12-09)
+  const agents = [...(data?.agents ?? [])].filter((a) => !a.archived).sort((a, b) => (orderIdx.get(a.slug) ?? 1e9) - (orderIdx.get(b.slug) ?? 1e9));
+  const archivedAgents = (data?.agents ?? []).filter((a) => a.archived);
+  // 에이전트 줄 우클릭 메뉴 — 카드 열기·이름 바꾸기·보관·삭제(유건 2026-12-09). 카드·삭제 창은 대화 화면의 것과 같다
+  const [crewMenu, setCrewMenu] = useState(null); // { x, y, a }
+  const [renameCrew, setRenameCrew] = useState(null);
+  const [fireCrew, setFireCrew] = useState(null);
+  const [crewBusy, setCrewBusy] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  useEffect(() => {
+    if (!crewMenu) return;
+    const close = () => setCrewMenu(null);
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('pointerdown', close); window.addEventListener('keydown', key); window.addEventListener('blur', close); window.addEventListener('resize', close);
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', key); window.removeEventListener('blur', close); window.removeEventListener('resize', close); };
+  }, [crewMenu]);
+  const patchCrew = async (slug, body) => {
+    const r = await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(slug)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || String(r.status));
+  };
+  const leaveIfOpen = (slug) => { if (pathname === `/c/${ws}/crew/${slug}`) router.push(L(`/c/${ws}`)); };
+  const crewMenuItems = (a) => [
+    { id: 'card', icon: 'user', label: t('nav.crewMenu.card'), run: () => router.push(L(`/c/${ws}/crew/${a.slug}?card=1`)) },
+    { id: 'rename', icon: 'edit', label: t('nav.crewMenu.rename'), run: () => setRenameCrew(a) },
+    { id: 'archive', icon: 'archive', label: t('nav.crewMenu.archive'), sep: true, run: async () => { try { await patchCrew(a.slug, { archived: true }); leaveIfOpen(a.slug); refresh(); } catch { /* 다시 읽기로 상태를 맞춘다 */ refresh(); } } },
+    { id: 'delete', icon: 'trash', label: t('nav.crewMenu.delete'), danger: true, run: () => setFireCrew(a) },
+  ];
+  const openCrewMenu = (e, a) => { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setCrewMenu({ x: e.clientX || r.left + 24, y: e.clientY || r.bottom, a }); };
   const crewMatch = pathname.match(/\/crew\/([^/]+)/);
   const currentCrew = crewMatch && agents.find((a) => a.slug === crewMatch[1]);
   const title = pathname.endsWith('/vault') ? t('nav.memory')
@@ -372,6 +411,11 @@ function Shell({ children, params }) {
     : pathname.endsWith('/activity') ? t('nav.activity')
     : pathname.endsWith('/mail') ? t('nav.mail')
     : pathname.endsWith('/settings') ? t('nav.settings')
+    : pathname.endsWith('/artifacts') ? t('nav.artifacts')
+    : pathname.endsWith('/approvals') ? t('home.pendingTitle')
+    : pathname.endsWith('/status') ? t('nav.status')
+    : pathname.endsWith('/email') ? t('nav.email')
+    : pathname.endsWith('/calendar') ? t('nav.calendar')
     : currentCrew ? currentCrew.name : t('nav.deck');
   // 슬롯 밖 항목(제목·업데이트 칩·버전)이 바뀌면 상자 크기가 안 변해 관찰기가 안 돈다 — 직접 재측정.
   // title 선언 뒤여야 한다(위에 두면 TDZ로 클라이언트 렌더가 통째로 죽는다 — 실측).
@@ -381,9 +425,27 @@ function Shell({ children, params }) {
   useEffect(() => { fitBar(); }, [fitBar, lang, title, appVersion, updateVersion]);
   // 사이드바 크루 — 고정(pin) 크루는 최상단 '고정' 그룹으로, 나머지는 팀별 그룹(팀 없는 크루는 마지막).
   // 고정은 company.json.crewPinned(slug 배열). 아코디언 접힘 상태는 localStorage 유지.
+  // 사이드바 검색(유건 2026-12-08 「메인 좌측 패널 돋보기 누르면 검색 가능해야해」) — null = 닫힘. 이름·직무·팀에서 찾고, 찾는 동안은 팀 접힘을 무시한다.
+  const [sideQ, setSideQ] = useState(null);
+  // 결재 대기 수 · 휴지통 수 — 에이미 사이드바 「결정 대기 N」·「휴지통 N」(유건 2026-12-08 표 2 B-6). 결재는 30초마다, 데크에서 처리하면 바로
+  const [pendingN, setPendingN] = useState(0);
+  const [trashN, setTrashN] = useState(0);
+  useEffect(() => {
+    const loadP = () => api(`/api/companies/${ws}/approvals`).then((d) => setPendingN((d.approvals ?? []).filter((a) => (a.status ?? 'pending') === 'pending').length)).catch(() => {});
+    const loadT = () => api(`/api/companies/${ws}/trash`).then((d) => setTrashN(d.items?.length ?? 0)).catch(() => {});
+    loadP(); loadT();
+    const id = setInterval(loadP, 30000);
+    const both = () => { loadP(); loadT(); };
+    window.addEventListener('argo:approvals', loadP); window.addEventListener('argo:refresh', both);
+    return () => { clearInterval(id); window.removeEventListener('argo:approvals', loadP); window.removeEventListener('argo:refresh', both); };
+  }, [ws]);
+  // 데크 에이전트 카드의 「외 N명」 — 사이드바 검색을 연다(사람 수가 많을 때 찾는 길)
+  useEffect(() => { const on = () => setSideQ(''); window.addEventListener('argo:side-search', on); return () => window.removeEventListener('argo:side-search', on); }, []);
+  const sideQn = (sideQ ?? '').trim().toLowerCase();
+  const listAgents = sideQn ? agents.filter((a) => [a.name, a.role, a.team].some((v) => String(v ?? '').toLowerCase().includes(sideQn))) : agents;
   const pinnedSet = new Set(data?.company?.crewPinned ?? []);
-  const pinnedAgents = agents.filter((a) => pinnedSet.has(a.slug));
-  const rest = agents.filter((a) => !pinnedSet.has(a.slug));
+  const pinnedAgents = listAgents.filter((a) => pinnedSet.has(a.slug));
+  const rest = listAgents.filter((a) => !pinnedSet.has(a.slug));
   const teams = [...new Set(rest.map((a) => a.team).filter(Boolean))];
   const grouped = [
     ...(pinnedAgents.length ? [['__pinned__', pinnedAgents]] : []),
@@ -400,52 +462,116 @@ function Shell({ children, params }) {
     return next;
   });
 
+  // 회사 메뉴 하나의 정본 — [경로, 아이콘, 이름, 지금 화면인가]. 사이드바와 레일이 함께 쓴다.
+  const navMenu = [
+    [`/c/${ws}`, 'deck', t('nav.deck'), pathname === `/c/${ws}`],
+    [`/c/${ws}/room`, 'user', t('nav.room'), pathname.endsWith('/room')],
+    [`/c/${ws}/compete`, 'bolt', t('nav.compete'), pathname.endsWith('/compete')],
+    [`/c/${ws}/vault`, 'memory', t('nav.memory'), pathname.endsWith('/vault')],
+    [`/c/${ws}/artifacts`, 'shapes', t('nav.artifacts'), pathname.endsWith('/artifacts')], // 유건 2026-12-08 「Aimee 참고해서 '아티팩트' 새로 만들어줘」
+    [`/c/${ws}/routines`, 'clock', t('nav.routines'), pathname.endsWith('/routines')],
+    [`/c/${ws}/email`, 'mail', t('nav.email'), pathname.endsWith('/email')], // 유건 2026-12-09 「좌측 레일에 '메일' 만들어서 Aimee & Lean-Office에 적용된 다중 메일 연결 및 메일 인터페이스까지 똑같이」
+    [`/c/${ws}/calendar`, 'calendar', t('nav.calendar'), pathname.endsWith('/calendar')], // 유건 2026-12-09 「좌측 레일에 '캘린더' 만들어서 … 캘린더 형태와 똑같이」
+    [`/c/${ws}/activity`, 'pulse', t('nav.activity'), pathname.endsWith('/activity')],
+    [`/c/${ws}/mail`, 'note', t('nav.mail'), pathname.endsWith('/mail')], // 쪽지함 — 봉투는 메일이 쓴다(같은 아이콘 두 개 방지)
+    [`/c/${ws}/market`, 'market', t('nav.market'), pathname.endsWith('/market')],
+  ];
+
   return (
     <div className="shell">
       {sideOpen && <div className="side-backdrop" onClick={closeDrawer} aria-hidden="true" />}
-      <aside className={`side${sideOpen ? ' open' : ''}`} id="argo-side" ref={sideRef} tabIndex={-1} {...drawerAttrs({ open: sideOpen, phone, label: t('nav.menu') })}>
+      <nav className="look-rail" aria-label={t('nav.company')}>
+        <Link href={L(`/c/${ws}`)} onClick={navClick(`/c/${ws}`)} className="look-rail-mark" aria-label={t('nav.deck')} data-tip={t('nav.deck')}>{/* 로고 = 데크로(유건 2026-12-08) */}<ArgoMark size={20} /></Link>
+        {/* 레일에서는 쪽지함을 뺀다 — 배달 실패가 있을 때만 데크 아침 조회가 쪽지함으로 이어 준다(유건 2026-12-08). 화면 주소는 그대로 */}
+        {navMenu.filter(([href]) => !href.endsWith('/mail') || pathname.endsWith('/mail')).map(([href, icon, label, on]) => (
+          <Link key={href} href={L(href)} onClick={navClick(href)} className={`look-rail-btn${on ? ' on' : ''}`} aria-label={label} data-tip={label} aria-current={on ? 'page' : undefined}>
+            <Icon name={icon} size={18} />
+          </Link>
+        ))}
+        <span style={{ flex: 1 }} />
+        <Link href={L(`/c/${ws}/settings`)} onClick={navClick(`/c/${ws}/settings`)} className={`look-rail-btn${pathname.endsWith('/settings') ? ' on' : ''}`} aria-label={t('nav.settings')} data-tip={t('nav.settings')}>
+          <Icon name="settings" size={18} />
+        </Link>
+      </nav>
+      <aside className={`side${sideOpen ? ' open' : ''}${onSettings ? ' on-settings' : ''}${onArtifacts ? ' on-artifacts' : ''}${onVault ? ' on-vault' : ''}`} id="argo-side" ref={sideRef} tabIndex={-1} {...drawerAttrs({ open: sideOpen, phone, label: t('nav.menu') })}>
         <Link href="/" className="nav-item" style={{ gap: 8, marginBottom: 4 }}>
           <span style={{ color: 'var(--fg)', display: 'inline-flex' }}><StarMark size={15} /></span>
           <span className="mono" style={{ fontWeight: 600, fontSize: 13, color: 'var(--fg)', letterSpacing: '0.16em' }}>ARGO</span>
         </Link>
 
-        <div className="side-group">{t('nav.company')}</div>
-        <Link href={L(`/c/${ws}`)} onClick={navClick(`/c/${ws}`)} className={`nav-item${pathname === `/c/${ws}` ? ' active' : ''}`}>
-          <Icon name="deck" size={16} /> {t('nav.deck')}
+        {/* 패널 머리 — 회사 이름 + 검색(에이미 사이드바 머리 자리, 유건 2026-12-08). 글래스 테마만 보인다(globals.css .side-head) */}
+        <div className={`side-head${sideQ !== null ? ' searching' : ''}`}>
+          {sideQ === null ? (
+            <span className="side-head-name" title={data?.company?.name ?? ''}>{data?.company?.name ?? ''}</span>
+          ) : (
+            <input className="side-search" autoFocus value={sideQ} placeholder={t('nav.searchCrew')} aria-label={t('nav.searchCrew')}
+              onChange={(e) => setSideQ(e.target.value)} {...imeGuard}
+              onKeyDown={(e) => { if (e.key === 'Escape') setSideQ(null); }} />
+          )}
+          <button type="button" className="side-head-btn" aria-label={sideQ === null ? t('nav.search') : t('nav.searchClose')} data-tip={sideQ === null ? t('nav.search') : t('nav.searchClose')}
+            aria-expanded={sideQ !== null} onClick={() => setSideQ(sideQ === null ? '' : null)}>
+            <Icon name={sideQ === null ? 'search' : 'plus'} size={16} style={sideQ === null ? undefined : { transform: 'rotate(45deg)' }} />
+          </button>
+        </div>
+        {sideQn && !listAgents.length && <p className="side-search-empty">{t('nav.searchNone')}</p>}
+        {/* 결재 대기 — 에이미 「결정 대기 N」 줄. 데크 주소(#approvals)로 가던 것은 데크에서 누르면 아무 일도 없었다(유건 2026-12-09 「'결재 대기'는 눌러도 안들어가지는데」) — 결재 목록 화면으로 */}
+        <Link href={L(`/c/${ws}/approvals`)} onClick={navClick(`/c/${ws}/approvals`)} className={`nav-item side-pending${pathname.endsWith('/approvals') ? ' active' : ''}`}>
+          <Icon name="check" size={15} /><span style={{ flex: 1 }}>{t('home.pendingTitle')}</span>{pendingN > 0 && <span className="side-count">{pendingN}</span>}
         </Link>
-        <Link href={L(`/c/${ws}/room`)} onClick={navClick(`/c/${ws}/room`)} className={`nav-item${pathname.endsWith('/room') ? ' active' : ''}`}>
-          <Icon name="user" size={16} /> {t('nav.room')}
+        {/* 업무 현황 — Lean Office 업무 현황과 같은 틀, 에이전트가 지금 하는 일을 실시간으로(유건 2026-12-09) */}
+        <Link href={L(`/c/${ws}/status`)} onClick={navClick(`/c/${ws}/status`)} className={`nav-item side-pending${pathname.endsWith('/status') ? ' active' : ''}`}>
+          <Icon name="gauge" size={15} /><span style={{ flex: 1 }}>{t('nav.status')}</span>
         </Link>
-        <Link href={L(`/c/${ws}/compete`)} onClick={navClick(`/c/${ws}/compete`)} className={`nav-item${pathname.endsWith('/compete') ? ' active' : ''}`}>
-          <Icon name="bolt" size={16} /> {t('nav.compete')}
-        </Link>
-        <Link href={L(`/c/${ws}/vault`)} onClick={navClick(`/c/${ws}/vault`)} className={`nav-item${pathname.endsWith('/vault') ? ' active' : ''}`}>
-          <Icon name="memory" size={16} /> {t('nav.memory')}
-        </Link>
-        <Link href={L(`/c/${ws}/routines`)} onClick={navClick(`/c/${ws}/routines`)} className={`nav-item${pathname.endsWith('/routines') ? ' active' : ''}`}>
-          <Icon name="clock" size={16} /> {t('nav.routines')}
-        </Link>
-        <Link href={L(`/c/${ws}/activity`)} onClick={navClick(`/c/${ws}/activity`)} className={`nav-item${pathname.endsWith('/activity') ? ' active' : ''}`}>
-          <Icon name="pulse" size={16} /> {t('nav.activity')}
-        </Link>
-        <Link href={L(`/c/${ws}/mail`)} onClick={navClick(`/c/${ws}/mail`)} className={`nav-item${pathname.endsWith('/mail') ? ' active' : ''}`}>
-          <Icon name="mail" size={16} /> {t('nav.mail')}
-        </Link>
-        <Link href={L(`/c/${ws}/market`)} onClick={navClick(`/c/${ws}/market`)} className={`nav-item${pathname.endsWith('/market') ? ' active' : ''}`}>
-          <Icon name="market" size={16} /> {t('nav.market')}
-        </Link>
+        {/* 가운데만 스크롤 — 위(조직명·결재 대기·업무 현황)와 아래(휴지통·설정)는 고정, 사이에 연한 구분선, 목록 끝은 살짝 흐리게(유건 2026-12-09).
+            다른 테마는 .side-scroll이 display: contents라 지금과 같다 */}
+        <div className="side-divider" aria-hidden="true" />
+        <div className="side-scroll">
+        {/* 회사 메뉴 — 다른 테마는 사이드바에, 에이미 룩은 왼쪽 레일(.look-rail)에 그린다(유건 2026-12-08 「왼쪽 레일에는 데크, 회의실, 경쟁시안 등등 현재 메뉴 넣고, 패널에 에이전트 목록 넣으면」).
+            두 자리가 같은 목록(navMenu)을 쓰고, 어느 쪽을 보일지는 CSS(app/aimee-look.css)만 정한다. */}
+        <div className="side-nav">
+          <div className="side-group">{t('nav.company')}</div>
+          {navMenu.map(([href, icon, label, on]) => (
+            <Link key={href} href={L(href)} onClick={navClick(href)} className={`nav-item${on ? ' active' : ''}`}>
+              <Icon name={icon} size={16} /> {label}
+            </Link>
+          ))}
+        </div>
 
-        {data === null && <><div className="side-group">{t('common.crew')}</div><Skeleton h={60} style={{ margin: '0 10px' }} /></>}
+        {/* 설정 화면 메뉴 — 에이미 룩은 에이전트 목록 자리에 설정 탭을 세로로 둔다(유건 2026-12-08 「설정 페이지로 오면 좌측 패널에 에이전트들 있는 위치에 설정 메뉴가 나와야」).
+            다른 테마는 CSS가 숨기고 설정 화면 위 탭 줄을 그대로 쓴다. 누르면 ?tab=<id>로 가고 설정 화면이 그 탭을 연다. */}
+        {onArtifacts && <Suspense fallback={null}><ArtifactsSide ws={ws} agents={data?.agents ?? []} /></Suspense>}
+        {onVault && <div id="argo-side-slot" className="side-slot" />}
+        {onSettings && (
+          <div className="side-settings-menu" role="tablist" aria-label={t('settings.tab.label')}>
+            <div className="side-group">{t('nav.settings')}</div>
+            {[['general', 'settings'], ['ai', 'bolt'], ['connections', 'link'], ['connectors', 'plug'], ['secrets', 'key'], ['devices', 'split'], ['danger', 'trash']].map(([id, icon]) => (
+              <Link key={id} role="tab" aria-selected={settingsTab === id}
+                href={L(`/c/${ws}/settings?tab=${id}`)}
+                className={`nav-item${settingsTab === id ? ' active' : ''}${id === 'danger' ? ' tone-danger' : ''}`}>
+                <Icon name={icon} size={16} /> {t(`settings.tab.${id}`)}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {data === null && (
+          // 로딩 자리 — 실제 에이전트 줄과 같은 모양(원 + 이름·직무 한 줄) 세 줄. 큰 회색 덩어리가 패널 밖으로 넘치던 것(유건 2026-12-08)
+          <div className="side-skel" aria-hidden="true">
+            {[64, 88, 72].map((w, i) => (
+              <span key={i} className="side-skel-row"><Skeleton h={16} w={16} style={{ borderRadius: 999, flex: 'none' }} /><Skeleton h={10} w={`${w}%`} /></span>
+            ))}
+          </div>
+        )}
         {grouped.map(([team, list]) => {
           const key = team || '_none';
-          const isCollapsed = !!collapsed[key];
+          const isCollapsed = !sideQn && !!collapsed[key];
           return (
-          <div key={key}>
+          <div key={key} className="side-team">
             <div className="side-group-row">
             <button className="side-group" onClick={() => toggleTeam(key)}
               style={{ flex: 1, minWidth: 0, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', background: 'none', border: 0, padding: undefined }}
               aria-expanded={!isCollapsed}>
-              <span aria-hidden="true" style={{ display: 'inline-block', fontSize: 8, transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)', transform: isCollapsed ? 'rotate(-90deg)' : 'none' }}>▾</span>
+              <span aria-hidden="true" className="team-chevron" style={{ display: 'inline-flex', transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)', transform: isCollapsed ? 'rotate(-90deg)' : 'none' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>{/* 선 쉐브론(유건 2026-12-08 「팀 접히는 화살표는 라인 형태로」 — 채운 ▾ 글자 대신) */}
               <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 {team === '__pinned__' && <Icon name="pin" size={10} style={{ color: 'var(--primary)' }} />}
                 {team === '__pinned__' ? t('nav.pinned') : (team || t('nav.crewCount', { n: list.length }))}
@@ -474,6 +600,8 @@ function Shell({ children, params }) {
                 // 스코프된 --primary-fg 재정의(graphite·linen 계열 — 활성 배경이 연회색)를 못 받아 배경에 묻혔다.
                 // 행 전체에 active를 얹어 globals.css가 같은 변수 재정의를 이 스코프까지 넓힌다.
                 <div key={a.slug} className={`crew-row${active ? ' active' : ''}`} draggable
+                  onContextMenu={(e) => openCrewMenu(e, a)}
+                  onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) openCrewMenu(e, a); }}
                   onDragStart={(e) => { setDragSlug(a.slug); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', a.slug); } catch { /* 구형 브라우저 */ } }}
                   onDragEnd={() => { setDragSlug(null); setDropSlug(null); }}
                   onDragOver={(e) => { if (dragSlug && dragSlug !== a.slug && list.some((x) => x.slug === dragSlug)) { e.preventDefault(); setDropSlug(a.slug); } }}
@@ -494,7 +622,7 @@ function Shell({ children, params }) {
                       navClick(href)(e);
                     }} className={`nav-item${active ? ' active' : ''}`} style={{ paddingTop: 6, paddingBottom: 6, paddingRight: 52 }}>
                     <span title={busy ? t('nav.writing') : undefined} style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}>
-                      <Avatar name={a.name} sm />
+                      <Avatar name={a.name} orb={a.orb} sm />
                       {/* 표지 셋은 자리가 다르다: 아바타를 두르는 링=작성 중(은은한 점멸, globals.css .crew-writing) ·
                           아바타 모서리 점=텔레그램 직통 봇 · 이름 옆 점=답변 도착(안읽음). (피드백 9, 2026-09-23 — 2026-09-02 설계 재적용) */}
                       {busy && <span className="crew-writing" role="img" aria-label={t('nav.writing')} />}
@@ -508,8 +636,8 @@ function Shell({ children, params }) {
                         }} />
                       )}
                     </span>
-                    <span style={{ minWidth: 0 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.3 }}>
+                    <span className="crew-text" style={{ minWidth: 0 }}>
+                      <span className="crew-name" style={{ display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.3 }}>
                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
                         {unread && <span title={t('nav.unread')} aria-label={t('nav.unread')} style={{ flex: 'none', width: 6, height: 6, borderRadius: 999, background: 'var(--primary)' }} />}
                       </span>
@@ -520,7 +648,7 @@ function Shell({ children, params }) {
                       활성 행 배경이 골드(--primary)라 골드 핀이 묻힌다 — 활성이면 온-골드 전경색(--primary-fg)으로 대비 확보(세션 레일과 동일 규칙, 실사용 신고 2026-07-21). */}
                   {/* 옆에 열기 — 보조 패널에 이 크루 DM. 지금 보는 크루는 비활성(주 화면과 같은 크루를 두 번 열 이유가 없다) */}
                   <button type="button" className="crew-side" disabled={active || !splitAlive}
-                    title={active ? t('split.current') : t('split.open')} aria-label={active ? t('split.current') : t('split.open')}
+                    title={active ? t('split.current') : t('split.dual')} aria-label={active ? t('split.current') : t('split.dual')}
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSide({ type: 'crew', key: a.slug }); }}
                     style={{ position: 'absolute', right: 28, top: '50%', transform: 'translateY(-50%)', display: 'grid', placeItems: 'center', width: 22, height: 22, border: 0, background: 'transparent', color: active ? 'var(--primary-fg-dim)' : 'var(--fg-3)', cursor: 'pointer', borderRadius: 6 }}>
                     <Icon name="split" size={12} />
@@ -537,10 +665,50 @@ function Shell({ children, params }) {
           </div>
           );
         })}
+        {archivedAgents.length > 0 && !sideQn && (
+          <div className="side-team side-archived">
+            <div className="side-group-row">
+              <button className="side-group" onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived}
+                style={{ flex: 1, minWidth: 0, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', background: 'none', border: 0 }}>
+                <span aria-hidden="true" className="team-chevron" style={{ display: 'inline-flex', transform: showArchived ? 'none' : 'rotate(-90deg)', transition: 'transform 0.16s cubic-bezier(0.23, 1, 0.32, 1)' }}><Icon name="chevron" size={10} /></span>
+                <span>{t('nav.archivedCrew', { n: archivedAgents.length })}</span>
+              </button>
+            </div>
+            {showArchived && archivedAgents.map((a) => (
+              <div key={a.slug} className="agent-row archived-row" onContextMenu={(e) => openCrewMenu(e, a)}>
+                <span className="nav-item" style={{ paddingTop: 6, paddingBottom: 6, paddingRight: 70, opacity: 0.7 }}>
+                  <Avatar name={a.name} orb={a.orb} sm />
+                  <span className="crew-text" style={{ minWidth: 0 }}><span className="crew-name">{a.name}</span><span className="nav-sub">{a.role}</span></span>
+                </span>
+                <button type="button" className="pill-btn agent-unarchive" onClick={async () => { try { await patchCrew(a.slug, { archived: false }); } catch { /* 다시 읽기 */ } refresh(); }}>{t('nav.crewMenu.unarchive')}</button>
+              </div>
+            ))}
+          </div>
+        )}
+        {crewMenu && typeof document !== 'undefined' && createPortal(
+          <div className="ctx-menu" role="menu" aria-label={crewMenu.a.name} style={{ left: Math.min(crewMenu.x, window.innerWidth - 220), top: Math.min(crewMenu.y, window.innerHeight - 200) }}
+            onPointerDown={(e) => e.stopPropagation()}>
+            {crewMenuItems(crewMenu.a).filter((it) => !(crewMenu.a.archived && it.id === 'archive')).map((it, k) => (
+              <button key={it.id} type="button" role="menuitem" autoFocus={k === 0} className={`ctx-item${it.danger ? ' danger' : ''}${it.sep ? ' sep' : ''}`}
+                onClick={() => { setCrewMenu(null); it.run(); }}>
+                <Icon name={it.icon} size={14} /><span>{it.label}</span>
+              </button>
+            ))}
+          </div>, document.body)}
+        {/* 두 창은 body로 올린다 — 사이드바 판의 backdrop-filter가 고정 위치의 기준 상자가 돼 창이 사이드바 안에 갇혔다(유건 2026-12-09) */}
+        {renameCrew && typeof document !== 'undefined' && createPortal(
+          <InputModal title={t('nav.crewMenu.renameTitle')} label={t('nav.crewMenu.renameLabel')} defaultValue={renameCrew.name} confirmLabel={t('nav.crewMenu.rename')} busy={crewBusy}
+            onConfirm={async (v) => { const name = String(v ?? '').trim(); if (!name || name === renameCrew.name) { setRenameCrew(null); return; } setCrewBusy(true); try { await patchCrew(renameCrew.slug, { name }); setRenameCrew(null); refresh(); } catch { refresh(); } finally { setCrewBusy(false); } }}
+            onClose={() => setRenameCrew(null)} />, document.body)}
+        {/* 대화 화면 카드의 「삭제」와 같은 창·같은 문구(유건 「카드와 삭제 시에 뜨는 팝업은 동일하게」) */}
+        {fireCrew && typeof document !== 'undefined' && createPortal(
+          <DangerModal title={t('chat.fireTitle')} description={t('chat.fireDesc')} requireText={fireCrew.name || fireCrew.slug} phraseKey="danger.phrase.fire" confirmLabel={t('chat.fireConfirm')} busy={crewBusy}
+            onConfirm={async () => { setCrewBusy(true); try { const r = await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(fireCrew.slug)}`, { method: 'DELETE' }); if (r.ok) { leaveIfOpen(fireCrew.slug); setFireCrew(null); } } finally { setCrewBusy(false); refresh(); window.dispatchEvent(new Event('argo:refresh')); } }}
+            onClose={() => setFireCrew(null)} />, document.body)}
         {brokenCardsOf(data) && <BrokenCardsNote broken={brokenCardsOf(data)} onRetry={refresh} />} {/* 못 읽은 크루 카드 — 누르면 파일 위치·다시 읽기(L2·2차 L7) */}
         <Link
           href={L(`/c/${ws}`)}
-          className="nav-item"
+          className="nav-item side-hire"
           style={{ color: 'var(--fg-3)', fontSize: 12.5 }}
           onClick={(e) => {
             // 새 탭/새 창(cmd·ctrl·shift·중클릭)은 기본 앵커 동작 보존 — 좌클릭만 가로챈다.
@@ -554,6 +722,8 @@ function Shell({ children, params }) {
         >
           <Icon name="plus" size={15} /> {t('nav.hire')}
         </Link>
+        </div>
+        <div className="side-divider" aria-hidden="true" />
 
         {/* 피드백 — 인앱 모달로 작성 후 서버가 Supabase에 저장(브라우저 안 열림). 클라우드(로그인) 모드에서만. */}
         {me?.authOn && (
@@ -568,15 +738,19 @@ function Shell({ children, params }) {
             <span style={{ flex: 1 }}>{t('nav.feedback')}</span>
           </button>
         )}
+        {/* 휴지통 — 지운 대화(설정 › 기기·데이터의 보관함). 에이미 사이드바 맨 아래 「휴지통 N」 */}
+        <Link href={L(`/c/${ws}/settings?tab=devices#trash`)} className="nav-item side-trash">
+          <Icon name="trash" size={15} /><span style={{ flex: 1 }}>{t('nav.trash')}</span>{trashN > 0 && <span className="side-count">{trashN}</span>}
+        </Link>
         <Link
           href={L(`/c/${ws}/settings`)}
           onClick={navClick(`/c/${ws}/settings`)}
-          className={`nav-item${pathname.endsWith('/settings') ? ' active' : ''}`}
+          className={`nav-item side-settings${pathname.endsWith('/settings') ? ' active' : ''}`}
           style={me?.authOn ? undefined : { marginTop: 'auto' }}
         >
           <Icon name="settings" size={16} /> {t('nav.settings')}
         </Link>
-        <div className="side-footer" style={{ marginTop: 6 }}>
+        <div className={`side-footer${me?.authOn ? ' has-auth' : ''}`} style={{ marginTop: 6 }}>
           <Avatar name={data?.company?.name} sm />
           <span style={{ minWidth: 0, flex: 1 }}>
             <span style={{ display: 'block', fontSize: 12.5, fontWeight: 650, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

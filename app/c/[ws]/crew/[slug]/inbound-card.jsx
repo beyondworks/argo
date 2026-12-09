@@ -6,7 +6,7 @@
 // who:'user'는 러너 프롬프트 관점의 역할일 뿐 사장이 쓴 글이 아니다(신고 2026-07-28 "내가 쓴 게 아니거든").
 import { useMemo, useState } from 'react';
 import { useLang } from '../../../../i18n';
-import { Markdown } from '../../../../ui';
+import { Markdown , Icon } from '../../../../ui';
 import { inboundCard, plainPreview, sourceLine } from './inbound-card.mjs';
 
 export function InboundCard({ m, wsId }) {
@@ -45,7 +45,7 @@ export function InboundCard({ m, wsId }) {
         onClick={() => setOpen((v) => !v)}
         style={{ gridColumn: open ? '1 / -1' : 'auto', justifySelf: 'end', alignSelf: 'end', width: 24, height: 22, padding: 0, border: 0, borderRadius: 6,
           background: 'transparent', color: 'var(--fg-3)', cursor: 'pointer', fontSize: 12, lineHeight: 1 }}>
-        <span aria-hidden="true" style={{ display: 'inline-block', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}>▾</span>
+        <span aria-hidden="true" style={{ display: 'inline-flex', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
       </button>
     </div>
   );

@@ -44,7 +44,9 @@ test('배선 — 목록을 만드는 자리 전부가 숨김 판정을 쓴다(�
   assert.match(edit, /const pickable = \(runners \?\? \[\]\)\.filter\(\(r\) => !r\.hidden \|\| r\.id === form\.runner\);/, '크루 편집 모달 셀렉터');
   assert.match(edit, /<option value="">\{t\('runner\.autoOption'\)\}<\/option>\s*\{pickable\.map\(\(r\) => \(/, '편집 모달 셀렉터 렌더가 pickable을 쓴다(재검수 MEDIUM-4)');
   const settings = await load('../app/c/[ws]/settings/page.jsx');
-  assert.match(settings, /const connected = runners\.filter\(\(r\) => r\.authed && \(!r\.hidden \|\| r\.id === val\)\);/, '기본 러너 셀렉터 숨김 제외(현재값 예외)');
+  // 2026-12-08 기본 러너·모델 카드(설정 › 일반)로 바뀜 — 숨김 제외·현재값 예외는 그대로, 연결 안 된 러너는 빼지 않고 끈 옵션(연결 필요)으로 보인다
+  assert.match(settings, /const list = \(runners \?\? \[\]\)\.filter\(\(r\) => !r\.hidden \|\| r\.id === runner\);/, '기본 러너 셀렉터 숨김 제외(현재값 예외)');
+  assert.match(settings, /\{list\.map\(\(r\) => <option key=\{r\.id\} value=\{r\.id\} disabled=\{!r\.authed\}>/, '기본 러너 셀렉터 렌더가 list를 쓰고 미연결은 고를 수 없다');
   const deck = await load('../app/c/[ws]/page.jsx');
   assert.match(deck, /setState\(onlyHiddenConnected\(k\.runners\) \? 'retired' :/, '데크 배너 — 숨김만 연결 상태 전용 안내(재검수 MEDIUM-5)');
   assert.match(deck, /state === 'retired' \? 'deck\.runner\.retired'/, '배너 문구 분기');

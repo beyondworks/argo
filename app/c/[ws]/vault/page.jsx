@@ -4,10 +4,12 @@
 // 좌: 파일 트리(풀블리드). 우: **탭이 있는 창(pane)** — 그래프 뷰도 한 탭, 문서도 각각 한 탭.
 // 창은 최대 2개를 가로로 나란히(옆에 열기). 창 안에서는 한 번에 한 탭만 보인다(중첩 없음).
 // 페이지는 뷰포트 높이에 고정되고 스크롤은 각 패널 안에서만 일어난다.
+import { prefersDark, onDarkChange } from '../../../prefers.mjs';
 import { Suspense, use, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { Icon, Markdown, Spinner, Skeleton, DangerModal, api, imeGuard, timeAgo, tsFromRel, resolveWikiRel, artifactDownload } from '../../../ui';
+import { Icon, Markdown, Spinner, Skeleton, DangerModal, api, imeGuard, timeAgo, tsFromRel, resolveWikiRel, artifactDownload, isTauriApp } from '../../../ui';
+import { ArtifactViewer } from '../artifact-chips';
 import { subscribeSearch } from '../search-bus.mjs'; // 상단 검색 받기(UL10)
 import { Graph2D } from '../graph2d'; // 2D 옵시디언식 — 3D 별자리(graphview)는 데크 위젯 전용
 import { useLang } from '../../../i18n';
@@ -15,7 +17,11 @@ import { sideParam, withSide } from '../split.mjs';
 import { useSplitAlive } from '../split-alive';
 import styles from './responsive.module.css';
 import { dispZoom } from '../zoom-math.mjs'; // 표시 배율 — 커서(뷰포트 px)→CSS px 환산(#334)
-import { vaultSaveOutcome, stripFrontmatter } from './vault-doc.mjs'; // 편집 충돌 판정(F6)·읽기 화면 frontmatter 제거(UX-A11)
+import { vaultSaveOutcome, stripFrontmatter } from './vault-doc.mjs';
+import { useTheme } from '../../../theme';
+import { ImportCard } from '../import-card';
+import { MemorySphere, lightCluster } from '../memory-sphere'; // 에이미 기억 구(입자 3D)
+import { clustersFromDocs } from './clusters.mjs'; // 기억 설정 탭 — 옵시디언 볼트 가져오기(유건 2026-12-08 「볼트 가져오기도 이 쪽에 있으면 좋지」) // 편집 충돌 판정(F6)·읽기 화면 frontmatter 제거(UX-A11)
 
 const GRAPH_TAB = { id: 'graph', kind: 'graph', root: null };
 const MAX_TABS = 10;
@@ -173,6 +179,149 @@ function Vault({ params }) {
   // 트리 클릭: 기본 = 포커스 창에서 열기, ⌘/Alt 클릭 = 옆 창에 열기(옵시디언 ⌘클릭 관례)
   const rowOpen = (rel, e) => openDoc(rel, { split: !!(e?.metaKey || e?.altKey) });
   const graphActive = activeTab?.kind === 'graph';
+
+  // ── 에이미 기억 결(유건 2026-12-08 「기억 페이지도 Aimee 디자인으로 적용해줘」) — 글래스 테마만.
+  //    탐색기는 왼쪽 패널(에이전트 목록 자리, layout의 #argo-side-slot)로, 본문은 「◎ 기억 N개」 머리 + 그래프가 채우고,
+  //    문서·점검·기억 설정은 오른쪽 창의 탭으로 연다(닫으면 그래프만). 다른 테마는 아래 종전 화면 그대로.
+  const { theme } = useTheme();
+  const glass = String(theme ?? '').startsWith('aimee');
+  const [slot, setSlot] = useState(null);
+  const [wide, setWide] = useState(false);
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const read = () => { const th = document.documentElement.dataset.theme || ''; setDark(th === 'aimee-dark' || (th === 'aimee' && prefersDark())); };
+    read(); const off = onDarkChange(read); window.addEventListener('argo:theme', read);
+    return () => { off(); window.removeEventListener('argo:theme', read); };
+  }, [theme]);
+  const [pickedCluster, setPickedCluster] = useState(null);
+  useEffect(() => { if (!glass) { setSlot(null); return; } let n = 0; const find = () => { const el = document.getElementById('argo-side-slot'); if (el) setSlot(el); else if (n++ < 20) setTimeout(find, 100); }; find(); }, [glass]);
+  if (glass) {
+    const pane = panes[0];
+    const graphTab = pane.tabs.find((tb) => tb.kind === 'graph') ?? GRAPH_TAB;
+    const sideTabs = panes.flatMap((p) => p.tabs).filter((tb) => tb.kind !== 'graph');
+    const sideActive = sideTabs.find((tb) => tb.id === pane.active) ?? sideTabs[sideTabs.length - 1] ?? null;
+    const paneOf = (tabId) => (panes.find((p) => p.tabs.some((tb) => tb.id === tabId)) ?? pane).id;
+    const openSettings = () => openTab({ id: 'settings', kind: 'settings' });
+    const clusters = clustersFromDocs(docs ?? [], projects ?? [], { notes: t('vault.tree.notes'), journal: t('vault.tree.journal'), conversations: t('vault.tree.conversations'), other: t('vault.cluster.other') });
+    const openCluster = (h) => { setPickedCluster(h); if (h == null || !clusters[h]) return; openTab({ id: `cluster:${clusters[h].key}`, kind: 'cluster', key: clusters[h].key }); };
+    const openFile = (rel) => openTab({ id: `file:${rel}`, kind: 'file', rel });
+    const relOpen = (rel) => { const pj = (projects ?? []).find((d) => d.rel === rel); if (pj?.binary) openFile(rel); else openDoc(rel); };
+    const closeAll = () => { setPanes([{ id: 1, tabs: [graphTab], active: 'graph' }]); setFocusPane(1); setWide(false); setPickedCluster(null); };
+    const tabTitle = (tb) => (tb.kind === 'cluster' ? (clusters.find((c) => c.key === tb.key)?.name ?? '') : tb.kind === 'file' ? tb.rel.split('/').pop() : tb.kind === 'settings' ? t('vault.settingsTab') : tb.kind === 'compose' ? t('vault.knowledgeNote') : (docs ?? []).concat(projects ?? []).find((d) => d.rel === tb.rel)?.title ?? tb.rel.split('/').pop());
+    const DOTS = ['#8bd17c', '#a78bfa', '#f59e7b', '#5ec8e5', '#f472b6', '#facc15', '#60a5fa', '#34d399'];
+    const tree = (
+      <div className="vs-tree">
+        <div className="vs-head">
+          <span className="vs-title">{t('nav.memory')}</span>
+          <button className="vs-tb" onClick={() => setSort((x) => (x === 'mtime' ? 'name' : 'mtime'))} aria-label={sort === 'mtime' ? t('vault.sortTime') : t('vault.sortName')} data-tip={sort === 'mtime' ? t('vault.sortTime') : t('vault.sortName')}><Icon name="sort" size={14} /></button>
+          <button className="vs-tb" onClick={() => setTreeGen((g) => g + 1)} aria-label={t('vault.collapseAll')} data-tip={t('vault.collapseAll')}><Icon name="collapse" size={14} /></button>
+          <button className="vs-tb" onClick={openCompose} aria-label={t('vault.writeNote')} data-tip={t('vault.writeNote')}><Icon name="plus" size={14} /></button>
+        </div>
+        <label className="vs-search"><Icon name="search" size={13} />
+          <input suppressHydrationWarning value={q} onChange={(e) => setQ(e.target.value.toLowerCase())} placeholder={t('vault.searchTree')} aria-label={t('vault.searchTree')} {...imeGuard} />
+        </label>
+        {consolidateMsg && <p className="vs-msg">{consolidateMsg}</p>}
+        <div className="vs-scroll">
+          {docs === null ? <Skeleton h={140} /> : (<>
+            {q && visible.length === 0 && visibleProjects.length === 0 && <p className="vs-msg">{t('vault.noMemoryMatch')}</p>}
+            <Folder label={t('vault.tree.notes')} icon="doc" count={notes.length} gen={treeGen}>
+              {sortDocs(notes).map((d) => <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+            </Folder>
+            <Folder label={t('vault.tree.projects')} icon="folder" count={visibleProjects.length} gen={treeGen}>
+              {projectGroups.map(([name, files], gi) => (
+                <Folder key={name} label={splitFolderLabel(name).title} title={name} icon="folder" count={files.length} dot={clusters.find((c) => c.key === `project:${name}`)?.color ?? DOTS[gi % DOTS.length]} gen={treeGen}
+                  onHover={(on) => lightCluster(on ? clusters.findIndex((c) => c.key === `project:${name}`) : null)}>
+                  {/* 산출물 파일은 누르면 오른쪽 창에 페이지로 열고, 받기는 그 페이지에서(유건 2026-12-08 「누르자마자 바로 다운로드 돼서 불편해」) */}
+                  {files.map((d) => d.binary ? (
+                    <button key={d.rel} type="button" className={`row${sideActive?.kind === 'file' && sideActive.rel === d.rel ? ' active' : ''}`} onClick={() => openFile(d.rel)}
+                      style={{ paddingLeft: 21 }} title={`${d.title} · ${fmtSize(d.size)}`}>
+                      <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{d.title}</span>
+                    </button>
+                  ) : <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+                </Folder>
+              ))}
+            </Folder>
+            <Folder label={t('vault.tree.conversations')} icon="pulse" count={convs.length} gen={treeGen}>
+              {sortDocs(convs).map((d) => <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+            </Folder>
+            <Folder label={t('vault.tree.journal')} icon="clock" count={journals.length} gen={treeGen}>
+              {sortDocs(journals).map((d) => <FileRow key={d.rel} d={d} active={activeRel === d.rel} onOpen={rowOpen} onSide={null} lang={lang} />)}
+            </Folder>
+            {docs.length === 0 && (projects?.length ?? 0) === 0 && <p className="vs-msg">{t('vault.empty')}</p>}
+          </>)}
+        </div>
+        <div className="vs-foot">
+          <button className="row" onClick={consolidate} disabled={consolidating} data-tip={t('vault.consolidateHint')}>{consolidating ? <Spinner size={13} /> : <Icon name="bolt" size={15} />}<span>{t('vault.checkup')}</span></button>
+          <button className={`row${sideActive?.kind === 'settings' ? ' active' : ''}`} onClick={openSettings}><Icon name="settings" size={15} /><span>{t('vault.settingsTab')}</span></button>
+        </div>
+      </div>
+    );
+    return (
+      <div className="vg">
+        {slot ? createPortal(tree, slot) : null}
+        <div className="vg-main">
+          <div className="vg-head">
+            <Icon name="memory" size={16} />
+            <span className="vg-title">{t('nav.memory')}</span>
+            <span className="vg-sub">{docs ? t('vault.headCount', { n: docs.length + (projects?.length ?? 0), p: clusters.length }) : ''}</span>
+            <button className="vs-tb" onClick={openSettings} aria-label={t('vault.settingsTab')} data-tip={t('vault.settingsTab')}><Icon name="settings" size={14} /></button>
+            {graphTab.root && <button className="chip vg-back" onClick={() => openGraph(null)}>{t('graph.backToAll')}</button>}
+          </div>
+          <div className="vg-graph">
+            {docs === null || !meta ? <Skeleton h={320} style={{ margin: 18 }} /> : (
+              <MemorySphere clusters={clusters} selected={pickedCluster} dark={dark} onPick={openCluster} label={t('vault.graphTitle')} palette={null} />
+            )}
+          </div>
+        </div>
+        {sideActive && (
+          <div className={`vg-side${wide ? ' wide' : ''}`}>
+            <div className="vg-tabs" role="tablist">
+              {sideTabs.map((tb) => (
+                <div key={tb.id} role="tab" aria-selected={tb.id === sideActive.id} className={`vg-tab${tb.id === sideActive.id ? ' on' : ''}`} onClick={() => activateTab(paneOf(tb.id), tb.id)} title={tabTitle(tb)}>
+                  {tb.kind === 'doc' && <span className="vs-dot" style={{ background: DOTS[Math.abs([...tb.rel].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % DOTS.length] }} aria-hidden="true" />}
+                  {tb.kind === 'settings' && <Icon name="settings" size={13} />}
+                  {tb.kind === 'cluster' && <span className="vs-dot" style={{ background: clusters.find((c) => c.key === tb.key)?.color }} aria-hidden="true" />}
+                  {tb.kind === 'file' && <Icon name="doc" size={13} />}
+                  <span className="vg-tab-title">{tabTitle(tb)}</span>
+                  <button className="vg-tab-x" onClick={(e) => { e.stopPropagation(); closeTab(paneOf(tb.id), tb.id); }} aria-label={t('vault.closeTab')}><Icon name="plus" size={12} style={{ transform: 'rotate(45deg)' }} /></button>
+                </div>
+              ))}
+              <span style={{ flex: 1 }} />
+              <button className="vs-tb" onClick={() => setWide((v) => !v)} aria-label={t(wide ? 'vault.narrow' : 'vault.widen')} data-tip={t(wide ? 'vault.narrow' : 'vault.widen')}><Icon name={wide ? 'collapse' : 'external'} size={13} /></button>
+              <button className="vs-tb" onClick={closeAll} aria-label={t('vault.closeSide')} data-tip={t('vault.closeSide')}><Icon name="plus" size={14} style={{ transform: 'rotate(45deg)' }} /></button>
+            </div>
+            <div className="vg-body">
+              {sideActive.kind === 'cluster' ? (() => {
+                const c = clusters.find((x) => x.key === sideActive.key);
+                if (!c) return <p className="vs-msg">{t('vault.noMemoryMatch')}</p>;
+                const all = (docs ?? []).concat(projects ?? []);
+                return (
+                  <div className="vg-cluster">
+                    <p className="vg-cluster-head"><span className="vs-dot" style={{ background: c.color }} />{t('vault.clusterHead', { name: c.name, n: c.ids.length })}</p>
+                    {c.ids.map((rel) => { const d = all.find((x) => x.rel === rel); if (!d) return null; return (
+                      <button key={rel} type="button" className="vg-cluster-item" onClick={() => relOpen(rel)}>
+                        <b>{d.title}</b>{d.excerpt ? <span>{d.excerpt}</span> : d.binary ? <span>{fmtSize(d.size)}</span> : null}
+                      </button>
+                    ); })}
+                  </div>
+                );
+              })() : sideActive.kind === 'file' ? (
+                <FileView ws={ws} rel={sideActive.rel} d={(projects ?? []).find((x) => x.rel === sideActive.rel)} t={t} />
+              ) : sideActive.kind === 'settings' ? (
+                <div className="vg-settings"><ImportCard ws={ws} /></div>
+              ) : sideActive.kind === 'compose' ? (
+                <ComposeView ws={ws} t={t} onSaved={async (rel) => { await loadDocs(); closeTab(paneOf('compose'), 'compose'); openDoc(rel); window.dispatchEvent(new Event('argo:refresh')); }} onCancel={() => closeTab(paneOf('compose'), 'compose')} />
+              ) : (
+                <DocView key={sideActive.rel} ws={ws} rel={sideActive.rel} docs={docs} projects={projects} t={t}
+                  onOpen={(rel) => openDoc(rel)} onGraph={() => openGraph(sideActive.rel)} onChanged={loadDocs}
+                  onDeleted={() => { closeTab(paneOf(sideActive.id), sideActive.id); loadDocs(); }} />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -471,16 +620,43 @@ function splitFolderLabel(name) {
 }
 
 /** 폴더 행 — 옵시디언/VS Code 탐색기: 캐럿 + 이름. 카운트·아이콘·칩 없음. gen이 바뀌면(모두 접기) 접힌다(루트 제외). */
-function Folder({ label, title, open: initialOpen = false, root = false, gen = 0, children }) {
+function Folder({ label, title, open: initialOpen = false, root = false, gen = 0, icon = null, count = null, dot = null, onHover = null, children }) {
   const [open, setOpen] = useState(root || initialOpen);
   useEffect(() => { if (gen > 0 && !root) setOpen(false); }, [gen, root]);
   return (
     <div>
-      <button className="row" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={title ?? label}>
-        <span style={{ display: 'inline-block', width: 10, flex: 'none', textAlign: 'center', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .12s', color: 'var(--fg-3)', fontSize: 9 }}>▸</span>
+      <button className={`row${icon ? ' vs-folder' : ''}`} onClick={() => setOpen((v) => !v)} aria-expanded={open} title={title ?? label}
+        onMouseEnter={onHover ? () => onHover(true) : undefined} onMouseLeave={onHover ? () => onHover(false) : undefined}>
+        {/* 선 쉐브론 — 채운 ▸ 금지(유건 2026-12-08) */}
+        <span aria-hidden="true" style={{ display: 'inline-flex', width: 12, flex: 'none', justifyContent: 'center', transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .12s', color: 'var(--fg-3)' }}><Icon name="chevron" size={12} strokeWidth={2} /></span>
+        {icon && <span className="vs-folder-icon" aria-hidden="true"><Icon name={icon} size={15} /></span>}
         <span style={{ minWidth: 0, flex: 1, fontWeight: root ? 600 : 500, color: 'var(--fg)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{label}</span>
+        {count != null && <span className="vs-count">{count}</span>}
+        {dot && <span className="vs-dot" style={{ background: dot }} aria-hidden="true" />}
       </button>
       {open && <div className="tree-kids">{children}</div>}
+    </div>
+  );
+}
+
+/** 산출물 파일 페이지 — 그림이면 미리보기, 아니면 종류 표지. 받기·새 탭에서 열기는 여기서(목록에서 바로 받지 않는다) */
+function FileView({ ws, rel, d, t }) {
+  const name = rel.split('/').pop();
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const isImg = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext);
+  const url = `/api/companies/${ws}/files?rel=${encodeURIComponent(rel)}`;
+  const [viewing, setViewing] = useState(false); // 앱 웹뷰는 새 탭(target=_blank)·window.open을 무시한다 — 앱에서는 앱 안 보기 창으로 연다
+  return (
+    <div className="vg-file">
+      {viewing && <ArtifactViewer ws={ws} rel={rel} onClose={() => setViewing(false)} />}
+      <p className="vg-file-path">{rel}</p>
+      <div className="vg-file-acts">
+        <a className="vg-pill primary" href={`${url}&download=1`} download onClick={artifactDownload(url, name)}><Icon name="download" size={13} />{t('vault.download')}</a>
+        <a className="vg-pill" href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (isTauriApp()) { e.preventDefault(); setViewing(true); } }}><Icon name="external" size={13} />{t('vault.openNewTab')}</a>
+      </div>
+      <h2 className="vg-file-title">{d?.title ?? name}</h2>
+      <p className="vg-file-meta">{[ext.toUpperCase(), d?.size != null ? fmtSize(d.size) : null, d?.project ?? null].filter(Boolean).join(' · ')}</p>
+      {isImg ? <img className="vg-file-img" src={url} alt={name} /> : <div className="vg-file-icon"><Icon name="doc" size={28} /><span>{ext.toUpperCase()}</span></div>}
     </div>
   );
 }

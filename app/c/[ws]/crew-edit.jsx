@@ -2,7 +2,7 @@
 // 크루 신원 수정 모달 — 이름·역할·팀·러너·모델. 데크 크루 목록을 없애면서(유건 2026-08-21: "영입하면 왼쪽 목록에
 // 생기니 데크 목록은 불필요, 편집은 각 크루 대화창의 '카드'에서") 대화창 카드 패널이 이 모달을 연다.
 import { useEffect, useState } from 'react';
-import { Spinner, useScrollLock, api, imeGuard } from '../../ui';
+import { ORBS, orbOf, Orb, Spinner, useScrollLock, api, imeGuard } from '../../ui';
 import { useLang } from '../../i18n';
 
 /** 크루 신원 수정 — 이름·역할·팀. 슬러그·기록은 유지된다. */
@@ -10,7 +10,7 @@ export function CrewEditModal({ ws, agent, teams: teamsProp = null, onClose, onS
   const { t } = useLang();
   useScrollLock();
   // runner '' = 미지정(자동) — 'claude' 기본값을 박으면 저장 시 자동 크루가 클로드 고정으로 둔갑한다(러너 오표시 계열)
-  const [form, setForm] = useState({ name: agent.name, role: agent.role, team: agent.team || '', model: agent.model || '', runner: agent.runner || '' });
+  const [form, setForm] = useState({ name: agent.name, role: agent.role, team: agent.team || '', model: agent.model || '', runner: agent.runner || '', orb: Number.isInteger(agent.orb) ? agent.orb : '' });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   // 러너 카탈로그 + 로컬 인증 상태 — Claude Code 외에는 각 CLI의 OAuth 로그인(구독)을 빌린다
@@ -80,6 +80,22 @@ export function CrewEditModal({ ws, agent, teams: teamsProp = null, onClose, onS
               {teams.map((tm) => <option key={tm} value={tm} />)}
             </datalist>
           </label>
+          {/* 프로필 원 색 — 기본은 이름으로 정해진 색, 눌러서 바꾼다(유건 2026-12-08 「랜덤으로 생기게 해.(수정도 가능하도록)」) */}
+          <div style={{ display: 'grid', gap: 6 }}>
+            <span className="microlabel">{t('crew.orb')}</span>
+            <div role="radiogroup" aria-label={t('crew.orb')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              {ORBS.map((_, k) => k === 1 ? null : (() => { /* 그라데이션 16(잉크 제외) */
+                const on = (form.orb === '' ? orbOf(form.name || agent.name) : form.orb) === k;
+                return (
+                  <button key={k} type="button" role="radio" aria-checked={on} aria-label={t('crew.orbN', { n: k + 1 })} onClick={() => setForm({ ...form, orb: k })}
+                    style={{ width: 32, height: 32, padding: 0, border: 0, borderRadius: 999, background: 'transparent', cursor: 'pointer', display: 'grid', placeItems: 'center', boxShadow: on ? '0 0 0 2px var(--fg)' : 'none' }}>
+                    <Orb size={28} index={k} />
+                  </button>
+                );
+              })())}
+              {form.orb !== '' && <button type="button" className="btn sm" onClick={() => setForm({ ...form, orb: '' })}>{t('crew.orbAuto')}</button>}
+            </div>
+          </div>
           <label style={{ display: 'grid', gap: 4 }}>
             <span className="microlabel">{t('deck.fieldRunnerHint')}</span>
             <select value={form.runner} style={field} disabled={runners === null}

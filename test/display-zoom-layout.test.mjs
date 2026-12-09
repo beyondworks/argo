@@ -337,7 +337,7 @@ test('compete 헤더·카드 축소 규칙 핀 — wrap·ellipsis·overflowWrap 
   // flexWrap 행 2곳)가 대신 만족시켜 결함 부활 변이에 초록이 된다(회의실 검수 변이 실측과 동족).
   // 라벨은 한 줄 ellipsis(단어별 세로 쌓임 방지), 상태 칩(nowrap)은 wrap으로 아랫줄에.
   assert.match(src,
-    /<div style=\{\{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 \}\}>\s*<span className="microlabel" style=\{\{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' \}\}>\{t\('compete\.header'\)\}/,
+    /<div style=\{\{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 \}\}>\s*<span className="microlabel page-intro" style=\{\{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' \}\}>\{t\('compete\.header'\)\}/,
     '경쟁 헤더 wrap 행 + microlabel ellipsis 구간 변이(표현식 전체 앵커 — 정당한 리팩터면 이 핀을 함께 갱신)');
   // 카드 overflowWrap anywhere — 긴 무공백 토큰(URL·코드 조각)의 카드 내부 가로 스크롤 보정.
   // 넘침은 카드(overflowY:auto)가 가두지만 보정이 조용히 사라지는 것을 막는다. 앵커는 표현식 전체.
@@ -471,7 +471,7 @@ test('mail CC 칩 잠금 핀 — 내부 span ellipsis(하중) + 칩 maxWidth(이
   // 하중은 내부 span(minWidth 0 + ellipsis + nowrap 명시) — flex 컨테이너(버튼)에는 text-overflow가
   // 직접 안 걸린다(분리 검수 실측: span 무력화 시 ellipsis 없는 하드 클립). 버튼 maxWidth 100%는
   // 이중 방어(단독 롤백 무영향 실측), title은 잘린 원문 확인 통로(같은 파일 목록 표 관례).
-  assert.match(src, /className="chip" title=\{a\.name\}\s+style=\{\{ cursor: 'pointer', maxWidth: '100%', minWidth: 0,/,
+  assert.match(src, /className="chip mail-cc" title=\{a\.name\}\s+style=\{\{ cursor: 'pointer', maxWidth: '100%', minWidth: 0,/,
     'CC 칩 상한(이중 방어)·title 제거 변이는 여기서 red');
   assert.match(src, /<span style=\{\{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' \}\}>\{a\.name\}<\/span>/,
     '칩 라벨 맨몸 복원 변이({a.name} 직접 노출)는 여기서 red — 하중 지점(ellipsis + nowrap 명시)');
@@ -669,7 +669,7 @@ test('room 헤더 축소 규칙 핀 — wrap·ellipsis·버튼 세로 자람이 
   // flex 행)가 대신 만족시켜 초록이었다(검수 변이 실측). 이 regex는 wrap 행과 microlabel
   // 한 줄 ellipsis 세트가 room.header 라벨에 직접 붙어 있는지를 본다.
   assert.match(src,
-    /<div style=\{\{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 \}\}>\s*<span className="microlabel" style=\{\{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' \}\}>\{t\('room\.header'\)\}/,
+    /<div style=\{\{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 \}\}>\s*<span className="microlabel page-intro" style=\{\{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' \}\}>\{t\('room\.header'\)\}/, // page-intro = 에이미 룩에서 숨기는 표지(2026-12-08)
     '회의실 헤더 wrap 행 + microlabel ellipsis 구간 변이(표현식 전체 앵커 — 정당한 리팩터면 이 핀을 함께 갱신)');
   // 새 회의·마치기는 입력창 아래 줄 오른쪽의 알약 버튼(2026-09-02 룩 통일 2차) — 헤더 시절과 같은 넘침 처방:
   // 행 wrap + 라벨 줄바꿈·세로 자람(.btn.sm 고정 height 28은 en 2줄 라벨이 알약 밖으로 — 검수 실측 clientH 26 < scrollH 31).
@@ -702,7 +702,8 @@ test('deck grid 열 잠금 sweep — 모든 인라인 display:grid는 minmax(0,�
   const GRID_RE = /display:\s*[^,}]*grid/;
   const grids = styles.filter((s) => GRID_RE.test(s.body));
   // 10 = 11에서 급여 대장 grid(K91 금액 표시 제거)가 빠짐. 잔여 한도 줄은 데크가 아니라 크루 입력줄 게이지로 옮겼다(K92).
-  assert.ok(grids.length >= 10, `grid 인라인 ${grids.length}곳(현재 10) — 수집 워커가 소스와 어긋났는지 확인(빈 수집 = 무효 게이트)`);
+  // 7 = 10에서 데크 위젯 보드(2026-12-08)로 지표 4장 auto-fit 줄·본 계기 열·데크 래퍼 grid가 빠짐 — 열 배치는 board.jsx의 12칸 격자(.board-row, 아래 핀)와 .deck-home(globals.css)이 맡는다.
+  assert.ok(grids.length >= 7, `grid 인라인 ${grids.length}곳(현재 7) — 수집 워커가 소스와 어긋났는지 확인(빈 수집 = 무효 게이트)`);
   for (const g of grids) {
     const colDecls = (g.body.match(/gridTemplateColumns/g) ?? []).length;
     const lockedCols = /gridTemplateColumns:\s*['"`][^'"`]*minmax\(0,/.test(g.body)
@@ -715,28 +716,24 @@ test('deck grid 열 잠금 sweep — 모든 인라인 display:grid는 minmax(0,�
   }
 });
 
-test('deck 2열 접힘 — 컨테이너 쿼리(배율 반영 CSS px)가 미디어쿼리(실 뷰포트)와 같은 창 폭에서 전환된다', () => {
+test('deck 보드 접힘 — 12칸 격자는 열이 잠겨 있고(minmax(0,…)), 접힘은 배율을 아는 컨테이너 쿼리(rem)로 한다', () => {
+  // 2026-12-08: 데크가 위젯 보드(에이미 보드 이식)로 바뀌어 옛 .deck-grid 2열 핀을 같은 불변 조건으로 옮겼다.
+  //  ① 자식 min-content가 트랙을 부풀려 이웃 열 위로 겹치지 않게 — 12칸이 minmax(0, 1fr)
+  //  ② 배율 2에서도 접히게 — 컨테이너 쿼리 임계는 rem(px면 WebKit이 배율 곱한 폭으로 비교해 안 접힌다)
   const css = sources.get('app/globals.css');
   const page = sources.get('app/c/[ws]/page.jsx');
-  assert.match(page, /<div className="deck-page"/, '데크 래퍼에 컨테이너 클래스 deck-page가 있어야 한다');
-  assert.match(css, /\.deck-page\s*\{[^}]*container:\s*deck\s*\/\s*inline-size/, '.deck-page가 이름 있는(deck) inline-size 컨테이너여야 한다 — 무명이면 다른 컨테이너가 생길 때 .deck-grid가 엉뚱한 조상에 붙는다(검수 L-2)');
-  // rem 고정 — px면 WebKit이 auto 폭 컨테이너를 배율 곱한 폭으로 비교해 배율 2에서 안 접힌다(실측, globals 주석).
-  // 값은 16px 루트 기준 px로 환산해 아래 산식과 대조한다(rem 상수는 정규식이 잡는 유일한 단위 — px 복원은 여기서 red).
-  const cqRem = css.match(/@container\s+deck\s*\(max-width:\s*(\d+(?:\.\d+)?)rem\)\s*\{\s*\.deck-grid\s*\{\s*grid-template-columns:\s*1fr;?\s*\}\s*\}/);
-  const cq = cqRem && [cqRem[0], String(Number(cqRem[1]) * 16)];
-  const mq = css.match(/@media\s*\(max-width:\s*(\d+)px\)\s*\{\s*\.deck-grid\s*\{\s*grid-template-columns:\s*1fr;?\s*\}\s*\}/);
-  assert.ok(cq && mq, `.deck-grid 접힘 규칙 — 컨테이너 쿼리(rem 임계) ${!!cq}, 미디어쿼리 ${!!mq} 둘 다 있어야 한다(미디어쿼리 제거는 배율 1 종전 동작 변경, px 임계는 WebKit 배율 2 미매칭)`);
-  // 값 불변식 — 컨테이너 임계 = 2열이 겹침 없이 들어가는 최소 본문 폭 = 지표 auto-fit 최소폭 + gap + 레일 폭.
-  // 미디어 임계(1100 = 본문 808)보다 낮아야 배율 1·1.5의 종전 2열이 그대로다(높이면 1.5×1440에서 접혀 회귀).
-  const minCard = Number(page.match(/repeat\(auto-fit, minmax\(min\((\d+)px, 100%\), 1fr\)\)/)[1]);
-  const deck = css.match(/\.deck-grid\s*\{[^}]*grid-template-columns:\s*1fr\s+minmax\(0,\s*(\d+)px\)[^}]*gap:\s*(\d+)px/);
-  assert.ok(deck, '.deck-grid 2열 규칙(1fr + minmax(0, Npx) 레일, gap)이 있어야 한다');
-  const expect = minCard + Number(deck[2]) + Number(deck[1]);
-  assert.equal(Number(cq[1]), expect, `컨테이너 임계 ${cq[1]} ≠ 지표 최소 ${minCard} + gap ${deck[2]} + 레일 ${deck[1]} = ${expect}`);
-  const side = Number(css.match(/\.shell\s*\{[^}]*grid-template-columns:\s*(\d+)px/)[1]);
-  const pad = Number(css.match(/\.content\s*\{\s*padding:\s*\d+px\s+(\d+)px/)[1]);
-  assert.ok(Number(cq[1]) < Number(mq[1]) - side - 2 * pad, `컨테이너 임계 ${cq[1]}는 미디어 임계의 본문 폭 ${Number(mq[1]) - side - 2 * pad}보다 낮아야 배율 1·1.5 종전 레이아웃이 보존된다`);
+  assert.match(page, /<div className="deck-page[ "]/, '데크 래퍼에 컨테이너 클래스 deck-page가 있어야 한다');
+  assert.match(page, /<Board rows=\{boardRows\}/, '데크 본문은 위젯 보드로 그린다');
+  assert.match(css, /\.board\s*\{[^}]*container-type:\s*inline-size/, '.board가 inline-size 컨테이너여야 접힘 쿼리가 판 폭을 본다');
+  assert.match(css, /\.board-row\s*\{[^}]*grid-template-columns:\s*repeat\(12,\s*minmax\(0,\s*1fr\)\)/, '12칸 격자 열 잠금(minmax(0, 1fr))');
+  const two = css.match(/@container\s*\(max-width:\s*(\d+(?:\.\d+)?)rem\)\s*\{\s*\.board-row\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  const one = css.match(/@container\s*\(max-width:\s*(\d+(?:\.\d+)?)rem\)\s*\{\s*\.board-row\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.ok(two && one, `보드 접힘 쿼리(rem) — 2열 ${!!two}, 1열 ${!!one}`);
+  assert.equal(Number(two[1]) * 16, 640, '2열 경계 640px(오른쪽 열이 붙은 1512 창의 판 760px에서 3열 유지 — 에이미 실제 화면과 같음)');
+  assert.equal(Number(one[1]) * 16, 480, '1열 경계 480px(에이미 홈 보드와 같음)');
+  assert.doesNotMatch(css, /@container\s*\(max-width:\s*\d+px\)\s*\{\s*\.board/, 'px 임계 복원은 WebKit 배율 2에서 안 접힌다');
 });
+
 
 /* ── 인접 핀: 데크 계기판(Dial) 바늘 — svg 내부 요소의 px transform-origin 금지 ─────────
    유건 제보(2026-09-02 스크린샷): 표시 배율에서 바늘의 회전 중심이 중앙 점을 벗어난다. 재현

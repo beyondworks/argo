@@ -103,11 +103,19 @@ export async function readUsageSummary(wsId, billedMap) {
   // uncounted = 청구되는데 금액을 모르는 턴(CLI 러너·네이티브 엔진은 costUsd: null) — 추정하지 않고 개수만 센다(D4).
   const agg = () => ({ turns: 0, input: 0, output: 0, cacheRead: 0, cacheCreate: 0, costUsd: 0, hasCost: false, subTurns: 0, uncounted: 0 });
   const sum = { today: agg(), month: agg(), total: agg() };
+  // 오늘 러너별 — 데크 「오늘 사용량」이 한도 없는 러너(API 키)도 러너 로고 목록으로 보인다(유건 2026-12-08 「여러 모델 썼으면 어떻게 띄울거야?」). 더하기만 하는 필드
+  const byRunner = {};
   for (const r of rows) {
     const keys = ['total'];
     const day = localDay(r.ts);
     if (day.startsWith(month)) keys.push('month');
     if (day === today) keys.push('today');
+    if (day === today && r.runner) {
+      const b = (byRunner[r.runner] ??= { turns: 0, tokens: 0, costUsd: 0, hasCost: false, subTurns: 0 });
+      b.turns += 1; b.tokens += (r.input ?? 0) + (r.output ?? 0);
+      if (!rowBilled(r, billedMap)) b.subTurns += 1;
+      else if (typeof r.costUsd === 'number') { b.costUsd += r.costUsd; b.hasCost = true; }
+    }
     for (const key of keys) {
       const s = sum[key];
       s.turns += 1;
@@ -126,7 +134,7 @@ export async function readUsageSummary(wsId, billedMap) {
     // 효율 ② — 분모는 금액이 잡힌 청구 턴만(구독·미집계 턴이 섞이면 낮게 보이던 K41). hasCost면 분모 ≥ 1.
     costPerTurn: s.hasCost ? s.costUsd / (s.turns - s.subTurns - s.uncounted) : null,
   });
-  return { today: enrich(sum.today), month: enrich(sum.month), total: enrich(sum.total) };
+  return { today: { ...enrich(sum.today), byRunner }, month: enrich(sum.month), total: enrich(sum.total) };
 }
 
 /** 크루 1명의 누적 통계 — 카드 패널 "상세 정보"의 원천. */

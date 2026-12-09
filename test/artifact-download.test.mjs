@@ -48,6 +48,9 @@ test('배선: 채팅 칩·프리뷰(공용 모듈)·기억 페이지·설정 리
   const room = await at('app/c/[ws]/room/page.jsx');
   const vault = await at('app/c/[ws]/vault/page.jsx');
   const settings = await at('app/c/[ws]/settings/page.jsx');
+  // 옵시디언 가져오기 카드는 설정·기억 화면이 함께 쓰는 공용 모듈로 옮겼다(유건 2026-12-09 「볼트 가져오기도 이 쪽에 있으면 좋지」) — 리포트 링크는 그 한 곳에 산다
+  const importCard = await at('app/c/[ws]/import-card.jsx');
+  for (const [name, src] of [['settings', settings], ['vault', vault]]) assert.match(src, /import \{[^}]*\bImportCard\b[^}]*\} from '\.\.\/import-card';/, `${name}: 공용 가져오기 카드를 임포트(사본 금지)`);
   assert.equal((chips.match(/artifactDownload\(/g) ?? []).length, 3, '공용 칩: 칩(미리볼 수 없는 형식) + 프리뷰 노트 + 보기 창 저장 버튼');
   // 칩 클릭 = 열기(유건 2026-09-17: 다운로드만 되고 열리지 않았다) — 미리볼 수 있는 형식은 앱 안 보기 창, 닫기·ESC·바깥 클릭
   assert.match(chips, /previewKind\(rel\) !== 'none' \? \(e\) => \{ e\.preventDefault\(\); setViewing\(rel\); \}/, '미리볼 수 있는 칩은 보기 창');
@@ -56,11 +59,14 @@ test('배선: 채팅 칩·프리뷰(공용 모듈)·기억 페이지·설정 리
     assert.match(src, /import \{ ArtifactChips \} from '(\.\.\/)+artifact-chips';/, `${name}: 공용 칩을 임포트해야 헬퍼를 지난다(사본 금지)`);
     assert.equal((src.match(/artifactDownload\(/g) ?? []).length, 0, `${name}: 페이지 안 직접 호출 0 — 있으면 공용 모듈과 열람 계약이 갈린다`);
   }
-  // 3 = 산출물 파일 행 + 뷰어 MD 버튼 + 오피스 내보내기(docx·xlsx·csv는 한 map이라 호출부 1곳, 2026-08-21)
-  assert.equal((vault.match(/artifactDownload\(/g) ?? []).length, 3, '기억: 산출물 행 + 뷰어 MD + 오피스 내보내기');
-  assert.equal((settings.match(/artifactDownload\(/g) ?? []).length, 1, '임포트 리포트 링크');
+  // 4 = 산출물 파일 행 + 뷰어 MD 버튼 + 오피스 내보내기(docx·xlsx·csv는 한 map이라 호출부 1곳, 2026-08-21)
+  //   + 산출물 파일 페이지(FileView)의 받기 버튼(유건 2026-12-09 「산출물 누르면 페이지 열리고 페이지에서 다운로드 받을 수 있게」)
+  assert.equal((vault.match(/artifactDownload\(/g) ?? []).length, 4, '기억: 산출물 행 + 뷰어 MD + 오피스 내보내기 + 파일 페이지 받기');
+  assert.match(vault, /function FileView[\s\S]*?href=\{`\$\{url\}&download=1`\} download onClick=\{artifactDownload\(url, name\)\}/, '파일 페이지 받기 버튼도 헬퍼를 지나고 href는 서버 강제 다운로드 폴백');
+  assert.equal((importCard.match(/artifactDownload\(/g) ?? []).length, 1, '임포트 리포트 링크(공용 가져오기 카드)');
+  assert.equal((settings.match(/artifactDownload\(/g) ?? []).length, 0, '설정 페이지 안 직접 호출 0 — 가져오기 카드 사본이 생기면 열람 계약이 갈린다');
   // 브라우저 폴백 — 같은 앵커의 href가 서버 강제 다운로드(&download=1)도 함께 탄다
-  for (const [name, src, n] of [['chips', chips, 2], ['vault', vault, 1], ['settings', settings, 1]]) {
+  for (const [name, src, n] of [['chips', chips, 2], ['vault', vault, 1], ['importCard', importCard, 1]]) {
     assert.ok((src.match(/&download=1/g) ?? []).length >= n, `${name}: href 브라우저 폴백`);
   }
 });
