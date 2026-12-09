@@ -522,6 +522,10 @@ function Shell({ children, params }) {
         <Link href={L(`/c/${ws}/status`)} onClick={navClick(`/c/${ws}/status`)} className={`nav-item side-pending${pathname.endsWith('/status') ? ' active' : ''}`}>
           <Icon name="gauge" size={15} /><span style={{ flex: 1 }}>{t('nav.status')}</span>
         </Link>
+        {/* 가운데만 스크롤 — 위(조직명·결재 대기·업무 현황)와 아래(휴지통·설정)는 고정, 사이에 연한 구분선, 목록 끝은 살짝 흐리게(유건 2026-12-09).
+            다른 테마는 .side-scroll이 display: contents라 지금과 같다 */}
+        <div className="side-divider" aria-hidden="true" />
+        <div className="side-scroll">
         {/* 회사 메뉴 — 다른 테마는 사이드바에, 에이미 룩은 왼쪽 레일(.look-rail)에 그린다(유건 2026-12-08 「왼쪽 레일에는 데크, 회의실, 경쟁시안 등등 현재 메뉴 넣고, 패널에 에이전트 목록 넣으면」).
             두 자리가 같은 목록(navMenu)을 쓰고, 어느 쪽을 보일지는 CSS(app/aimee-look.css)만 정한다. */}
         <div className="side-nav">
@@ -718,6 +722,8 @@ function Shell({ children, params }) {
         >
           <Icon name="plus" size={15} /> {t('nav.hire')}
         </Link>
+        </div>
+        <div className="side-divider" aria-hidden="true" />
 
         {/* 피드백 — 인앱 모달로 작성 후 서버가 Supabase에 저장(브라우저 안 열림). 클라우드(로그인) 모드에서만. */}
         {me?.authOn && (

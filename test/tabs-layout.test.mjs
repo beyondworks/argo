@@ -35,9 +35,12 @@ test('설정 — 카드 20개가 정확히 한 탭에만, 순서는 작은 카�
   const src = await load('../app/c/[ws]/settings/page.jsx');
   const ids = ['general', 'ai', 'connections', 'connectors', 'secrets', 'devices', 'danger']; // 커넥터·비밀 값 탭(유건 2026-12-09 「설정에 '비밀 값', '커넥터' 추가하고 Aimee랑 똑같이」)
   assert.match(src, /const SETTINGS_TABS = \['general', 'ai', 'connections', 'connectors', 'secrets', 'devices', 'danger'\];/);
-  assert.match(src, /useRememberedTab\('argo-settings-tab', SETTINGS_TABS, 'general', wantTab\)/, '마지막 탭 기억 + 딥링크');
+  // 주소에 탭이 없으면 늘 일반부터(유건 2026-12-09) — 마지막 탭 기억 대신 'general'. 딥링크(?tab=·?ai=)는 그대로
+  assert.match(src, /useRememberedTab\('argo-settings-tab', SETTINGS_TABS, 'general', wantTab \|\| 'general'\)/, '딥링크 또는 일반');
   assert.match(src, /const wantTab = sp\.get\('ai'\) \? 'ai' : sp\.get\('tab'\);/, '?ai= 딥링크는 AI 탭, ?tab=은 그 탭');
-  assert.doesNotMatch(src, /scrollIntoView/, '스크롤 딥링크 잔재 없음(탭 활성화로 대체)');
+  // 스크롤 딥링크는 탭 활성화로 대체했다. 남은 하나는 #해시(사이드바 「휴지통」 → ?tab=devices#trash)로 지정한 카드로만 내려가는 것 — 탭을 먼저 바꾼 뒤(유건 2026-12-09)
+  assert.equal((src.match(/scrollIntoView/g) ?? []).length, 1, '스크롤 딥링크는 해시 지정 카드 하나뿐');
+  assert.match(src, /window\.location\.hash\.slice\(1\)[\s\S]{0,200}document\.getElementById\(id\)[\s\S]{0,60}scrollIntoView/, '해시로 지정한 카드로만 내려간다');
   const p = panes(src, ids);
   const cards = {
     general: ["onSubmit={saveName}", "t('settings.spec')", '<LanguageCard />', '<CrewLanguageCard', '<ZoomCard />', '<FullAutoCard', '<ThemeCard />', '<LocalAssetImport'],

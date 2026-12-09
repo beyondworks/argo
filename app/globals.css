@@ -3098,3 +3098,7 @@ img.conn-logo.app-tile { object-fit: cover; }
 @media (hover: hover) { .wb-chip:hover { background: var(--card-2); } } .wb-chip:active { background: var(--card-2); }
 .clamp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ws-approvals .insight-title { font-size: 14px; }
+
+/* 사이드바 가운데 스크롤 상자 — 기본은 없는 것과 같다(다른 테마 회귀 0). 에이미 룩만 app/aimee-look.css가 켠다 */
+.side-scroll { display: contents; }
+.side-divider { display: none; }

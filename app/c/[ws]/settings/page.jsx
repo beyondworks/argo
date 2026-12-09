@@ -61,7 +61,8 @@ function Settings({ params }) {
   const wantTab = sp.get('ai') ? 'ai' : sp.get('tab');
   const { theme: curTheme } = useTheme();
   const glassLook = String(curTheme ?? '').startsWith('aimee'); // 에이미 룩에서만 러너를 연결됨·미연결로 묶는다
-  const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab);
+  // 주소에 탭이 없으면 늘 「일반」부터(유건 2026-12-09 「설정 페이지로 이동하면 '일반'부터 보여야하는데 항상 기기데이터부터 열리네」) — 마지막 탭 기억은 쓰지 않는다
+  const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab || 'general');
   useEffect(() => { window.dispatchEvent(new CustomEvent('argo:settings-tab', { detail: tab })); }, [tab]);
   // 이미 설정 화면에 있을 때 주소의 탭이 바뀌면(사이드바 「휴지통」 → ?tab=devices#trash) 그 탭으로 옮긴다 — 전에는 처음 열 때만 읽어 탭이 그대로였다(유건 2026-12-09 「휴지통 누르면 이동이 안 됨」)
   useEffect(() => { if (wantTab && SETTINGS_TABS.includes(wantTab)) setTab(wantTab); }, [wantTab]);
