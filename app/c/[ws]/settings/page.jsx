@@ -64,7 +64,7 @@ function Settings({ params }) {
   const [tab, setTab] = useRememberedTab('argo-settings-tab', SETTINGS_TABS, 'general', wantTab);
   useEffect(() => { window.dispatchEvent(new CustomEvent('argo:settings-tab', { detail: tab })); }, [tab]);
   // 이미 설정 화면에 있을 때 주소의 탭이 바뀌면(사이드바 「휴지통」 → ?tab=devices#trash) 그 탭으로 옮긴다 — 전에는 처음 열 때만 읽어 탭이 그대로였다(유건 2026-12-09 「휴지통 누르면 이동이 안 됨」)
-  useEffect(() => { if (wantTab && SETTINGS_TABS.includes(wantTab)) setTab(wantTab); }, [wantTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (wantTab && SETTINGS_TABS.includes(wantTab)) setTab(wantTab); }, [wantTab]);
   // #trash 같은 자리 표지 — 탭 내용이 그려진 뒤 그 카드로 내린다(Next 링크의 해시 이동은 카드가 아직 없으면 놓친다)
   useEffect(() => {
     const go = () => { const id = window.location.hash.slice(1); if (!id) return; let n = 0; const tick = () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (n++ < 20) setTimeout(tick, 100); }; tick(); };
