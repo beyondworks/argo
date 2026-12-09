@@ -56,6 +56,13 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const { t } = useLang();
   const [i, setI] = useState(0); // 훅은 이른 반환보다 먼저
   const track = useRef(null);
+  // 연결된 러너 — 쓴 것이 없어도 한 장씩 보인다(유건 2026-12-09 「연결된 러너들 다 보여야 한다고」). AI 연결에서 바꾸면 argo:runners로 다시 읽는다
+  const [conn, setConn] = useState(null);
+  useEffect(() => {
+    const load = () => api(`/api/companies/${ws}/keys`).then((d) => setConn(Object.entries(d.runners ?? {}).filter(([, v]) => v?.company?.connected && !v?.retired).map(([id, v]) => ({ id, type: v.company.type ?? '' })))).catch(() => setConn([]));
+    load(); window.addEventListener('argo:runners', load);
+    return () => window.removeEventListener('argo:runners', load);
+  }, [ws]);
   if (limits === undefined) return ( // 회사 정보를 불러오는 중 — 「러너를 연결하면…」 거짓 안내 대신 링 자리
     <WCard icon="pulse" tone="usage" title={t('home.usage')}><div className="wusage"><Skeleton h={140} w={140} style={{ borderRadius: 999 }} /></div></WCard>
   );
@@ -63,9 +70,17 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const by = usage?.today?.byRunner ?? {};
   const sub = (limits ?? []).filter((l) => l?.windows?.length).sort((a, b) => peak(b) - peak(a))
     .map((l) => ({ runner: l.runner, sub: true, left: Math.max(0, 100 - peak(l)), windows: [...l.windows].sort((x, y) => x.mins - y.mins) }));
-  const api = Object.entries(by).filter(([id, v]) => !sub.some((c) => c.runner === id) && v.subTurns < v.turns).sort((x, y) => y[1].tokens - x[1].tokens)
-    .map(([id, v]) => ({ runner: id, sub: false, tokens: v.tokens, cost: v.hasCost ? v.costUsd : null }));
-  const list = [...sub, ...api];
+  // 한도가 없는 러너 — 연결된 러너(API 키면 금액, 로그인이면 한도 모름) + 연결 목록에 없지만 오늘 청구된 러너
+  const order = ['claude', 'codex', 'gemini', 'antigravity', 'glm', 'kimi', 'deepseek', 'openrouter', 'grok'];
+  const rank = (id) => { const n = order.indexOf(id); return n < 0 ? order.length : n; };
+  const rest = new Map();
+  for (const c of conn ?? []) if (!sub.some((x) => x.runner === c.id)) rest.set(c.id, c.type);
+  for (const [id, v] of Object.entries(by)) if (!sub.some((x) => x.runner === id) && !rest.has(id) && v.subTurns < v.turns) rest.set(id, 'apikey');
+  const others = [...rest.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([id, type]) => {
+    const v = by[id];
+    return { runner: id, sub: false, key: type === 'apikey' || type === '', tokens: v?.tokens ?? 0, cost: v?.hasCost ? v.costUsd : type === 'apikey' ? 0 : null };
+  });
+  const list = [...sub, ...others];
   const k = Math.min(i, Math.max(0, list.length - 1));
   const r = 64, c = 2 * Math.PI * r;
   const name = (id) => RUNNER_LABELS[id] ?? id;
@@ -87,17 +102,17 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
     const tone = x.sub ? (left <= 5 ? 'danger' : left <= 15 ? 'warn' : 'ink') : 'ink'; // 의미색은 한도에 닿을 때만(규칙 5-7)
     return (
       <div key={x.runner} className="wu-slide" role="group" aria-roledescription="slide" aria-label={name(x.runner)}>
-        <svg viewBox="0 0 160 160" className="wu-ring" role="img" aria-label={`${name(x.runner)} ${x.sub ? t('home.usageLeftOf', { n: left }) : money(x)}`}>
+        <svg viewBox="0 0 160 160" className="wu-ring" role="img" aria-label={`${name(x.runner)} ${x.sub ? t('home.usageLeftOf', { n: left }) : x.key ? money(x) : fmtTokens(x.tokens)}`}>
           <circle cx="80" cy="80" r={r} className="wring-track" />
           {x.sub && left > 0 && <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, left)) / 100} ${c}`} transform="rotate(-90 80 80)" />}
-          <text x="80" y="74" className="wu-num" dominantBaseline="central" textAnchor="middle">{x.sub ? `${left}%` : money(x)}</text>
-          <text x="80" y="106" className="wu-unit" dominantBaseline="central" textAnchor="middle">{x.sub ? t('home.usageLeft') : t('home.usageToday')}</text>
+          <text x="80" y="74" className="wu-num" dominantBaseline="central" textAnchor="middle">{x.sub ? `${left}%` : x.key ? money(x) : fmtTokens(x.tokens)}</text>
+          <text x="80" y="106" className="wu-unit" dominantBaseline="central" textAnchor="middle">{x.sub ? t('home.usageLeft') : x.key ? t('home.usageToday') : t('home.usageTokensToday')}</text>
         </svg>
         <div className="wu-info">
           <div className="wu-who">
             {RUNNER_LOGO_SVG[x.runner] ? <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[x.runner] }} /> : null}
             <b>{name(x.runner)}</b>
-            <span className="chip wusage-sub">{x.sub ? t('home.sub') : t('home.api')}</span>
+            <span className="chip wusage-sub">{x.sub ? t('home.sub') : x.key ? t('home.api') : t('home.login')}</span>
           </div>
           {x.sub ? x.windows.map((w) => (
             <div key={w.mins} className="wu-win">
@@ -105,9 +120,12 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
               <span className="wu-bar" aria-hidden="true"><span className={w.pct >= 95 ? 'danger' : w.pct >= 85 ? 'warn' : ''} style={{ width: `${Math.min(100, w.pct)}%` }} /></span>
               {w.resetsInMs != null && <span className="wu-reset">{t('home.resetIn', { t: dur(w.resetsInMs) })}</span>}
             </div>
-          )) : (<>
+          )) : x.key ? (<>
             <div className="wu-line"><span className="wu-k">{t('home.usageTokens')}</span><span className="wu-v">{fmtTokens(x.tokens)}</span></div>
             <div className="wu-line"><span className="wu-k">{t('home.usageCost')}</span><span className="wu-v">{x.cost != null ? money(x) : t('home.usageNoCost')}</span></div>
+          </>) : (<>
+            <div className="wu-line"><span className="wu-k">{t('home.usageTokens')}</span><span className="wu-v">{fmtTokens(x.tokens)}</span></div>
+            <p className="wu-note">{t('home.limitUnknown')}</p>
           </>)}
         </div>
       </div>

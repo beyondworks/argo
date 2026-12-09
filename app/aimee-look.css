@@ -1706,10 +1706,7 @@
 .task-row { position: relative; }
 .task-row .wrow-main { flex: 1; }
 .task-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.task-acts .icon-pill, .task-acts .pill-btn { opacity: 0; transition: opacity 120ms; }
-.task-row:focus-within .task-acts > *, .task-acts .todo-due { opacity: 1; }
-@media (hover: hover) { .task-row:hover .task-acts > * { opacity: 1; } }
-@media (hover: none) { .task-acts > * { opacity: 1 !important; } }
+
 .task-acts .icon-pill { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; color: var(--fg-2); cursor: pointer; }
 @media (hover: hover) { .task-acts .icon-pill:hover { background: var(--g-hover, var(--card-2)); color: var(--fg); } }
 .task-acts .icon-pill:active { background: var(--g-hover, var(--card-2)); }
@@ -1723,3 +1720,11 @@
 .task-row.is-done .wrow-title { color: var(--fg-3); text-decoration: line-through; }
 .task-undo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 2px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--g-hover, var(--card-2)); font-size: 12.5px; color: var(--fg-2); }
 .task-undo .pill-btn { background: var(--card); }
+/* 수정·삭제 아이콘은 줄에 올렸을 때(키보드로 들어왔을 때)만 — all: unset 뒤에 둬야 숨김이 남는다(유건 2026-12-09 「마우스 올렸을 때에만」). 맡기기는 늘 보인다 */
+.task-acts > .icon-pill { opacity: 0; transition: opacity 120ms; }
+.task-row:focus-within .task-acts > .icon-pill { opacity: 1; }
+@media (hover: hover) { .task-row:hover .task-acts > .icon-pill { opacity: 1; } }
+@media (hover: none) { .task-acts > .icon-pill { opacity: 1; } }
+/* 입력칸의 「+」를 아래 줄 내용(체크 원·글)의 왼쪽 끝에 맞춘다 — 칸 바탕은 줄의 올렸을 때 바탕처럼 양옆으로 8px 나간다 */
+:root[data-theme^='aimee'] .wadd.wide { margin-left: -8px; margin-right: -8px; padding-left: 10px; }
+.wu-note { margin: 0; font-size: 12px; color: var(--fg-3); line-height: 1.45; text-wrap: pretty; word-break: keep-all; }
