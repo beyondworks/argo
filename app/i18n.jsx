@@ -1822,7 +1822,7 @@ const DICT = {
   'crew.orb': ['프로필 색', 'Profile color'],
   'crew.orbN': ['{n}번 색', 'Color {n}'],
   'crew.orbAuto': ['자동', 'Auto'],
-  'home.memoryCount': ['{n}건', '{n}'],
+  'home.memoryChip': ['{n}건', '{n}'],
   'home.open': ['열기', 'Open'],
   'home.mailPending': ['보낼 차례를 기다리는 쪽지', 'waiting to send'],
   'home.mailFailed': ['실패 {n}', '{n} failed'],

@@ -678,6 +678,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     try {
       const r = await api(`/api/companies/${ws}/session-msg`, { room: slug, to: target.to, message: target.message });
       if (r.line) setThread((cur) => [...(cur ?? []), r.line]); // B의 답은 폴링이 카드로 가져온다
+      return true;
     } catch (err) {
       setInput(raw); // 보낸 글을 잃지 않게 입력창으로 되돌린다
       const code = err?.data?.code;
@@ -701,9 +702,10 @@ export default function CrewChat({ params, embedded = false, onClose }) {
     const attachments = att;
     histIdx.current = -1; // 히스토리로 불러온 지시를 전송했으면 탐색 위치 초기화
     // `@다른크루 내용` = 세션 메시지 — 이 크루의 턴은 만들지 않으므로 답변 중이어도 대기열을 거치지 않는다(첨부는 아직 싣지 않는다)
-    const target = !attachments.length ? parseSessionTarget(message, crewList, slug) : null;
+    // 인용을 붙였어도 받는 크루는 사람이 친 말(typed)의 맨 앞 @로 가린다 — 합친 글은 인용 머리줄이 앞이라 @를 못 찾았다(독립 검수 낮음). 인용은 뒤에 붙여 함께 보낸다
+    const target = !attachments.length ? parseSessionTarget(typed, crewList, slug) : null;
     if (target?.ambiguous) { setError(t('chat.session.err.AMBIGUOUS', { name: target.name })); return; } // 이름이 겹친다 — 입력은 그대로 두고 slug로 고르게
-    if (target) { setInput(''); await sendSessionMsg(target, message); return; }
+    if (target) { setInput(''); const ok = await sendSessionMsg(quoted ? { ...target, message: `${target.message}\n\n${quoted}` } : target, typed); if (ok && quoted) setAnnotItems([]); return; } // 실패하면 인용 칩은 그대로 남는다
     setInput(''); setAtt([]); if (quoted) setAnnotItems([]);
     if (!attachments.length && isStopCommand(message)) {
       setQueueHeld(true);

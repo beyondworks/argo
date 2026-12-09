@@ -21,8 +21,10 @@ export function nativeErrorCode(e) {
   return 'confirm_invalid';
 }
 
-/** 앱이 서명한다 — 사람이 취소하면 null, 그 밖의 실패는 code를 단 Error */
-export async function nativeSign(ws, nonce, invoke) {
+/** 앱이 서명한다 — 사람이 취소하면 null, 그 밖의 실패는 code를 단 Error.
+    inApp=false — 앱이 띄운 서버를 브라우저 탭으로 연 경우: 서버는 native를 주지만 서명할 앱이 없다. invoke를 부르지 않고 confirm_app_only로 멈춘다 */
+export async function nativeSign(ws, nonce, invoke, inApp = true) {
+  if (!inApp) throw Object.assign(new Error('confirm_app_only'), { code: 'confirm_app_only' });
   try {
     return String(await invoke('mail_confirm', { req: { ws, nonce } }));
   } catch (e) {
@@ -38,6 +40,7 @@ const SERVER_TEXT = new Set(['confirm_required', 'confirm_invalid', 'confirm_use
 /** 오류 → 화면 문구. 서버 문구가 있는 코드는 그 문구, 앱 쪽 확인 실패는 고정 문구, 나머지는 fallback 키 */
 export function confirmErrorText(e, L, fallbackKey) {
   if (e?.code === 'confirm_unavailable') return L('email.confirmUnavailable');
+  if (e?.code === 'confirm_app_only') return L('email.confirmAppOnly');
   if (SERVER_TEXT.has(e?.code) && e?.serverMessage) return e.serverMessage;
   if (e?.code === 'confirm_expired' || e?.code === 'confirm_used' || e?.code === 'confirm_mismatch') return L('email.confirmAgain');
   return L(fallbackKey);

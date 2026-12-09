@@ -165,7 +165,7 @@ export function MemoryWidget({ ws, count, learned, memories }) {
   const { t, lang } = useLang();
   return (
     <WCard icon="memory" tone="memory" title={t('deck.memory')}
-      aside={<Link href={`/c/${ws}/vault`} className="chip wlink">{t('home.memoryCount', { n: count ?? 0 })} <Icon name="arrow" size={11} /></Link>}>
+      aside={<Link href={`/c/${ws}/vault`} className="chip wlink">{t('home.memoryChip', { n: count ?? 0 })} <Icon name="arrow" size={11} /></Link>}>
       {learned > 0 && <p className="wnote">{t('deck.learnedTopics', { n: learned })}</p>}
       {memories?.length ? (
         <ul className="wlist">

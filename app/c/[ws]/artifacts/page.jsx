@@ -7,7 +7,8 @@ import { use, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Icon, Skeleton, api, timeAgo } from '../../../ui';
+import { Icon, Skeleton, api, timeAgo, artifactDownload } from '../../../ui';
+import { ArtifactViewer } from '../artifact-chips';
 import { useLang } from '../../../i18n';
 import { KIND_ICON, kindOf, readFilter, applyFilter, fileUrl, fmtSize } from './model.mjs';
 
@@ -23,6 +24,7 @@ export default function ArtifactsPage({ params }) {
   const [q, setQ] = useState('');
   const [view, setView] = useState('grid');
   const [open, setOpen] = useState(null); // 크게 보는 그림
+  const [doc, setDoc] = useState(null); // 그림 밖 파일 보기 창(rel) — 앱 웹뷰는 window.open·파일 주소 이동을 막으므로 새 창 대신 앱 안 창으로 연다
 
   useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (v === 'list' || v === 'grid') setView(v); } catch { /* 기본 격자 */ } }, []);
   const pickView = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* 이번 화면만 */ } };
@@ -71,14 +73,14 @@ export default function ArtifactsPage({ params }) {
         <div className="art-grid">
           {list.map((it) => { const k = kindOf(it); return (
             <div key={it.rel} className="art-card">
-              <button type="button" className="art-thumb" onClick={() => (k === 'image' ? setOpen(it) : window.open(fileUrl(ws, it.rel), '_blank', 'noopener'))} aria-label={`${t('art.open')} · ${it.name}`}>
+              <button type="button" className="art-thumb" onClick={() => (k === 'image' ? setOpen(it) : setDoc(it.rel))} aria-label={`${t('art.open')} · ${it.name}`}>
                 {k === 'image' ? <img src={fileUrl(ws, it.rel)} alt="" loading="lazy" /> : <span className="art-thumb-icon"><Icon name={KIND_ICON[k]} size={22} /><span className="art-ext">{(it.ext || it.name.split('.').pop() || '').toUpperCase()}</span></span>}
               </button>
               <div className="art-name" title={it.name}>{it.name}</div>
               <div className="art-meta">{[srcLabel(it), when(it)].filter(Boolean).join(' · ')}</div>
               <div className="art-acts">
                 {it.slug && <Link href={`/c/${ws}/crew/${it.slug}`} className="art-act" aria-label={t('art.toChat')} data-tip={t('art.toChat')}><Icon name="external" size={13} /></Link>}
-                <a href={fileUrl(ws, it.rel, true)} className="art-act" aria-label={t('art.download')} data-tip={t('art.download')}><Icon name="download" size={13} /></a>
+                <a href={fileUrl(ws, it.rel, true)} download={it.name} onClick={artifactDownload(fileUrl(ws, it.rel), it.name)} className="art-act" aria-label={t('art.download')} data-tip={t('art.download')}><Icon name="download" size={13} /></a>
               </div>
             </div>
           ); })}
@@ -88,13 +90,13 @@ export default function ArtifactsPage({ params }) {
           <div className="art-row head" role="row"><span>{t('art.col.name')}</span><span>{t('art.col.kind')}</span><span>{t('art.col.src')}</span><span>{t('art.col.date')}</span><span>{t('art.col.size')}</span><span /></div>
           {list.map((it) => { const k = kindOf(it); return (
             <div key={it.rel} className="art-row" role="row">
-              <button type="button" className="art-row-name" onClick={() => (k === 'image' ? setOpen(it) : window.open(fileUrl(ws, it.rel), '_blank', 'noopener'))}>
+              <button type="button" className="art-row-name" onClick={() => (k === 'image' ? setOpen(it) : setDoc(it.rel))}>
                 <Icon name={KIND_ICON[k]} size={15} /><span>{it.name}</span>
               </button>
               <span>{t(`art.kind.${k}`)}</span><span>{srcLabel(it)}</span><span>{when(it)}</span><span>{fmtSize(Number(it.size))}</span>
               <span className="art-row-acts">
                 {it.slug && <Link href={`/c/${ws}/crew/${it.slug}`} className="art-act" aria-label={t('art.toChat')} data-tip={t('art.toChat')}><Icon name="external" size={13} /></Link>}
-                <a href={fileUrl(ws, it.rel, true)} className="art-act" aria-label={t('art.download')} data-tip={t('art.download')}><Icon name="download" size={13} /></a>
+                <a href={fileUrl(ws, it.rel, true)} download={it.name} onClick={artifactDownload(fileUrl(ws, it.rel), it.name)} className="art-act" aria-label={t('art.download')} data-tip={t('art.download')}><Icon name="download" size={13} /></a>
               </span>
             </div>
           ); })}
@@ -102,6 +104,7 @@ export default function ArtifactsPage({ params }) {
       )}
 
       {/* 크게 보기는 body로 올린다 — 본문 패널(.content-row)의 블러가 고정 위치의 기준을 패널로 바꿔 패널 안만 덮었다 */}
+      {doc && <ArtifactViewer ws={ws} rel={doc} onClose={() => setDoc(null)} />}
       {open && createPortal(
         <div className="art-lightbox" role="dialog" aria-modal="true" aria-label={open.name} onClick={(e) => { if (e.target === e.currentTarget) setOpen(null); }}>
           <figure className="art-lightbox-card">
@@ -110,7 +113,7 @@ export default function ArtifactsPage({ params }) {
               <span className="art-name">{open.name}</span>
               <span className="art-meta">{[srcLabel(open), when(open), fmtSize(Number(open.size))].filter(Boolean).join(' · ')}</span>
               <span style={{ flex: 1 }} />
-              <a href={fileUrl(ws, open.rel, true)} className="art-pill"><Icon name="download" size={13} />{t('art.download')}</a>
+              <a href={fileUrl(ws, open.rel, true)} download={open.name} onClick={artifactDownload(fileUrl(ws, open.rel), open.name)} className="art-pill"><Icon name="download" size={13} />{t('art.download')}</a>
               <button type="button" className="art-pill" onClick={() => setOpen(null)}>{t('art.close')}</button>
             </figcaption>
           </figure>

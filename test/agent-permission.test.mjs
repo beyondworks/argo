@@ -123,6 +123,19 @@ test('updateAgentMeta permission — ask/full 저장, 빈 값·null은 키 지�
   assert.equal(after.permission, 'ask'); assert.equal(after.role, '새 역할'); assert.equal(after.runner, 'claude'); assert.equal(after.name, '알파');
 });
 
+test('updateAgentMeta orb — 0~15만 저장, null·빈 값·범위 밖은 키를 지운다(null이 0번 색으로 저장되지 않게, 독립 검수 낮음)', async () => {
+  await seed();
+  await updateAgentMeta(ws, 'a', { orb: 3 });
+  assert.match((await readAgentCard(ws, 'a')).md, /^orb: 3$/m);
+  for (const clear of [null, '', ' ', 16, -1, 'x']) {
+    await updateAgentMeta(ws, 'a', { orb: 5 });
+    await updateAgentMeta(ws, 'a', { orb: clear });
+    assert.doesNotMatch((await readAgentCard(ws, 'a')).md, /^orb:/m, `orb=${JSON.stringify(clear)}는 지워야 한다`);
+  }
+  await updateAgentMeta(ws, 'a', { orb: 0 });
+  assert.match((await readAgentCard(ws, 'a')).md, /^orb: 0$/m, '0은 정상 색 번호');
+});
+
 test('listAgents — permission을 정규화 값으로 싣는다(손편집 오타는 "")', async () => {
   await seed('permission: Full\n');
   assert.equal((await listAgents(ws)).find((a) => a.slug === 'a').permission, '');

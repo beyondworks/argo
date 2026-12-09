@@ -20,6 +20,11 @@ test('앱 서명 — 사람이 취소(denied)면 null, 나머지는 코드', asy
   assert.deepEqual(calls, [['mail_confirm', { req: { ws: 'ws1', nonce: 'n1' } }]]);
   assert.equal(await nativeSign('ws1', 'n1', async () => { throw 'denied'; }), null);
   await assert.rejects(nativeSign('ws1', 'n1', async () => { throw 'unavailable'; }), (e) => e.code === 'confirm_unavailable');
+  // 앱이 띄운 서버를 브라우저 탭으로 연 경우 — 서버는 native를 주지만 invoke를 부르지 않고 앱 전용 안내로 멈춘다(독립 검수 중간 2)
+  let called = false;
+  await assert.rejects(nativeSign('ws1', 'n1', async () => { called = true; return 'beef'; }, false), (e) => e.code === 'confirm_app_only');
+  assert.equal(called, false);
+  assert.equal(confirmErrorText({ code: 'confirm_app_only' }, (k) => k, 'email.sendFailed'), 'email.confirmAppOnly');
 });
 
 test('오류 문구 — 서버 문구 우선, 앱 실패는 고정 문구, 모르는 코드는 기본 키', () => {

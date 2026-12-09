@@ -273,7 +273,7 @@ function Compose({ ws, spec, client, mails, accounts, L, lang, onClose, notify, 
       const msg = await message();
       const c = await client.askConfirm('send', msg.account, msg);
       if (c.mode === 'native') {
-        const sig = await nativeSign(ws, c.nonce, tauriInvoke);
+        const sig = await nativeSign(ws, c.nonce, tauriInvoke, isTauriApp());
         if (!sig) { setStep('edit'); return; } // 사람이 OS 창에서 취소
         await client.send(msg, confirmationOf(c, sig)); done(); return;
       }
@@ -560,7 +560,7 @@ function EmailInner({ ws }) {
   // 1회용 확인(#1238) — 앱은 OS 확인 창, 브라우저는 서버가 준 글 그대로(pre-wrap), 샘플은 화면 문구. 취소면 null
   const guarded = async (op, account, body, fb) => {
     const c = await client.askConfirm(op, account, body);
-    if (c.mode === 'native') { const sig = await nativeSign(ws, c.nonce, tauriInvoke); return sig ? { c, confirmation: confirmationOf(c, sig) } : null; }
+    if (c.mode === 'native') { const sig = await nativeSign(ws, c.nonce, tauriInvoke, isTauriApp()); return sig ? { c, confirmation: confirmationOf(c, sig) } : null; }
     const ok = await new Promise((resolve) => setGate({ title: c.title || fb.title, body: c.body || fb.body, pre: !!c.body, tone: fb.tone, label: fb.label, resolve }));
     setGate(null);
     return ok ? { c, confirmation: confirmationOf(c) } : null;
@@ -577,14 +577,14 @@ function EmailInner({ ws }) {
   const runPurge = async (targets, picked) => {
     let n = 0, t = null;
     try {
-      for (t of targets) {
+      accounts: for (t of targets) {
         let more = true;
         while (more) {
           const body = t.ids ? { ids: t.ids } : {};
           const g = await guarded('purge', t.account, body, {
             title: picked ? L('email.purgeTitle', { n: t.total ?? 0 }) : L('email.purgeAllTitle'),
             body: L('email.purgeBody', { list: L('email.purgeCount', { addr: addr(t.account), n: t.total ?? '?' }) }), tone: 'danger', label: L('email.purge') });
-          if (!g) { more = false; break; }
+          if (!g) break accounts; // 취소 = 남은 계정까지 멈춘다(계정 A에서 취소했는데 B 확인 창이 이어서 뜨지 않게)
           const r = await client.purge(t.account, t.ids, g.confirmation);
           n += r.deleted;
           const gone = new Set((r.ids ?? []).map((x) => `${t.account}.${x}`)); setMails((c0) => c0.filter((m) => !gone.has(m.id)));
@@ -593,9 +593,11 @@ function EmailInner({ ws }) {
       }
       setSel(new Set()); if (n) notify(L('email.purged', { n }));
     } catch (e) {
+      if (n) setSel(new Set()); // 앞 계정은 이미 지워졌다 — 선택을 풀고 지운 수도 같이 알린다
+      const pre = n ? `${L('email.purged', { n })} · ` : '';
       // 영구 삭제는 메일 전권이 있어야 한다(#1236) — 권한이 모자라면 그 계정으로 전권 동의 창을 연다
-      if (e?.code === 'scope_needed') { const acc = (accounts ?? []).find((x) => x.id === t?.account); notify(L('email.purgeScope')); startConnect(acc, { full: true }); }
-      else notify(confirmErrorText(e, L, 'email.purgeFailed'));
+      if (e?.code === 'scope_needed') { const acc = (accounts ?? []).find((x) => x.id === t?.account); notify(pre + L('email.purgeScope')); startConnect(acc, { full: true }); }
+      else notify(pre + confirmErrorText(e, L, 'email.purgeFailed'));
     }
   };
 

@@ -63,6 +63,7 @@ export const EMAIL_DICT = {
   'email.thread': ['대화 {n}통', '{n} in conversation'], 'email.more2': ['더 보기', 'More'],
   'email.failed': ['처리하지 못했습니다. 잠시 뒤 다시 해 주세요.', 'Something went wrong. Please try again shortly.'],
   'email.confirmUnavailable': ['이 앱에서 보내기 확인 창을 띄우지 못했습니다. 앱을 다시 켠 뒤 해 주세요.', 'The app could not show the send confirmation. Restart the app and try again.'],
+  'email.confirmAppOnly': ['보내기·영구 삭제 확인은 Argo 앱 창에서만 할 수 있습니다. 앱에서 다시 해 주세요.', 'Sending and permanent deletion can be confirmed only in the Argo app window. Please try again in the app.'],
   'email.confirmAgain': ['확인이 만료됐거나 내용이 바뀌었습니다. 다시 눌러 확인해 주세요.', 'The confirmation expired or the content changed. Press again to confirm.'],
   // 작성
   'email.fromAccount': ['보내는 계정', 'From'], 'email.addCc': ['참조 추가', 'Add Cc'], 'email.placeholder': ['내용을 쓰세요', 'Write your message'],

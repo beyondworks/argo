@@ -383,8 +383,8 @@ export async function updateAgentMeta(wsId, slug, { name, role, team, model, run
     }
     if (skills !== undefined) md = setFrontmatterKey(md, 'skills', String(skills).trim()); // 빈 값 = 전체, 'none' = 없음, csv = 지정만
     if (mcp !== undefined) md = setFrontmatterKey(md, 'mcp', String(mcp).trim());          // 동일 계약(parseScopeList)
-    // 프로필 원 색(0~15, app/ui.jsx ORBS) — 범위 밖·빈 값은 지운다(= 이름으로 고른 기본 색). 2026-12-08
-    if (orb !== undefined) md = setFrontmatterKey(md, 'orb', Number.isInteger(Number(orb)) && String(orb) !== '' && Number(orb) >= 0 && Number(orb) < 16 ? String(Number(orb)) : '');
+    // 프로필 원 색(0~15, app/ui.jsx ORBS) — 범위 밖·빈 값·null은 지운다(= 이름으로 고른 기본 색). 2026-12-08
+    if (orb !== undefined) md = setFrontmatterKey(md, 'orb', orb != null && Number.isInteger(Number(orb)) && String(orb).trim() !== '' && Number(orb) >= 0 && Number(orb) < 16 ? String(Number(orb)) : '');
     // 에이전트별 권한(2026-12-08, permission-level.mjs) — 'ask'·'full'만 저장하고, 빈 값·null은 키를 지운다(= 회사 풀 오토 스위치를 따름).
     // 그 밖의 값은 저장하지 않는다(effort처럼 화이트리스트 — 카드의 기존 값을 그대로 둔다. 응답 meta.permission이 실제 저장값이라 화면이 그 값으로 맞춘다).
     if (permission !== undefined) {
