@@ -1671,7 +1671,7 @@
 .wu-track { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; outline: none; }
 .wu-track::-webkit-scrollbar { display: none; }
 .wu-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 22px; padding: 2px 2px 4px; }
-.wu-ring { width: clamp(120px, 34cqi, 168px); height: auto; aspect-ratio: 1; }
+.wu-ring { width: clamp(120px, 36cqi, 172px); height: auto; aspect-ratio: 1; flex: none; }
 .wcard:has(.wu-track) { container-type: inline-size; }
 .wu-num { fill: var(--fg); font-size: 34px; font-weight: 600; font-family: var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .wu-unit { fill: var(--fg-3); font-size: 15px; font-family: var(--font); }
@@ -1688,7 +1688,7 @@
 .wu-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--fg); }
 .wu-bar > span.warn { background: var(--warn); } .wu-bar > span.danger { background: var(--danger); }
 .wu-reset { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
-@container (max-width: 300px) { .wu-slide { grid-template-columns: 1fr; justify-items: center; gap: 10px; } .wu-info { width: 100%; } }
+@container (max-width: 340px) { .wu-slide { gap: 14px; } .wu-ring { width: 100px; } .wu-info { gap: 9px; } .wu-who b { font-size: 14px; } }
 /* 듀얼 세션처럼 좁은 칸의 입력창 — 도구 줄이 줄어들어 보내기 단추가 같은 줄 오른쪽에 남는다(유건 2026-12-09 「듀얼 세션 열었을 때 입력창 UI 깨지는 오류」) */
 :root[data-theme^='aimee'] form.chat-input { container-type: inline-size; }
 :root[data-theme^='aimee'] form.chat-input > .composer-tools { min-width: 0; overflow: hidden; }
