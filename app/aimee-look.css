@@ -1757,3 +1757,12 @@
 .wscroll > * { flex: none; } /* 안의 목록이 줄어들어 아래 「끝낸 항목 보기」와 겹치던 것 */
 .wcard:has(.wscroll) .wcard-body { display: flex; flex-direction: column; }
 .wcard:has(.wscroll) .wadd.wide { flex: none; }
+/* 할 일·대기 작업 줄 = 입력칸과 같은 상자(폭·모서리 10px·안쪽 여백 왼 12·오 6) — 글자는 「+」 선, 맡기기는 「아직 안 정함」 오른쪽 선에 맞는다.
+   올렸을 때 바탕도 입력칸과 같은 모양·같은 옅은 면(유건 2026-12-09 「활성화 표시가 디자인 일관성 안 맞고… 맡기기 버튼이랑 위에 우측 라인 맞아야지」) */
+:root[data-theme^='aimee'] .wcard .wscroll { margin: 0; padding: 6px 0 10px; }
+:root[data-theme^='aimee'] .wcard .wscroll .wlist .wrow.task-row { margin: 0; padding: 4px 6px 4px 12px; border-radius: 10px; min-height: 38px; }
+@media (hover: hover) { :root[data-theme^='aimee'] .wcard .wscroll .task-row:hover { background: var(--g-hover); } }
+:root[data-theme^='aimee'] .wcard .wscroll .task-row:focus-within { background: var(--g-hover); }
+:root[data-theme^='aimee'] .wcard .wscroll .task-row .pill-btn { background: var(--card); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06); }
+:root[data-theme^='aimee'] .wcard .wscroll .wempty.left > p { margin-left: 12px; }
+:root[data-theme^='aimee'] .wcard .wscroll .task-undo { margin: 0 0 4px; }
