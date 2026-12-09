@@ -238,37 +238,88 @@ export function RecentActivity({ ws, agents }) {
   );
 }
 
-/** 할 일·대기 작업 저장소 — GET/POST /api/companies/{ws}/todos(백엔드 요청 중). 없으면 false */
+/** 할 일·대기 작업 저장소 — GET/POST /api/companies/{ws}/todos(#1234). 없으면 false.
+    저장은 회사 폴더 todos.json 하나(기기 간 동기화). 끝냄·지움은 표시만 한다(서버가 지운 지 오래된 것만 정리) — 되돌릴 수 있다. */
 function useTodos(ws) {
   const [items, setItems] = useState(null);
   const load = () => api(`/api/companies/${ws}/todos`).then((d) => setItems(Array.isArray(d.items) ? d.items : [])).catch(() => setItems(false));
   useEffect(() => { load(); window.addEventListener('argo:refresh', load); return () => window.removeEventListener('argo:refresh', load); }, [ws]);
-  const send = async (body) => { try { await api(`/api/companies/${ws}/todos`, body); } catch { /* 실패는 다시 읽기로 되돌린다 */ } load(); };
-  return { items, send };
+  const send = async (body) => { let ok = true; try { await api(`/api/companies/${ws}/todos`, body); } catch (e) { ok = e; } load(); return ok; };
+  // 고치기 — 서버 'edit'(백엔드 요청 중)가 없으면 지우고 같은 내용으로 다시 넣는다(끝냄·맡길 에이전트는 유지)
+  const edit = async (x, text) => {
+    const r = await send({ op: 'edit', id: x.id, text });
+    if (r === true) return;
+    if (r?.data?.errorCode !== 'todo_op_invalid') return; // 다른 거절(글자 수 등)은 지우지 않는다
+    await send({ op: 'remove', id: x.id });
+    await send({ op: 'add', kind: x.kind, text, ...(x.slug ? { slug: x.slug } : {}), ...(x.due ? { due: x.due } : {}) });
+  };
+  return { items, send, edit };
 }
 
-/** 할 일 — 사장님이 할 일(에이미 「할 일」 결): 원 체크 · 글 · 기한 표지. 아래 한 줄로 바로 적는다 */
+/** 할 일·대기 작업의 한 줄 — 마우스를 올리면 수정·삭제(대기 작업은 맡기기도) 알약. 수정은 그 자리 입력칸(Enter 저장·Esc 취소) */
+function TaskRow({ x, lead, sub, extra, onEdit, onRemove }) {
+  const { t } = useLang();
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState(x.text);
+  const save = () => { const s = v.trim(); setEditing(false); if (s && s !== x.text) onEdit(s); else setV(x.text); };
+  return (
+    <li className={`wrow static task-row${x.done ? ' is-done' : ''}`}>
+      {lead}
+      {editing ? (
+        <input className="task-edit" autoFocus value={v} onChange={(e) => setV(e.target.value)} aria-label={t('home.taskEdit')}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } else if (e.key === 'Escape') { setEditing(false); setV(x.text); } }} onBlur={save} />
+      ) : (
+        <span className="wrow-main one-line"><span className="wrow-title">{x.text}</span>{sub && <span className="wrow-sub">{sub}</span>}</span>
+      )}
+      {!editing && (
+        <span className="task-acts">
+          {extra}
+          {!x.done && <button type="button" className="icon-pill" aria-label={t('home.taskEdit')} data-tip={t('home.taskEdit')} onClick={() => { setV(x.text); setEditing(true); }}><Icon name="edit" size={13} /></button>}
+          <button type="button" className="icon-pill" aria-label={t('home.taskRemove')} data-tip={t('home.taskRemove')} onClick={onRemove}><Icon name="trash" size={13} /></button>
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** 지운 직후 잠깐 「되돌리기」 — 서버가 지움을 표시만 하므로 restore로 살린다 */
+function useUndo(send) {
+  const [gone, setGone] = useState(null);
+  useEffect(() => { if (!gone) return; const id = setTimeout(() => setGone(null), 6000); return () => clearTimeout(id); }, [gone]);
+  const remove = (x) => { setGone(x); send({ op: 'remove', id: x.id }); };
+  const undo = () => { if (gone) send({ op: 'restore', id: gone.id }); setGone(null); };
+  return { gone, remove, undo };
+}
+function UndoLine({ gone, undo }) {
+  const { t } = useLang();
+  if (!gone) return null;
+  return <div className="task-undo" role="status"><span>{t('home.taskRemoved')}</span><button type="button" className="pill-btn" onClick={undo}>{t('home.taskUndo')}</button></div>;
+}
+
+/** 할 일 — 사장님이 할 일(에이미 「할 일」 결): 원 체크 · 글 · 기한 표지. 끝낸 항목은 아래 「끝낸 항목 N개 보기」에서 보고 체크를 다시 눌러 되돌린다 */
 export function TodoWidget({ ws }) {
   const { t } = useLang();
-  const { items, send } = useTodos(ws);
+  const { items, send, edit } = useTodos(ws);
+  const { gone, remove, undo } = useUndo(send);
   const [text, setText] = useState('');
-  const open = (items || []).filter((x) => x.kind !== 'queue' && !x.done);
+  const [showDone, setShowDone] = useState(false);
+  const all = (items || []).filter((x) => x.kind !== 'queue');
+  const open = all.filter((x) => !x.done);
+  const done = all.filter((x) => x.done);
   const add = (e) => { e.preventDefault(); const v = text.trim(); if (!v) return; setText(''); send({ op: 'add', kind: 'todo', text: v }); };
+  const row = (x) => { const d = !x.done && dueState(x.due); return (
+    <TaskRow key={x.id} x={x} onEdit={(s) => edit(x, s)} onRemove={() => remove(x)}
+      lead={<button type="button" className={`todo-check${x.done ? ' on' : ''}`} aria-pressed={!!x.done} aria-label={x.done ? t('home.todoUndone') : t('home.todoDone')} onClick={() => send({ op: 'done', id: x.id, done: !x.done })}>{x.done && <Icon name="check" size={11} />}</button>}
+      extra={d ? <span className={`chip todo-due ${d}`}>{t(`home.due.${d}`)}</span> : null} />
+  ); };
   return (
     <WCard icon="checkSquare" tone="tasks" title={t('home.todo')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
       {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>
         <form className="wadd wide" onSubmit={add}><Icon name="plus" size={14} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('home.todoAdd')} aria-label={t('home.todoAdd')} /></form>
-        {open.length ? (
-          <ul className="wlist">
-            {open.slice(0, 4).map((x) => { const d = dueState(x.due); return (
-              <li key={x.id} className="wrow static todo-row">
-                <button type="button" className="todo-check" aria-label={t('home.todoDone')} onClick={() => send({ op: 'done', id: x.id, done: true })} />
-                <span className="wrow-main"><span className="wrow-title">{x.text}</span></span>
-                {d && <span className={`chip todo-due ${d}`}>{t(`home.due.${d}`)}</span>}
-              </li>
-            ); })}
-          </ul>
-        ) : <div className="wempty left"><p>{t('home.todoEmpty')}</p></div>}
+        <UndoLine gone={gone} undo={undo} />
+        {open.length ? <ul className="wlist">{open.slice(0, 6).map(row)}</ul> : !showDone && <div className="wempty left"><p>{t('home.todoEmpty')}</p></div>}
+        {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
+        {showDone && <ul className="wlist done">{done.slice(0, 10).map(row)}</ul>}
       </>)}
     </WCard>
   );
@@ -278,7 +329,8 @@ export function TodoWidget({ ws }) {
 export function QueueWidget({ ws, agents }) {
   const { t } = useLang();
   const router = useRouter();
-  const { items, send } = useTodos(ws);
+  const { items, send, edit } = useTodos(ws);
+  const { gone, remove, undo } = useUndo(send);
   const [text, setText] = useState('');
   const [who, setWho] = useState('');
   const [showDone, setShowDone] = useState(false);
@@ -288,6 +340,10 @@ export function QueueWidget({ ws, agents }) {
   const name = (slug) => agents.find((a) => a.slug === slug)?.name ?? '';
   const add = (e) => { e.preventDefault(); const v = text.trim(); if (!v) return; setText(''); send({ op: 'add', kind: 'queue', text: v, ...(who ? { slug: who } : {}) }); };
   const hand = (x) => { send({ op: 'done', id: x.id, done: true }); router.push(keepSide(`/c/${ws}/crew/${x.slug || agents[0]?.slug}?draft=${encodeURIComponent(x.text)}`, window.location.search)); };
+  const row = (x) => (
+    <TaskRow key={x.id} x={x} sub={x.slug ? name(x.slug) : ''} onEdit={(s) => edit(x, s)} onRemove={() => remove(x)}
+      extra={!x.done && agents.length > 0 ? <button type="button" className="pill-btn" onClick={() => hand(x)}>{t('home.queueHand')}<Icon name="arrow" size={11} /></button> : null} />
+  );
   return (
     <WCard icon="listTodo" tone="routines" title={t('home.queue')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
       {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>
@@ -301,20 +357,10 @@ export function QueueWidget({ ws, agents }) {
             </select>
           </label>
         </form>
-        {open.length > 0 && (
-          <ul className="wlist">
-            {open.slice(0, 4).map((x) => (
-              <li key={x.id} className="wrow static">
-                <span className="wrow-main one-line"><span className="wrow-title">{x.text}</span>{x.slug && <span className="wrow-sub">{name(x.slug)}</span>}</span>
-                {agents.length > 0 && <button type="button" className="chip wlink" onClick={() => hand(x)}>{t('home.queueHand')} <Icon name="arrow" size={11} /></button>}
-              </li>
-            ))}
-          </ul>
-        )}
+        <UndoLine gone={gone} undo={undo} />
+        {open.length > 0 && <ul className="wlist">{open.slice(0, 6).map(row)}</ul>}
         {done.length > 0 && <button type="button" className="wmore-btn" onClick={() => setShowDone((v) => !v)}>{showDone ? t('home.doneHide') : t('home.doneShow', { n: done.length })}</button>}
-        {showDone && (
-          <ul className="wlist done">{done.slice(0, 5).map((x) => <li key={x.id} className="wrow static"><span className="wrow-main one-line"><span className="wrow-title">{x.text}</span></span></li>)}</ul>
-        )}
+        {showDone && <ul className="wlist done">{done.slice(0, 10).map(row)}</ul>}
       </>)}
     </WCard>
   );
