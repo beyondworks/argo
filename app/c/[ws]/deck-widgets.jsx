@@ -225,6 +225,7 @@ export function TodoWidget({ ws }) {
   return (
     <WCard icon="checkSquare" tone="tasks" title={t('home.todo')} aside={items ? <span className="chip wlink">{t('home.countN', { n: open.length })}</span> : null}>
       {items === null ? <SkelRows n={2} /> : items === false ? <div className="wempty left"><p>{t('home.todoUnsupported')}</p></div> : (<>
+        <form className="wadd wide" onSubmit={add}><Icon name="plus" size={14} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('home.todoAdd')} aria-label={t('home.todoAdd')} /></form>
         {open.length ? (
           <ul className="wlist">
             {open.slice(0, 4).map((x) => { const d = dueState(x.due); return (
@@ -236,7 +237,6 @@ export function TodoWidget({ ws }) {
             ); })}
           </ul>
         ) : <div className="wempty left"><p>{t('home.todoEmpty')}</p></div>}
-        <form className="wadd" onSubmit={add}><Icon name="plus" size={14} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('home.todoAdd')} aria-label={t('home.todoAdd')} /></form>
       </>)}
     </WCard>
   );
