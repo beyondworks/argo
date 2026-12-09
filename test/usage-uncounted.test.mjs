@@ -52,3 +52,21 @@ test('금액 있는 청구 턴이 없으면 턴당 비용은 없음, 미집계 �
   assert.equal(s.costPerTurn, null);
   assert.equal(s.uncounted, 1, '구독 턴은 미집계로 세지 않는다 — 돈이 안 나간다');
 });
+
+test('오늘 러너별 합계(byRunner) — 데크 「오늘 사용량」 러너 목록: 러너마다 턴·토큰·청구 금액, 구독 턴은 금액에 넣지 않는다', async () => {
+  const { readUsageSummary } = await import('../src/usage.mjs');
+  const ws = 'by-runner';
+  await mkdir(paths(ws).root, { recursive: true });
+  await appendUsage(ws, { kind: 'chat', slug: 'a', runner: 'claude', model: 'claude-sonnet-4-5', usage: tok, costUsd: 0.4, ms: 10, billed: true });
+  await appendUsage(ws, { kind: 'chat', slug: 'a', runner: 'claude', model: 'claude-sonnet-4-5', usage: tok, costUsd: 9, ms: 10, billed: false });
+  await appendUsage(ws, { kind: 'chat', slug: 'b', runner: 'deepseek', model: 'deepseek-flash', usage: tok, costUsd: 0.2, ms: 10, billed: true });
+  const s = await readUsageSummary(ws, { claude: true, deepseek: true });
+  assert.equal(s.today.turns, 3);
+  assert.deepEqual(Object.keys(s.today.byRunner).sort(), ['claude', 'deepseek']);
+  assert.equal(s.today.byRunner.claude.turns, 2);
+  assert.equal(s.today.byRunner.claude.tokens, 30);
+  assert.equal(s.today.byRunner.claude.subTurns, 1);
+  assert.equal(Math.round(s.today.byRunner.claude.costUsd * 100), 40, '구독 턴의 정가 상당액은 더하지 않는다');
+  assert.equal(s.today.byRunner.deepseek.turns, 1);
+  assert.equal(s.month.byRunner, undefined, '이번 달·전체 모양은 그대로');
+});

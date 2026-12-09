@@ -1804,10 +1804,8 @@ const DICT = {
   'home.usage': ['오늘 사용량', "Today's usage"],
   'home.askPlaceholder': ['Hire an agent —', 'Hire an agent —'], // 유건 2026-12-08 「제안대로 해봐」(Ask Argo → 에이전트를 만드는 곳이라 Hire). 두 언어 모두 영문은 앞선 지시(「아래에는 영문」) 유지
   'home.usageTurns': ['턴', 'turns'],
+  'home.usageTurnsN': ['{n}턴', '{n} turns'],
   'home.usageTokens': ['토큰', 'Tokens'],
-  'home.usageCost': ['비용', 'Cost'],
-  'home.usageMonth': ['이번 달', 'This month'],
-  'home.usageMonthTurns': ['{n}턴', '{n} turns'],
   'home.usageEmpty': ['러너를 연결하면 사용 한도가 보여요.', 'Connect a runner to see its usage limit.'],
   'home.connect': ['설정에서 연결하기', 'Connect in Settings'],
   'home.tasks': ['진행 중인 작업', 'Active work'],

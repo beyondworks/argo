@@ -45,64 +45,68 @@ function useLive(url, everyMs, pick) {
 }
 
 
-/** 토큰 수 — 1.2만·3.4K처럼 짧게 */
+/** 토큰 수 — 3.4K·1.2M처럼 짧게 */
 const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
 
-/** 오늘 사용량 — 러너 구독 한도 창(5시간·7일)의 가장 높은 사용률을 링으로. 러너가 여럿이면 점으로 고른다. */
+/** 오늘 사용량 — 링 그래프 + 러너 로고 목록(유건 2026-12-08 「여러 모델 썼으면 어떻게 띄울거야?」·「그래프랑 카드 크기는 그대로고 … 모델쪽만 스크롤」).
+    구독 러너는 한도 창(5시간·7일)의 가장 높은 사용률(%), 한도가 없는 러너(API 키)는 오늘 턴 중 그 러너의 몫. 목록에서 누르면 링이 그 러너로 바뀐다. */
 export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const { t } = useLang();
   const [i, setI] = useState(0); // 훅은 이른 반환보다 먼저(로딩 → 로딩 끝에서 훅 순서가 바뀌던 것)
   if (limits === undefined) return ( // 회사 정보를 불러오는 중 — 「러너를 연결하면…」 거짓 안내 대신 링 자리
     <WCard icon="pulse" tone="usage" title={t('home.usage')}><div className="wusage"><Skeleton h={140} w={140} style={{ borderRadius: 999 }} /></div></WCard>
   );
-  // 여러 러너 — 가장 많이 쓴(한도에 먼저 닿을) 러너가 맨 위·기본 링, 옆 목록에서 눌러 바꾼다(유건 2026-12-08 「여러 모델 썼으면 어떻게 띄울거야?」)
   const peak = (l) => Math.max(...l.windows.map((w) => w.pct));
-  const list = (limits ?? []).filter((l) => l?.windows?.length).sort((a, b) => peak(b) - peak(a));
+  const by = usage?.today?.byRunner ?? {};
+  const totalTurns = usage?.today?.turns ?? 0;
+  const capped = (limits ?? []).filter((l) => l?.windows?.length).sort((a, b) => peak(b) - peak(a))
+    .map((l) => ({ runner: l.runner, pct: peak(l), turns: by[l.runner]?.turns ?? 0, sub: true }));
+  const open = Object.entries(by).filter(([id]) => !capped.some((c) => c.runner === id)).sort((a, b) => b[1].turns - a[1].turns)
+    .map(([id, b]) => ({ runner: id, pct: totalTurns ? Math.round((b.turns / totalTurns) * 100) : 0, turns: b.turns, tokens: b.tokens, cost: b.hasCost ? b.costUsd : null, sub: false }));
+  const list = [...capped, ...open];
   const cur = list[Math.min(i, list.length - 1)];
-  const top = cur ? Math.max(...cur.windows.map((w) => w.pct)) : 0;
-  const tone = top >= 95 ? 'danger' : top >= 85 ? 'warn' : 'ink'; // 의미색은 주의가 필요할 때만(규칙 5-7)
+  const top = cur?.pct ?? 0;
+  const tone = cur?.sub ? (top >= 95 ? 'danger' : top >= 85 ? 'warn' : 'ink') : 'ink'; // 의미색은 한도에 닿을 때만(규칙 5-7)
   const r = 64, c = 2 * Math.PI * r;
+  const name = (id) => RUNNER_LABELS[id] ?? id;
+  const logo = (id) => RUNNER_LOGO_SVG[id] ? <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[id] }} /> : <span className="runner-logo runner-logo-text" aria-hidden="true">{name(id).slice(0, 1)}</span>;
+  const rowVal = (x) => (x.sub ? `${x.pct}%` : t('home.usageTurnsN', { n: x.turns }));
+  const showRing = !!cur || !!usage?.today; // 러너가 붙어 있으나 오늘 쓴 것이 없으면 0으로 그린다
   return (
-    <WCard icon="pulse" tone="usage" title={t('home.usage')}
->
+    <WCard icon="pulse" tone="usage" title={t('home.usage')}>
       {notice}
-      {cur ? (
+      {showRing ? (
         <div className="wusage">
-          <svg viewBox="0 0 160 160" className="wring" role="img" aria-label={`${RUNNER_LABELS[cur.runner] ?? cur.runner} ${top}%`}>
+          <svg viewBox="0 0 160 160" className="wring" role="img" aria-label={cur ? `${name(cur.runner)} ${rowVal(cur)}` : t('home.usageTurnsN', { n: 0 })}>
             <circle cx="80" cy="80" r={r} className="wring-track" />
-            <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, top)) / 100} ${c}`} transform="rotate(-90 80 80)" />
-            <text x="80" y="80" className="wring-num" dominantBaseline="central" textAnchor="middle">{top}%</text>
+            {top > 0 && <circle cx="80" cy="80" r={r} className={`wring-bar ${tone}`} strokeDasharray={`${(c * Math.min(100, top)) / 100} ${c}`} transform="rotate(-90 80 80)" />}
+            {cur?.sub
+              ? <text x="80" y="80" className="wring-num" dominantBaseline="central" textAnchor="middle">{top}%</text>
+              : (<>
+                <text x="80" y="74" className="wring-num" dominantBaseline="central" textAnchor="middle">{cur?.turns ?? 0}</text>
+                <text x="80" y="104" className="wring-unit" dominantBaseline="central" textAnchor="middle">{t('home.usageTurns')}</text>
+              </>)}
           </svg>
           {list.length > 1 ? (
             <ul className={`wusage-list${list.length > 4 ? ' scroll' : ''}`} role="tablist" aria-label={t('home.usage')}>
-              {list.map((l, k) => (
-                <li key={l.runner}>
-                  <button type="button" role="tab" aria-selected={k === i} className="wusage-row" onClick={() => setI(k)} title={`${RUNNER_LABELS[l.runner] ?? l.runner} ${peak(l)}%`} aria-label={`${RUNNER_LABELS[l.runner] ?? l.runner} ${peak(l)}%`}>
-                    {RUNNER_LOGO_SVG[l.runner] && <span className="runner-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[l.runner] }} />}
-                    <span className="wusage-name">{RUNNER_LABELS[l.runner] ?? l.runner}</span>
-                    <span className="wusage-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, peak(l))}%` }} /></span>
-                    <span className="wusage-pct">{peak(l)}%</span>
+              {list.map((x, k) => (
+                <li key={x.runner}>
+                  <button type="button" role="tab" aria-selected={k === i} className="wusage-row" onClick={() => setI(k)} title={`${name(x.runner)} ${rowVal(x)}`} aria-label={`${name(x.runner)} ${rowVal(x)}`}>
+                    {logo(x.runner)}
+                    <span className="wusage-name">{name(x.runner)}</span>
+                    <span className="wusage-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, x.pct)}%` }} /></span>
+                    <span className="wusage-pct">{rowVal(x)}</span>
                   </button>
                 </li>
               ))}
             </ul>
-          ) : (
-            /* 에이미 오늘 사용량 바닥 — 왼쪽 러너 로고, 오른쪽 「구독」 표지(한도 창은 구독 러너에만 있다, 유건 2026-12-08 표 2 B-5) */
+          ) : cur ? (
+            /* 러너 하나 — 왼쪽 로고, 오른쪽 표지: 구독이면 「구독」, API 키면 오늘 비용(모르면 토큰) */
             <span className="wusage-foot">
-              {RUNNER_LOGO_SVG[cur.runner] ? <span className="runner-logo" aria-label={RUNNER_LABELS[cur.runner] ?? cur.runner} dangerouslySetInnerHTML={{ __html: RUNNER_LOGO_SVG[cur.runner] }} /> : <span className="wusage-name">{RUNNER_LABELS[cur.runner] ?? cur.runner}</span>}
-              <span className="chip wusage-sub">{t('home.sub')}</span>
+              <span className="runner-logo" aria-label={name(cur.runner)} title={name(cur.runner)} dangerouslySetInnerHTML={RUNNER_LOGO_SVG[cur.runner] ? { __html: RUNNER_LOGO_SVG[cur.runner] } : undefined}>{RUNNER_LOGO_SVG[cur.runner] ? undefined : name(cur.runner)}</span>
+              <span className="chip wusage-sub">{cur.sub ? t('home.sub') : cur.cost != null ? `$${cur.cost.toFixed(2)}` : `${fmtTokens(cur.tokens ?? 0)} ${t('home.usageTokens')}`}</span>
             </span>
-          )}
-        </div>
-      ) : usage?.today ? (
-        /* 구독 한도가 없는 러너(API 키 — Claude·DeepSeek 등)만 쓸 때: 오늘 쓴 양을 그대로 보인다(유건 2026-12-09 「러너 연결 되었음에도 뜨지 않음」) */
-        <div className="wusage-plain">
-          <div className="wbig"><span className="wbig-num">{usage.today.turns ?? 0}</span><span className="wbig-label">{t('home.usageTurns')}</span></div>
-          <dl className="wusage-stats">
-            <div><dt>{t('home.usageTokens')}</dt><dd>{fmtTokens((usage.today.input ?? 0) + (usage.today.output ?? 0))}</dd></div>
-            {usage.today.hasCost && <div><dt>{t('home.usageCost')}</dt><dd>${(usage.today.costUsd ?? 0).toFixed(2)}</dd></div>}
-            <div><dt>{t('home.usageMonth')}</dt><dd>{t('home.usageMonthTurns', { n: usage.month?.turns ?? 0 })}</dd></div>
-          </dl>
+          ) : null}
         </div>
       ) : (
         <div className="wempty">
