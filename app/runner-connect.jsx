@@ -58,8 +58,8 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
       <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
         open={openId === id} onToggle={() => setOpenId(openId === id ? null : id)} />
     );
-    const on = runners ? RUNNER_ORDER.filter((id) => runners[id]?.company?.connected) : [];
-    const off = runners ? RUNNER_ORDER.filter((id) => !runners[id]?.company?.connected) : [];
+    const on = runners ? RUNNER_ORDER.filter((id) => runners[id] && runners[id].company?.connected) : [];
+    const off = runners ? RUNNER_ORDER.filter((id) => runners[id] && !runners[id].company?.connected) : []; // 서버가 모르는 러너(옛 서버의 claude-api)는 빈 카드로 그리지 않는다
     return (
       <div className="runner-groups">
         <p className="runner-groups-help">{t('settings.runners.help')}</p>
@@ -82,7 +82,7 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
     <div className="card" style={{ padding: 18, gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 2 }}>
       <span className="card-title">{t('settings.runners.title')}</span>
       <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: '4px 0 6px', lineHeight: 1.6 }}>{t('settings.runners.help')}</p>
-      {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.map((id, i) => (
+      {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.filter((id) => runners[id]).map((id, i) => (
         <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}
