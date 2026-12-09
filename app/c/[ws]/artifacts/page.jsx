@@ -7,7 +7,7 @@ import { use, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Icon, Skeleton, api, timeAgo, artifactDownload } from '../../../ui';
+import { Icon, Skeleton, api, timeAgo, artifactDownload, isTauriApp } from '../../../ui';
 import { ArtifactViewer } from '../artifact-chips';
 import { useLang } from '../../../i18n';
 import { KIND_ICON, kindOf, readFilter, applyFilter, fileUrl, fmtSize } from './model.mjs';
@@ -24,7 +24,7 @@ export default function ArtifactsPage({ params }) {
   const [q, setQ] = useState('');
   const [view, setView] = useState('grid');
   const [open, setOpen] = useState(null); // 크게 보는 그림
-  const [doc, setDoc] = useState(null); // 그림 밖 파일 보기 창(rel) — 앱 웹뷰는 window.open·파일 주소 이동을 막으므로 새 창 대신 앱 안 창으로 연다
+  const [doc, setDoc] = useState(null); // 그림 밖 파일 보기 창(rel) — 앱 웹뷰는 window.open·파일 주소 이동을 막으므로 앱에서만 앱 안 창으로 연다(브라우저는 새 탭 — 영상·소리를 바로 재생)
 
   useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (v === 'list' || v === 'grid') setView(v); } catch { /* 기본 격자 */ } }, []);
   const pickView = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* 이번 화면만 */ } };
@@ -73,7 +73,7 @@ export default function ArtifactsPage({ params }) {
         <div className="art-grid">
           {list.map((it) => { const k = kindOf(it); return (
             <div key={it.rel} className="art-card">
-              <button type="button" className="art-thumb" onClick={() => (k === 'image' ? setOpen(it) : setDoc(it.rel))} aria-label={`${t('art.open')} · ${it.name}`}>
+              <button type="button" className="art-thumb" onClick={() => (k === 'image' ? setOpen(it) : isTauriApp() ? setDoc(it.rel) : window.open(fileUrl(ws, it.rel), '_blank', 'noopener'))} aria-label={`${t('art.open')} · ${it.name}`}>
                 {k === 'image' ? <img src={fileUrl(ws, it.rel)} alt="" loading="lazy" /> : <span className="art-thumb-icon"><Icon name={KIND_ICON[k]} size={22} /><span className="art-ext">{(it.ext || it.name.split('.').pop() || '').toUpperCase()}</span></span>}
               </button>
               <div className="art-name" title={it.name}>{it.name}</div>
@@ -90,7 +90,7 @@ export default function ArtifactsPage({ params }) {
           <div className="art-row head" role="row"><span>{t('art.col.name')}</span><span>{t('art.col.kind')}</span><span>{t('art.col.src')}</span><span>{t('art.col.date')}</span><span>{t('art.col.size')}</span><span /></div>
           {list.map((it) => { const k = kindOf(it); return (
             <div key={it.rel} className="art-row" role="row">
-              <button type="button" className="art-row-name" onClick={() => (k === 'image' ? setOpen(it) : setDoc(it.rel))}>
+              <button type="button" className="art-row-name" onClick={() => (k === 'image' ? setOpen(it) : isTauriApp() ? setDoc(it.rel) : window.open(fileUrl(ws, it.rel), '_blank', 'noopener'))}>
                 <Icon name={KIND_ICON[k]} size={15} /><span>{it.name}</span>
               </button>
               <span>{t(`art.kind.${k}`)}</span><span>{srcLabel(it)}</span><span>{when(it)}</span><span>{fmtSize(Number(it.size))}</span>
