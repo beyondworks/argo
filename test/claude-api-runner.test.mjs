@@ -18,9 +18,10 @@ delete process.env.ANTHROPIC_API_KEY; delete process.env.CLAUDE_CODE_OAUTH_TOKEN
 register(new URL('./helpers/next-esm-resolve.mjs', import.meta.url));
 const { paths } = await import('../src/workspace.mjs');
 const C = await import('../src/runners/creds.mjs');
-const { runnerStatus } = await import('../src/runners.mjs');
+const { runnerStatus, resolveRunner } = await import('../src/runners.mjs');
 const { pickRunner, RUNNER_AUTH, RUNNERS, isClaudeRunner } = await import('../src/runners/catalog.mjs');
-const { effectiveModels, normalizeModelId } = await import('../src/runners/catalog-remote.mjs');
+const { effectiveModels, normalizeModelId, resolveTurnModel } = await import('../src/runners/catalog-remote.mjs');
+const { detectRunners } = await import('../src/runners/exec.mjs');
 const { PICK_ORDER } = await import('../app/runner-usable.mjs');
 
 const OAT = 'sk-ant-oat01-' + 'a'.repeat(40);
@@ -175,4 +176,73 @@ test('⑨ 사용량 — claude-api 턴은 따로 찍히고, 분리 전 옛 claud
   m = await billedRunnerMap(ws);
   assert.equal(m.claude, false, '구독을 연결하면 claude는 구독(분리 전에도 같은 판정)');
   assert.equal(m['claude-api'], true);
+});
+
+test('⑩ 독립 검수 HIGH-1 — 호스트 ANTHROPIC_AUTH_TOKEN은 claude-api·claude 턴 env에 상속·누출되지 않는다', async () => {
+  const ws = 'ca-auth-tok'; await company(ws);
+  await C.saveRunnerCred(ws, 'claude', 'oauth', OAT); await C.saveRunnerCred(ws, 'claude-api', 'apikey', KEY);
+  process.env.ANTHROPIC_AUTH_TOKEN = 'host-proxy-or-other-provider-token';
+  try {
+    const a = await C.sdkEnvFor(ws, 'claude-api');
+    assert.equal(a.ANTHROPIC_AUTH_TOKEN, '', 'claude-api 턴은 호스트 ANTHROPIC_AUTH_TOKEN을 비운다');
+    assert.equal(a.ANTHROPIC_API_KEY, KEY);
+    const s = await C.sdkEnvFor(ws, 'claude');
+    assert.equal(s.ANTHROPIC_AUTH_TOKEN, '', 'claude 구독 턴도 호스트 ANTHROPIC_AUTH_TOKEN을 비운다');
+  } finally { delete process.env.ANTHROPIC_AUTH_TOKEN; }
+});
+
+test('⑪ 독립 검수 MED-1 — ensureCodexAccess 갱신·takeAccountCred(시드 이동) 뒤에도 claude-api의 옛 판 호환 거울(runners.claude)이 유지된다', async () => {
+  // 1) ensureCodexAccess persist
+  const ws = 'ca-codex-mirror'; await company(ws);
+  const mkJwt = (exp) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
+  const expiredCodex = JSON.stringify({ tokens: { access_token: mkJwt(Math.floor(Date.now() / 1000) - 600), refresh_token: 'rt-old' } });
+  await C.saveRunnerCred(ws, 'claude-api', 'apikey', KEY);
+  await C.saveRunnerCred(ws, 'codex', 'oauth', expiredCodex);
+  assert.equal((await raw(ws)).runners.claude?.mirrorOf, 'claude-api', '전제: 거울 있음');
+  const nextJwt = mkJwt(Math.floor(Date.now() / 1000) + 3600);
+  await C.ensureCodexAccess(ws, { type: 'oauth', value: expiredCodex }, {
+    fetchImpl: async () => new Response(JSON.stringify({ access_token: nextJwt, refresh_token: 'rt-new' }), { status: 200 }),
+  });
+  const afterCodex = (await raw(ws)).runners;
+  assert.equal(afterCodex['claude-api']?.value, KEY);
+  assert.equal(afterCodex.claude?.mirrorOf, 'claude-api', 'codex 토큰 회전 저장 뒤에도 옛 판 거울이 살아 있다');
+  assert.equal(afterCodex.claude?.value, KEY);
+
+  // 2) takeAccountCred via seedRunnerCreds (codex oauth 이동 시 계정 파일의 claude-api 거울 유지)
+  const uid = 'ca-seed-uid';
+  const scope = C.accountScope(uid);
+  await C.saveRunnerCred(scope, 'claude-api', 'apikey', KEY);
+  await C.saveRunnerCred(scope, 'codex', 'oauth', expiredCodex);
+  const ws2 = 'ca-seed-co'; await company(ws2);
+  await C.seedRunnerCreds(ws2, uid);
+  const acctRaw = JSON.parse(await readFile(join(ROOT, `.account-secrets-${uid}.json`), 'utf8'));
+  assert.equal(acctRaw.runners.codex, undefined, 'codex oauth는 첫 회사로 이동');
+  assert.equal(acctRaw.runners['claude-api']?.value, KEY);
+  assert.equal(acctRaw.runners.claude?.mirrorOf, 'claude-api', 'takeAccountCred 뒤에도 계정 파일의 옛 판 거울 유지');
+});
+
+test('⑫ 독립 검수 MED-2 — 분리 전 defaultRunner:claude + defaultModel + API 키만 연결된 회사는 resolveRunner→resolveTurnModel에서 회사 기본 모델을 유지하고, 구독 연결 시 명시 claude-api 에이전트로 새지 않는다', async () => {
+  const ws = 'ca-co-def'; const p = await company(ws);
+  await writeFile(p.company, JSON.stringify({ name: ws, lang: 'ko', defaultRunner: 'claude', defaultModel: 'claude-opus-5-5' }));
+  await writeFile(file(ws), JSON.stringify({ runners: { claude: { type: 'apikey', value: KEY } } })); // 분리 전 회사(API 키만)
+  const res = await resolveRunner(ws, null, { forPick: true });
+  assert.equal(res.runner, 'claude-api'); assert.equal(res.fellBack, false);
+  const tm = resolveTurnModel(res.runner, { explicit: '', fellBack: !!res.fellBack, defaultRunner: res.defaultRunner, defaultModel: res.defaultModel });
+  assert.equal(tm.eff, 'claude-opus-5-5'); assert.equal(tm.source, 'company'); assert.equal(tm.modelFallback, null);
+  // 구독까지 둘 다 연결된 상태에서 에이전트가 claude-api를 명시하면 구독 회사 기본 모델이 새지 않는다
+  await C.saveRunnerCred(ws, 'claude', 'oauth', OAT);
+  const res2 = await resolveRunner(ws, 'claude-api', { forPick: true });
+  assert.equal(res2.runner, 'claude-api'); assert.equal(res2.defaultRunner, 'claude');
+  const tm2 = resolveTurnModel(res2.runner, { explicit: '', fellBack: !!res2.fellBack, defaultRunner: res2.defaultRunner, defaultModel: res2.defaultModel });
+  assert.equal(tm2.eff, ''); assert.equal(tm2.source, '');
+});
+
+test('⑬ 독립 검수 MED-3·LOW-2 — detectRunners에 claude-api(installed:true, authed:false)가 있고, 호스트 ANTHROPIC_API_KEY만으로는 claude.authed가 참이 아니다', async () => {
+  process.env.ANTHROPIC_API_KEY = KEY;
+  delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  try {
+    const d = await detectRunners(true);
+    assert.deepEqual(d['claude-api'], { installed: true, authed: false }, '미연결 시 "미설치"로 오표시되지 않는다');
+    assert.equal(d.claude.authed, false, '호스트 API 키만으로는 구독 로그인(claude)으로 판정하지 않는다');
+  } finally { delete process.env.ANTHROPIC_API_KEY; }
 });

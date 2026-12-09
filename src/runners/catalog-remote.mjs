@@ -80,7 +80,7 @@ export function contextWindowFor(runnerId, modelId, overlay = mem.overlay) {
 /** 옛 id → 현행 id(순수). 원격 alias가 먼저, 없으면 코드 대체표(RETIRED_MODEL_ALIASES — 원격 없이도 폐기 모델을 옮긴다), 둘 다 없으면 그대로.
     체인은 1단만(a→b→c는 명시적으로 a→c로 쓰게 — 순환 방지). 표 조회는 자기 속성만('toString' 같은 id가 객체 기본 속성을 받지 않게). */
 const ownGet = (o, k) => (o && typeof o === 'object' && Object.hasOwn(o, k) ? o[k] : undefined);
-const retiredEntry = (runnerId, id) => ownGet(ownGet(RETIRED_MODEL_ALIASES, runnerId), id);
+const retiredEntry = (runnerId, id) => ownGet(ownGet(RETIRED_MODEL_ALIASES, catalogRunner(runnerId)), id);
 export function normalizeModelId(runnerId, id, overlay = mem.overlay) {
   runnerId = catalogRunner(runnerId);
   const s = typeof id === 'string' ? id.trim() : '';

@@ -243,6 +243,7 @@ async function takeAccountCred(uid, runner) {
     if (!c || typeof c.value !== 'string' || !c.value.trim()) return null;
     const { claude, ...rest } = s;
     delete rest.runners[runner];
+    rest.runners = claudeLegacyMirror(rest.runners); // 다른 러너를 꺼내 저장해도 claude-api의 옛 판용 거울을 유지(독립 검수 MED-1)
     await writeJsonAtomic(secretsFile(scope), rest);
     return c;
   });
@@ -279,7 +280,9 @@ export async function ensureCodexAccess(wsId, cred, { fetchImpl = globalThis.fet
       // 회전된 새 refresh 토큰을 못 남기면 옛 토큰은 이미 소비돼 이후 갱신이 영구 실패한다 — 조용한 no-op 금지(검수 LOW-6)
       if (!s.runners?.codex) throw Object.assign(new Error('codex credential was removed during token refresh — reconnect'), { authExpired: 'codex' });
       // savedAt도 새로 — 갱신(또는 CLI 파일 반입)이 성공했다는 것은 자격이 살아 있다는 뜻이라 데크의 옛 "로그인 만료" 배너를 걷는다(saveRunnerCred·grok 갱신과 같은 기준, #984 검수 LOW-1)
-      s.runners.codex = { ...s.runners.codex, value: json, savedAt: new Date().toISOString() }; await writeJsonAtomic(secretsFile(wsId), s); return parseCodexAuth(json);
+      s.runners.codex = { ...s.runners.codex, value: json, savedAt: new Date().toISOString() };
+      s.runners = claudeLegacyMirror(s.runners); // loadSecrets가 claudeSplitView로 거울을 떼고 읽으므로 저장 시 다시 붙여 옛 판 호환 유지(독립 검수 MED-1)
+      await writeJsonAtomic(secretsFile(wsId), s); return parseCodexAuth(json);
     };
     // 토큰 확보(리프레시 → 실패 시 CLI 파일 반입)와 저장(persist)을 분리한다 — 저장 실패(자격 삭제)를 리프레시 실패로 오인해 CLI 반입까지 타지 않게.
     // 일시 장애(네트워크·타임아웃·5xx — 인증도 한도도 아님)는 grok 선례와 같이: 액세스 토큰이 **실제로** 아직 살아 있으면(스큐 없이 exp > now) 쓰던 토큰으로 진행하고
@@ -379,9 +382,10 @@ export async function runnerCredEnv(wsId, runner, opts = {}) {
     // 프록시로 나가는 표면 + verify는 api.anthropic.com 고정이라 "검증 초록·턴은 딴 곳"). 오버라이드가
     // 필요하면 ARGO_CLAUDE_BASE_URL로만(호스트 잡음과 분리).
     const base = process.env.ARGO_CLAUDE_BASE_URL || 'https://api.anthropic.com';
+    // ANTHROPIC_AUTH_TOKEN 명시 소거(독립 검수 HIGH-1) — 호스트의 타 제공사/프록시 토큰이 Claude SDK 자식 프로세스에 상속·충돌하지 않게
     return cred.type === 'oauth'
-      ? { env: { ANTHROPIC_BASE_URL: base, CLAUDE_CODE_OAUTH_TOKEN: v, ANTHROPIC_API_KEY: '' } }
-      : { env: { ANTHROPIC_BASE_URL: base, ANTHROPIC_API_KEY: v, CLAUDE_CODE_OAUTH_TOKEN: '' } };
+      ? { env: { ANTHROPIC_BASE_URL: base, CLAUDE_CODE_OAUTH_TOKEN: v, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '' } }
+      : { env: { ANTHROPIC_BASE_URL: base, ANTHROPIC_API_KEY: v, CLAUDE_CODE_OAUTH_TOKEN: '', ANTHROPIC_AUTH_TOKEN: '' } };
   }
   if (runner === 'glm') {
     // CLAUDE_CODE_OAUTH_TOKEN 명시 소거 — claude 분기와 대칭. Anthropic 구독 토큰이 제3자(z.ai) 향

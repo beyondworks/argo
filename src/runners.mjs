@@ -490,5 +490,11 @@ export async function resolveRunner(wsId, want, { exclude = null, forPick = fals
     defaultRunner = co?.defaultRunner ?? null;
     defaultModel = typeof co?.defaultModel === 'string' ? co.defaultModel : '';
   } catch { /* 미설정 = null — 기존 RUNNER_AUTH 순서 */ }
-  return { ...pickRunner(await runnerStatus(wsId, { forPick }), want, exclude, { defaultRunner }), defaultRunner, defaultModel };
+  const st = await runnerStatus(wsId, { forPick });
+  const picked = pickRunner(st, want, exclude, { defaultRunner });
+  // 분리 전 defaultRunner:'claude' + API 키만 연결(구독 미연결) 회사의 호환 경로 — pickRunner가 claude-api로 고를 때
+  // resolveTurnModel이 회사 기본 모델(defaultModel)을 그대로 적용하게 실효 defaultRunner를 claude-api로 맞춘다(독립 검수 MED-2).
+  const effDefaultRunner = defaultRunner === 'claude' && !st.claude?.company?.connected && picked.runner === 'claude-api' && !picked.fellBack && (!want || want === 'claude')
+    ? 'claude-api' : defaultRunner;
+  return { ...picked, defaultRunner: effDefaultRunner, defaultModel };
 }
