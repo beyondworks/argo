@@ -691,17 +691,16 @@ function Shell({ children, params }) {
               </button>
             ))}
           </div>, document.body)}
-        {renameCrew && (
+        {/* 두 창은 body로 올린다 — 사이드바 판의 backdrop-filter가 고정 위치의 기준 상자가 돼 창이 사이드바 안에 갇혔다(유건 2026-12-09) */}
+        {renameCrew && typeof document !== 'undefined' && createPortal(
           <InputModal title={t('nav.crewMenu.renameTitle')} label={t('nav.crewMenu.renameLabel')} defaultValue={renameCrew.name} confirmLabel={t('nav.crewMenu.rename')} busy={crewBusy}
             onConfirm={async (v) => { const name = String(v ?? '').trim(); if (!name || name === renameCrew.name) { setRenameCrew(null); return; } setCrewBusy(true); try { await patchCrew(renameCrew.slug, { name }); setRenameCrew(null); refresh(); } catch { refresh(); } finally { setCrewBusy(false); } }}
-            onClose={() => setRenameCrew(null)} />
-        )}
-        {fireCrew && (
-          // 대화 화면 카드의 「삭제」와 같은 창·같은 문구(유건 「카드와 삭제 시에 뜨는 팝업은 동일하게」)
+            onClose={() => setRenameCrew(null)} />, document.body)}
+        {/* 대화 화면 카드의 「삭제」와 같은 창·같은 문구(유건 「카드와 삭제 시에 뜨는 팝업은 동일하게」) */}
+        {fireCrew && typeof document !== 'undefined' && createPortal(
           <DangerModal title={t('chat.fireTitle')} description={t('chat.fireDesc')} requireText={fireCrew.name || fireCrew.slug} phraseKey="danger.phrase.fire" confirmLabel={t('chat.fireConfirm')} busy={crewBusy}
             onConfirm={async () => { setCrewBusy(true); try { const r = await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(fireCrew.slug)}`, { method: 'DELETE' }); if (r.ok) { leaveIfOpen(fireCrew.slug); setFireCrew(null); } } finally { setCrewBusy(false); refresh(); window.dispatchEvent(new Event('argo:refresh')); } }}
-            onClose={() => setFireCrew(null)} />
-        )}
+            onClose={() => setFireCrew(null)} />, document.body)}
         {brokenCardsOf(data) && <BrokenCardsNote broken={brokenCardsOf(data)} onRetry={refresh} />} {/* 못 읽은 크루 카드 — 누르면 파일 위치·다시 읽기(L2·2차 L7) */}
         <Link
           href={L(`/c/${ws}`)}
