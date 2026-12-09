@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Icon, Spinner, api } from '../../../../ui';
 import { useLang } from '../../../../i18n';
-import { effortLevels, normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
+import { effortLevels, effortRunnerSupports, normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
 import { PICK_ORDER } from '../../../../runner-connect';
 import { RUNNER_LOGO_SVG } from '../../../../runner-logos.mjs';
 
@@ -73,11 +73,6 @@ export function RunnerSelect({ ws, runners, sel, onChange, disabled }) {
   );
 }
 
-/** 추론 강도가 실제로 먹는 러너 — Claude 구독·Claude API·Codex(src/model-effort.mjs).
-    Gemini·GLM·Kimi·DeepSeek·OpenRouter·Grok은 강도 옵션이 없으므로 그 러너에서는 감춘다
-    ("설정했는데 안 먹는" 거짓 컨트롤 방지 — 카드 패널 RunnerPicker와 같은 규칙). */
-const EFFORT_RUNNERS = ['claude', 'claude-api', 'codex'];
-
 /** 모델 선택 — 지금 러너(자동이면 자동이 고를 러너)의 모델만 */
 export function ModelSelect({ runners, sel, onChange, disabled }) {
   const { t } = useLang();
@@ -117,13 +112,13 @@ export function ModelSelect({ runners, sel, onChange, disabled }) {
     저장은 러너·모델과 같은 경로(onChange → saveRunner → 에이전트 PATCH { effort }). 모델별로 지원하지 않는
     값(예: GPT-6 아닌 Codex 모델의 ultra)은 서버 normalizeCrewEffort가 빈 값으로 지운다.
     강도가 실제로 먹지 않는 러너(Gemini·GLM·Kimi·DeepSeek·OpenRouter·Grok)에서는 단추 자체를 그리지 않는다. */
-export function EffortSelect({ runners, sel, onChange, disabled }) {
+export function EffortSelect({ runners, sel, onChange, disabled, autoRunnerId = null }) {
   const { t } = useLang();
-  const auto = !sel.runner ? PICK_ORDER.map((id) => runners?.find((r) => r.id === id)).find((r) => r?.authed) : null;
-  const r = runners?.find((x) => x.id === sel.runner) ?? auto;
-  // 자동('')일 때는 자동이 고를 러너가 강도를 지원할 때만 — 화면에 보이는 러너와 실제 적용이 어긋나지 않게
-  const on = EFFORT_RUNNERS.includes(sel.runner) || (!sel.runner && (!auto || EFFORT_RUNNERS.includes(auto.id)));
-  if (!on) return null;
+  // 자동('')일 때 실제로 받을 러너는 **서버 판정**(autoRunnerId)이다 — 클라 폴백 순서를 복제하면
+  // 회사 기본 러너가 강도 미지원(kimi 등)일 때 단추가 뜨고, 고른 값은 저장되지만 턴은 그 러너로 돌아
+  // 강도가 조용히 무시된다("설정했는데 안 먹는" 거짓 컨트롤). 폴백 순서 복제 금지: src/runners/catalog.mjs.
+  const effective = sel.runner || autoRunnerId || '';
+  if (!effortRunnerSupports(effective)) return null;
   const label = (
     <>
       <span className="ce-k">{t('runner.effortLabel')}</span>
@@ -131,12 +126,12 @@ export function EffortSelect({ runners, sel, onChange, disabled }) {
     </>
   );
   return (
-    <DropMenu label={label} disabled={disabled || runners === null || !r}>
+    <DropMenu label={label} disabled={disabled || runners === null}>
       <button type="button" role="menuitemradio" aria-checked={!sel.effort} data-close className="ce-item"
         onClick={() => onChange({ ...sel, effort: '' })}>
         <span className="ce-item-main">{t('runner.effortDefault')}</span>{!sel.effort && <Icon name="check" size={13} />}
       </button>
-      {effortLevels(sel.runner, sel.model).map((v) => (
+      {effortLevels(effective, sel.model).map((v) => (
         <button key={v} type="button" role="menuitemradio" aria-checked={sel.effort === v} data-close className="ce-item"
           onClick={() => onChange({ ...sel, effort: v })}>
           <span className="ce-item-main">{t(`runner.effort.${v}`)}</span>
