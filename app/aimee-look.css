@@ -1603,10 +1603,43 @@
 :root[data-theme^='aimee'] .vg-file { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px; }
 :root[data-theme^='aimee'] .vg-file-path { margin: 0; font-size: 11.5px; color: var(--fg-3); }
 :root[data-theme^='aimee'] .vg-file-acts { display: flex; gap: 6px; flex-wrap: wrap; }
-:root[data-theme^='aimee'] .vg-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; color: var(--fg); font-size: 12.5px; font-weight: 500; text-decoration: none; box-shadow: inset 0 0 0 1px var(--lg-hair-pill); }
+:root[data-theme^='aimee'] .vg-pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer; box-shadow: inset 0 0 0 1px var(--lg-hair-pill); }
 :root[data-theme^='aimee'] .vg-pill.primary { background: var(--primary); color: var(--primary-fg); box-shadow: none; }
 @media (hover: hover) { :root[data-theme^='aimee'] .vg-pill:not(.primary):hover { background: var(--g-hover); } }
 :root[data-theme^='aimee'] .vg-pill:not(.primary):active { background: var(--g-hover); }
+/* 기억 — 실제 폴더 트리(그라운드 S5)·확인할 결정(S6). 그라운드는 이 줄과 노트 머리 층 표시 말고는 보이지 않는다 */
+:root[data-theme^='aimee'] .vs-caret { display: inline-flex; width: 12px; flex: none; justify-content: center; color: var(--fg-3); transition: transform .12s; }
+:root[data-theme^='aimee'] .vs-ext { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--fg-3); }
+:root[data-theme^='aimee'] .vs-tree .row.vs-decisions { margin-bottom: 4px; font-weight: 500; }
+:root[data-theme^='aimee'] .vs-decisions .vs-count { color: var(--warn); font-weight: 600; }
+:root[data-theme^='aimee'] .vs-dec-dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; border-radius: 999px; background: var(--warn); }
+:root[data-theme^='aimee'] .vault-layer { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--g-hover); color: var(--fg-2); }
+:root[data-theme^='aimee'] .vault-layer.candidate { background: var(--warn-soft); color: var(--warn); }
+:root[data-theme^='aimee'] .gd { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px 28px; }
+:root[data-theme^='aimee'] .gd-head { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+:root[data-theme^='aimee'] .gd-lead { flex: 1 1 200px; margin: 0; font-size: 13px; line-height: 20px; color: var(--fg-2); word-break: keep-all; text-wrap: pretty; }
+:root[data-theme^='aimee'] .gd-seg { flex: none; display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--g-hover); }
+:root[data-theme^='aimee'] .gd-seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--fg-2); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+:root[data-theme^='aimee'] .gd-seg button.on { background: var(--card, rgba(255,255,255,.9)); color: var(--fg); font-weight: 600; }
+:root[data-theme^='aimee'] .gd-err { margin: 0; font-size: 12.5px; color: var(--danger); }
+:root[data-theme^='aimee'] .gd-empty { margin: 24px 0; text-align: center; font-size: 13px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .gd-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+:root[data-theme^='aimee'] .gd-item { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; background: var(--g-hover); }
+:root[data-theme^='aimee'] .gd-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .gd-sec { font-weight: 600; color: var(--fg-2); }
+:root[data-theme^='aimee'] .gd-st { margin-left: auto; font-weight: 600; }
+:root[data-theme^='aimee'] .gd-st.pending { color: var(--warn); }
+:root[data-theme^='aimee'] .gd-what { margin: 0; font-size: 14.5px; line-height: 22px; font-weight: 600; color: var(--fg); word-break: keep-all; overflow-wrap: anywhere; }
+:root[data-theme^='aimee'] .gd-note { margin: 0; font-size: 12.5px; line-height: 19px; color: var(--fg-3); }
+:root[data-theme^='aimee'] .gd-src { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--fg-2); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+:root[data-theme^='aimee'] .gd-src svg { flex: none; color: var(--fg-3); }
+:root[data-theme^='aimee'] .gd-quote { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (hover: hover) { :root[data-theme^='aimee'] .gd-src:hover .gd-quote { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; } }
+:root[data-theme^='aimee'] .gd-when { flex: none; font-size: 11.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+:root[data-theme^='aimee'] .gd-edit, :root[data-theme^='aimee'] .gd-reason { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--card, transparent); color: var(--fg); font: inherit; font-size: 13.5px; line-height: 20px; outline: 0; resize: vertical; }
+:root[data-theme^='aimee'] .gd-edit:focus, :root[data-theme^='aimee'] .gd-reason:focus { border-color: var(--fg-3); }
+:root[data-theme^='aimee'] .gd-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+:root[data-theme^='aimee'] .gd-acts:empty { display: none; }
 :root[data-theme^='aimee'] .vg-file-title { margin: 6px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; word-break: break-all; }
 :root[data-theme^='aimee'] .vg-file-meta { margin: 0; font-size: 12.5px; color: var(--fg-3); }
 :root[data-theme^='aimee'] .vg-file-img { display: block; max-width: 100%; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--lg-hair); background: var(--g-hover); }
