@@ -1742,3 +1742,4 @@
 .ctx-item.sep::before { content: ''; position: absolute; left: 10px; right: 10px; top: -3px; height: 1px; background: var(--border-soft, var(--border)); }
 .ctx-item.danger, .ctx-item.danger svg { color: var(--danger); }
 .side-archived .crew-unarchive { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 24px; padding: 0 10px; font-size: 12px; }
+.side-archived .crew-row { position: relative; }

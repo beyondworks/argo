@@ -190,7 +190,7 @@ const DICT = {
   'danger.typePhrase': ['아래 문구를 입력하세요:', 'Type the phrase below:'],
   'danger.phrase.delete': ['삭제하겠습니다', 'delete this'],
   'danger.phrase.archive': ["삭제하겠습니다", "delete this"],
-  'danger.phrase.fire': ['해고하겠습니다', 'fire this agent'],
+  'danger.phrase.fire': ['삭제하겠습니다', 'delete this agent'],
 
   // ── 사이드바 / 앱셸
   'nav.company': ['회사', 'Company'],
