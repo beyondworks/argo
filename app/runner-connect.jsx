@@ -23,11 +23,11 @@ import { invalidChipKey, lastTurnByRunner, lastHealthFailByRunner, healthFailMes
 /** AI 연결(러너별 BYOK/BYOA) — 4러너(Claude·Codex·Gemini·GLM) 각각을 회사 계정에 연결하는 관문.
     러너마다 (a) 상태 칩(회사 연결됨/이 컴퓨터 로그인/미연결) (b) 인증 방식 선택(API키·OAuth)
     (c) 방식별 입력·저장·검증·제거 또는 CLI 로그인 안내. 응답엔 마스킹만 실린다(보안 규칙). */
-const RUNNER_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
+const RUNNER_NAMES = { claude: 'Claude', 'claude-api': 'Claude API', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
 // 화면에 그릴 순서 — **이 목록에 없으면 카드가 아예 안 뜬다**(러너를 추가하고 여기를 빠뜨리면
 // 연결 수단이 UI에서 사라진다. 분리 검수 2026-08-03이 grok 누락으로 실제 적발).
 // test/runner-order-sync.test.mjs가 RUNNER_AUTH(숨김 제외)와의 동기화를 잠근다. gemini는 숨김(카탈로그 hidden — 유건 결정 2026-09-03).
-const RUNNER_ORDER = ['claude', 'codex', 'gemini', 'antigravity', 'glm', 'kimi', 'deepseek', 'openrouter', 'grok']; // gemini 복귀(2026-09-06 — API 키만, 구독 CLI는 Google 정책으로 외부 앱 차단)
+const RUNNER_ORDER = ['claude', 'claude-api', 'codex', 'gemini', 'antigravity', 'glm', 'kimi', 'deepseek', 'openrouter', 'grok']; // gemini 복귀(2026-09-06 — API 키만, 구독 CLI는 Google 정책으로 외부 앱 차단)
 
 export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
   const { t } = useLang();
@@ -58,8 +58,8 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
       <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
         open={openId === id} onToggle={() => setOpenId(openId === id ? null : id)} />
     );
-    const on = runners ? RUNNER_ORDER.filter((id) => runners[id]?.company?.connected) : [];
-    const off = runners ? RUNNER_ORDER.filter((id) => !runners[id]?.company?.connected) : [];
+    const on = runners ? RUNNER_ORDER.filter((id) => runners[id] && runners[id].company?.connected) : [];
+    const off = runners ? RUNNER_ORDER.filter((id) => runners[id] && !runners[id].company?.connected) : []; // 서버가 모르는 러너(옛 서버의 claude-api)는 빈 카드로 그리지 않는다
     return (
       <div className="runner-groups">
         <p className="runner-groups-help">{t('settings.runners.help')}</p>
@@ -82,7 +82,7 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
     <div className="card" style={{ padding: 18, gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 2 }}>
       <span className="card-title">{t('settings.runners.title')}</span>
       <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: '4px 0 6px', lineHeight: 1.6 }}>{t('settings.runners.help')}</p>
-      {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.map((id, i) => (
+      {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.filter((id) => runners[id]).map((id, i) => (
         <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}

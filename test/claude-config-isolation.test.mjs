@@ -191,7 +191,7 @@ test('B3 격리 폴더에 이미 있으면 복사하지 않는다(덮어쓰기 0
 
 test('C1 세션을 남기지 않는 턴(persistSession:false) — sdkEnvFor env로 돌리면 ~/.claude·~/.claude.json에 아무것도 없다', async () => {
   await company('iso-c1', 'apikey', APIKEY);
-  const env = await sdkEnvFor('iso-c1', 'claude');
+  const env = await sdkEnvFor('iso-c1', 'claude-api'); // Claude 구독·API 키 분리(2026-12-09) — API 키 자격은 claude-api 칸
   const before = await homeFiles();
   for await (const m of query({ prompt: 'hi', options: { cwd: paths('iso-c1').root, env, settingSources: [], persistSession: false, maxTurns: 1 } })) if (m.type === 'result') assert.equal(m.subtype, 'success');
   assert.deepEqual(newUserClaude(before, await homeFiles()), []);

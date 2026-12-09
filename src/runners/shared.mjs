@@ -80,9 +80,9 @@ export const SERVER_ORIGIN_KEYS = new Set(['PORT', '__NEXT_PRIVATE_ORIGIN']);
     인젝션에 뚫릴 때 printenv 한 번으로 '다른' 제공사 자격까지 한꺼번에 유출된다(감사 2026-07-20 —
     크로스 러너 폭발 반경). ANTHROPIC_AUTH_TOKEN은 Anthropic 호환 프로토콜 공용(claude·glm·kimi). */
 const PROVIDER_AUTH_OWNERS = {
-  ANTHROPIC_API_KEY: ['claude'],
+  ANTHROPIC_API_KEY: ['claude', 'claude-api'], // claude-api = Claude API 키(2026-12-09 분리)
   CLAUDE_CODE_OAUTH_TOKEN: ['claude'],
-  ANTHROPIC_AUTH_TOKEN: ['claude', 'glm', 'kimi', 'deepseek'], // openrouter는 미등재 — cred.env가 항상 명시 세팅하므로 불필요하고, 등재하면 cred 없는 경로에서 호스트 Anthropic 토큰이 살아남는 이론적 구멍(검수 LOW, 호스트 스캐빈징 금지)
+  ANTHROPIC_AUTH_TOKEN: ['claude', 'glm', 'kimi', 'deepseek'], // openrouter·claude-api는 미등재 — 호스트 ANTHROPIC_AUTH_TOKEN을 쓸 경로가 없고 등재하면 타 제공사 토큰이 턴 env에 남는다(독립 검수 HIGH-1)
   OPENAI_API_KEY: ['codex'],
   GEMINI_API_KEY: ['gemini'],
   GOOGLE_API_KEY: ['gemini'],

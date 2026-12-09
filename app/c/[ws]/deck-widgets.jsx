@@ -10,7 +10,7 @@ import { useLang } from '../../i18n';
 import { RUNNER_LOGO_SVG } from '../../runner-logos.mjs';
 import { routineState, sortRoutines, dueState } from './deck-state.mjs';
 
-const RUNNER_LABELS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
+const RUNNER_LABELS = { claude: 'Claude', 'claude-api': 'Claude API', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
 
 /** 위젯 카드 — tone: usage·tasks·team·routines·mail (머리 아이콘 원의 색) */
 /** 로딩 줄 — 실제 줄(원 + 글 한 줄)과 같은 모양 */
@@ -71,7 +71,7 @@ export function UsageWidget({ ws, limits, usage = null, notice = null }) {
   const sub = (limits ?? []).filter((l) => l?.windows?.length).sort((a, b) => peak(b) - peak(a))
     .map((l) => ({ runner: l.runner, sub: true, left: Math.max(0, 100 - peak(l)), windows: [...l.windows].sort((x, y) => x.mins - y.mins) }));
   // 한도가 없는 러너 — 연결된 러너(API 키면 금액, 로그인이면 한도 모름) + 연결 목록에 없지만 오늘 청구된 러너
-  const order = ['claude', 'codex', 'gemini', 'antigravity', 'glm', 'kimi', 'deepseek', 'openrouter', 'grok'];
+  const order = ['claude', 'claude-api', 'codex', 'gemini', 'antigravity', 'glm', 'kimi', 'deepseek', 'openrouter', 'grok'];
   const rank = (id) => { const n = order.indexOf(id); return n < 0 ? order.length : n; };
   const rest = new Map();
   for (const c of conn ?? []) if (!sub.some((x) => x.runner === c.id)) rest.set(c.id, c.type);

@@ -16,7 +16,7 @@ import { loadOrgRules, orgMemoryPrompt, docSlug, DOC_FOLDERS } from './gateway/m
 import { readAgentCard, parseScopeList, scopeServers, EFFORT_LEVELS } from './persona.mjs';
 import { codexModelEffort } from './model-effort.mjs';
 import { effectiveFullAuto, normalizeAgentPermission } from './permission-level.mjs'; // 에이전트별 권한(카드 permission:) — 회사 스위치 위에 얹는다
-import { defaultClaudeEffort } from './runners/catalog.mjs';
+import { defaultClaudeEffort, isClaudeRunner } from './runners/catalog.mjs';
 import { classifyRunnerError, subscriptionBlockedNotice } from './runners/error-class.mjs'; // 실패 코드 표(불변식 C)
 import { markRunnerAuthFail, HEALTH_BILLED_RUNNERS } from './runner-health.mjs'; // 다음 턴 차단(불변식 A)
 import { effectiveModels, loadRemoteCatalog, openrouterFallbackModel, contextWindowFor, retiredModelEffort, resolveTurnModel } from './runners/catalog-remote.mjs';
@@ -2461,7 +2461,7 @@ ${lang === 'en'
   // SDK 러너(claude/glm) env — 회사 자격(API키/OAuth) 우선, 없으면 기존 폴백(claude=CLI/env, glm=호스트 GLM_API_KEY).
   const sdkEnv = turnSecrets.names.length ? { ...(await sdkEnvFor(wsId, runner)), ...turnSecrets.env } : await sdkEnvFor(wsId, runner); // 비밀 값 — 위 turnSecrets 주석
   // 격리 전 버전이 사용자 ~/.claude에 남긴 세션을 이어 쓰는 첫 턴 — 격리 폴더로 복사해 맥락을 잇는다(원본 보존, 실패하면 종전 새 세션 재시도)
-  if (!nativeOn && runner === 'claude' && resumeId && sdkEnv?.CLAUDE_CONFIG_DIR) await adoptLegacyTranscript(sdkEnv.CLAUDE_CONFIG_DIR, resumeId);
+  if (!nativeOn && isClaudeRunner(runner) && resumeId && sdkEnv?.CLAUDE_CONFIG_DIR) await adoptLegacyTranscript(sdkEnv.CLAUDE_CONFIG_DIR, resumeId);
   if (!nativeOn) {
     browserBridge = await createBrowserMcpBridge({ wsId, slug: agentSlug,
       canUseTool: makePermissionGate(wsId, agentSlug, p.root, from ?? notOwnerDirect, lang, workRoots, { guest, msgr: gateMsgr }) });
@@ -2497,7 +2497,7 @@ ${lang === 'en'
       // 지정 작업 폴더 — SDK가 cwd 밖 접근을 스스로 인지·탐색하게(집행은 canUseTool 게이트가 한다)
       ...(workRoots.length ? { additionalDirectories: workRoots } : {}),
       // 호환 러너(glm·kimi)는 도구 검색이 꺼져 있어(compatSdkEnv) 전체 도구가 실린다 — 찾는 법 안내는 claude 턴에만
-      systemPrompt: systemPromptFor(md, p.root, skills, meta, lang, { userName: turnUser, ground: groundToolsFor(mirrorCtx) }) + sysTail + (runner === 'claude' ? sdkToolSearchDirective(lang, crewSink.map((d) => d.name)) : ''),
+      systemPrompt: systemPromptFor(md, p.root, skills, meta, lang, { userName: turnUser, ground: groundToolsFor(mirrorCtx) }) + sysTail + (isClaudeRunner(runner) ? sdkToolSearchDirective(lang, crewSink.map((d) => d.name)) : ''),
       mcpServers: { ...(servers ?? {}), crew: crewServer, argo_browser: browserBridge.server },
       // CLI stderr 꼬리 보관 — 실패 시 errors[]가 비면 이걸 진단으로 쓴다(아래 결과 처리).
       stderr: sdkStderr,
@@ -2508,7 +2508,7 @@ ${lang === 'en'
       // 크루별 추론 강도(요청 2026-07-25) — claude 러너에만. glm/kimi는 SDK 호환 경로로 타 벤더
       // 엔드포인트에 붙어 이 파라미터를 보장하지 않으므로 보내지 않는다(카탈로그 규칙과 같은 원칙:
       // 실행 경로가 받는 것만 보낸다). 화이트리스트는 persona.EFFORT_LEVELS가 저장 시점에 이미 강제.
-      ...(runner === 'claude' && EFFORT_LEVELS.includes(String(meta.effort ?? '')) ? { effort: meta.effort } : runner === 'claude' && defaultClaudeEffort(sdkModel) ? { effort: defaultClaudeEffort(sdkModel) } : {}),
+      ...(isClaudeRunner(runner) && EFFORT_LEVELS.includes(String(meta.effort ?? '')) ? { effort: meta.effort } : isClaudeRunner(runner) && defaultClaudeEffort(sdkModel) ? { effort: defaultClaudeEffort(sdkModel) } : {}),
       // 전권이어도 SDK의 bypassPermissions로 게이트를 통째로 끄지 않는다 — 파일·셸 도구는 항상
       // canUseTool을 지나 금지 구역(앱 코드·타사 데이터·자격)을 하드 차단한다(실사용 신고 2026-07-22
       // 크리티컬: "크루한테 앱 고쳐달라고 하면 서버 소스를 실제로 고침"). Hermes YOLO와 같은 계약이다 —

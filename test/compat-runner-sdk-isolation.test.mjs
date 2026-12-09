@@ -42,9 +42,13 @@ test('회사 스코프와 호스트 폴백 스코프는 접두로 갈린다 — 
 });
 
 test('claude 러너(본가)는 격리·도구 검색 스위치를 받지 않는다 — 회귀 핀', async () => {
-  await saveRunnerCred(ws, 'claude', 'apikey', 'sk-ant-x');
-  const { env } = await runnerCredEnv(ws, 'claude');
-  assert.ok(!('CLAUDE_CONFIG_DIR' in env) && !('ENABLE_TOOL_SEARCH' in env), 'claude 본가 턴에 호환용 스위치가 새면 도구 검색·host 로그인이 깨진다');
+  // Claude 구독·API 키 분리(2026-12-09) — API 키는 claude-api, 구독 토큰은 claude. 둘 다 Anthropic 본가 턴이라 호환용 스위치를 받지 않는다
+  await saveRunnerCred(ws, 'claude-api', 'apikey', 'sk-ant-x');
+  await saveRunnerCred(ws, 'claude', 'oauth', `sk-ant-oat01-${'z'.repeat(40)}`);
+  for (const r of ['claude-api', 'claude']) {
+    const { env } = await runnerCredEnv(ws, r);
+    assert.ok(!('CLAUDE_CONFIG_DIR' in env) && !('ENABLE_TOOL_SEARCH' in env), `${r} 본가 턴에 호환용 스위치가 새면 도구 검색·host 로그인이 깨진다`);
+  }
   assert.equal((await (async () => { await saveRunnerCred(ws, 'claude', 'host', 'host'); return runnerCredEnv(ws, 'claude'); })()), null, 'host 옵트인은 env 주입 없음(기존 계약)');
 });
 

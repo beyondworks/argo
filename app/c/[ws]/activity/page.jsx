@@ -14,7 +14,7 @@ import { turnErrorDesc } from './turn-desc.mjs'; // 사용자가 멈춘 턴은 �
 import { formatMissedSlots } from '../../../../src/routine-time.mjs'; // 놓친 루틴 회차 묶음 문구 — 엔진의 대화·알림 안내와 같은 함수(노드 의존 0)
 
 // 러너 표시명 — 서버 RUNNERS.name 준거(runner-connect RUNNER_NAMES와 같은 값)
-const RUNNER_LABELS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
+const RUNNER_LABELS = { claude: 'Claude', 'claude-api': 'Claude API', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', glm: 'GLM', kimi: 'Kimi', deepseek: 'DeepSeek', openrouter: 'OpenRouter', grok: 'Grok' };
 
 const isError = (e) => e.ok === false;
 const inFilter = (e, f) => {

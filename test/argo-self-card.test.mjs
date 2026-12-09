@@ -38,7 +38,7 @@ async function company({ pepper = {}, connect = ['codex', 'claude'] } = {}) {
   await createCompany(ws, ws, 'me', 'u-owner', 'ko');
   await writeFile(join(paths(ws).agents, 'pepper.md'), card(pepper));
   await writeFile(join(paths(ws).agents, 'mina.md'), card({ name: '미나', role: '리서처', runner: 'claude', model: 'claude-sonnet-5-5', effort: '', rules: ['미나 규칙'] }));
-  await writeFile(join(paths(ws).root, '.secrets.json'), JSON.stringify({ runners: Object.fromEntries(connect.map((r) => [r, { type: 'apikey', value: 'sk-fake-not-a-real-key' }])) }));
+  await writeFile(join(paths(ws).root, '.secrets.json'), JSON.stringify({ runners: Object.fromEntries(connect.map((r) => [r, r === 'claude' ? { type: 'oauth', value: `sk-ant-oat01-${'f'.repeat(40)}` } : { type: 'apikey', value: 'sk-fake-not-a-real-key' }])) })); // claude = 구독(2026-12-09 분리 — claude 칸의 API 키는 Claude API로 읽힌다)
   return ws;
 }
 function handlers(ws, { slug = 'pepper', ctx = null, direct = false, chain = [] } = {}) {

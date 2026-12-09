@@ -29,7 +29,9 @@ export async function GET() {
 export async function PUT(req) {
   try {
     const g = await guardAccount(); if (g.denied) return g.denied;
-    const { runner, type = 'apikey', value, verify, lang = 'ko' } = await req.json();
+    const body = await req.json();
+    const { type = 'apikey', value, verify, lang = 'ko' } = body;
+    const runner = body.runner === 'claude' && type === 'apikey' ? 'claude-api' : body.runner; // Claude 구독·API 키 분리(2026-12-09) — 회사 키 라우트와 같은 호환 분기
     const meta = RUNNER_AUTH[runner];
     if (!meta) throw new Error('알 수 없는 러너');
     if (isRetiredRunner(runner)) throw new Error('더 이상 제공되지 않는 러너입니다'); // 숨김(gemini) — 회사 라우트와 같은 거절(재검수 MEDIUM-2)
