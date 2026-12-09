@@ -12,7 +12,8 @@ import { tr } from './dict.mjs';
 import { serverClient, sampleClient, fileToPart } from './api.mjs';
 import { confirmationOf, nativeSign, confirmErrorText } from './confirm.mjs'; // 보내기·영구 삭제 1회용 확인(#1238)
 
-const tauriInvoke = (...a) => import('@tauri-apps/api/core').then((m) => m.invoke(...a));
+// @tauri-apps/api/core를 불러오면 0.1.89~0.1.94 재시작 조각(6638)의 해시가 바뀌어 옛 버전 업데이트가 실패한다(use-app-update.js와 같은 이유) — 내부 invoke를 쓴다.
+const tauriInvoke = (...a) => (window.__TAURI_INTERNALS__?.invoke ? window.__TAURI_INTERNALS__.invoke(...a) : Promise.reject(new Error('tauri unavailable')));
 import {
   VIEWS, SYNC_MS, PAGE_ROWS, inView, byDate, folderCounts, localSearch, threadOf, mergeList, parseAddrs, replySubject, forwardSubject, replyTo, replyAll,
   fmtExact, fmtShort, linkify, quoteBlock, forwardBlock, composeBody, splitAttachments, isBlank, avatarOf, domainOf, fmtBytes, bulkTargets, restoredFolder,
