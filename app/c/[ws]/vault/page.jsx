@@ -8,7 +8,8 @@ import { prefersDark, onDarkChange } from '../../../prefers.mjs';
 import { Suspense, use, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { Icon, Markdown, Spinner, Skeleton, DangerModal, api, imeGuard, timeAgo, tsFromRel, resolveWikiRel, artifactDownload } from '../../../ui';
+import { Icon, Markdown, Spinner, Skeleton, DangerModal, api, imeGuard, timeAgo, tsFromRel, resolveWikiRel, artifactDownload, isTauriApp } from '../../../ui';
+import { ArtifactViewer } from '../artifact-chips';
 import { subscribeSearch } from '../search-bus.mjs'; // 상단 검색 받기(UL10)
 import { Graph2D } from '../graph2d'; // 2D 옵시디언식 — 3D 별자리(graphview)는 데크 위젯 전용
 import { useLang } from '../../../i18n';
@@ -644,12 +645,14 @@ function FileView({ ws, rel, d, t }) {
   const ext = (name.split('.').pop() || '').toLowerCase();
   const isImg = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext);
   const url = `/api/companies/${ws}/files?rel=${encodeURIComponent(rel)}`;
+  const [viewing, setViewing] = useState(false); // 앱 웹뷰는 새 탭(target=_blank)·window.open을 무시한다 — 앱에서는 앱 안 보기 창으로 연다
   return (
     <div className="vg-file">
+      {viewing && <ArtifactViewer ws={ws} rel={rel} onClose={() => setViewing(false)} />}
       <p className="vg-file-path">{rel}</p>
       <div className="vg-file-acts">
         <a className="vg-pill primary" href={`${url}&download=1`} download onClick={artifactDownload(url, name)}><Icon name="download" size={13} />{t('vault.download')}</a>
-        <a className="vg-pill" href={url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={13} />{t('vault.openNewTab')}</a>
+        <a className="vg-pill" href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (isTauriApp()) { e.preventDefault(); setViewing(true); } }}><Icon name="external" size={13} />{t('vault.openNewTab')}</a>
       </div>
       <h2 className="vg-file-title">{d?.title ?? name}</h2>
       <p className="vg-file-meta">{[ext.toUpperCase(), d?.size != null ? fmtSize(d.size) : null, d?.project ?? null].filter(Boolean).join(' · ')}</p>
