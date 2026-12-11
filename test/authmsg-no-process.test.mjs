@@ -23,7 +23,7 @@ test('authmsg.mjs — process가 없는 환경(브라우저)에서 import해도 
   assert.equal(r.ok, true, `import가 던졌다: ${r.error}`);
   assert.equal(r.authOn, false);
   assert.equal(r.tenant, null);
-  assert.equal(r.codes, 6);
+  assert.equal(r.codes, 7); // remote_owner_only 추가(2026-12-05 — 원격은 이 기기의 주인 계정만, test/proxy-origin.test.mjs)
   assert.equal(r.msg, 'Sign in to continue');
 });
 
