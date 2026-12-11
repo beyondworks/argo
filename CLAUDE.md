@@ -11,4 +11,4 @@
 - UI 문자열은 `app/i18n.jsx` 사전(`t`)으로만 넣고 ko·en을 함께 등록한다. 삭제류 확인은 `ui.jsx`의 `DangerModal`을 쓴다(`window.confirm/prompt`는 Tauri에서 안 됨). (07-10)
 - 디자인 정본은 `app/globals.css`의 graphite 토큰이다. 공용 파일(`globals.css`·`ui.jsx`·`i18n.jsx`)을 바꾸면 메신저 390·1280·880도 띄워 본다. (10-06)
 - 절차 스킬: 기능·수정 출하·DB·리뷰 `argo-ship-gate`, 상주 배포 `argo-resident-deploy`, 본체 발행 `argo-release`, 메신저 발행 `argo-messenger-release`. (12-11)
-- 절차 스킬(이어서): iOS 업로드 `argo-messenger-ios-store`, pg 시험 `argo-pg-drill`. 머신 표·규칙 강제 장치·보안 사고 판정은 `docs/claude-procedures.md`. (12-11)
+- 절차 스킬(이어서): iOS 업로드 `argo-messenger-ios-store`, pg 시험 `argo-pg-drill`. 머신 표·규칙 강제 장치·보안 사고 판정·UI 규칙 원문은 `docs/claude-procedures.md`. (12-11)
