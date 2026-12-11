@@ -34,7 +34,7 @@
 
 ## 변경 안전 절차
 
-"변경 안전 절차" 절(2026-12-11 `CLAUDE.md`에서 Claude 스킬 `argo-ship-gate`의 `references/argo-claude-md-20261211.md`로 옮김, 맥의 `~/Tools/skills/claude/`)을 그대로 따른다. 요약하면 세 방어선이다 —
+"변경 안전 절차" 절(2026-12-11 `CLAUDE.md`에서 Claude 스킬 `argo-ship-gate`의 `references/argo-claude-md-20261211.md`로 옮김, 맥 two `~/Tools/skills/claude/`, 맥 one `~/.claude/skills/`)을 그대로 따른다. 요약하면 세 방어선이다 —
 **올바른 베이스에서 시작**(stale 브랜치 위 작업 금지, 한 변경 = 한 워크트리, 테스트는 임시
 `ARGO_ROOT` + 별도 포트), **읽고 나서 쓰기**(추측한 줄번호로 고치지 않고 기존 패턴 재사용),
 **수준에 맞는 실제 검증 + 분리 검수**. 변경 크기별 체크리스트는 정본을 볼 것.

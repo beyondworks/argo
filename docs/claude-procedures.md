@@ -1,6 +1,6 @@
 # CLAUDE.md에서 옮긴 절 (2026-12-11)
 
-`CLAUDE.md`를 15줄로 줄이면서, 맞는 스킬이 없는 절을 원문 그대로 이 파일로 옮겼다(원문: main 7dedf861 판의 `CLAUDE.md`). 출하·발행 절차는 Claude 스킬 `argo-ship-gate`·`argo-release`·`argo-resident-deploy`·`argo-messenger-release`·`argo-messenger-ios-store`·`argo-pg-drill`(맥의 `~/Tools/skills/claude/<이름>/`)로 옮겼다.
+`CLAUDE.md`를 15줄로 줄이면서, 맞는 스킬이 없는 절을 원문 그대로 이 파일로 옮겼다(원문: main 7dedf861 판의 `CLAUDE.md`). 출하·발행 절차는 Claude 스킬 `argo-ship-gate`·`argo-release`·`argo-resident-deploy`·`argo-messenger-release`·`argo-messenger-ios-store`·`argo-pg-drill`(맥 two `~/Tools/skills/claude/<이름>/`, 맥 one `~/.claude/skills/<이름>/`)로 옮겼다.
 
 ## 머신 (맥 one / 맥 two)
 
