@@ -133,3 +133,37 @@ test('B4 이 기기에 동기화 기록이 없으면 다시 쓰지 않는다(무
   assert.equal(f.puts(ws), putsBefore, '매니페스트를 쓰지 않는다');
   assert.equal(f.dels(), 0);
 });
+
+test('B5 재봉인 차례 직전에 원격이 회복됐다(다른 기기가 정상 판을 올림) — 덮지 않고 그 판을 읽는다(분리 검수 M1)', async () => {
+  const { sealSecret } = await import('../src/secretbox.mjs');
+  const f = storage(); const ws = 'bl-recover'; const dir = await company(ws, f);
+  let lost = true;
+  f.state.lost = (k) => lost && k === MKEY(ws);
+  for (let i = 0; i < 5; i++) { skew += 3 * 60_000; await syncCompany(ws, OWNER, false); } // 5번 보류(15분) — 다음 사이클이 재봉인 차례
+  const putsBefore = f.puts(ws);
+  const x = Buffer.from('# 다른 기기\n');
+  f.store.set(`${OWNER}/${ws}/vault/notes/X.md`, sealSecret(x));
+  const files = { ...JSON.parse(openSecretCompat(f.store.get(MKEY(ws))).toString()).files,
+    'vault/notes/X.md': { m: Date.now(), s: x.length, h: createHash('sha1').update(x).digest('hex').slice(0, 16) } };
+  f.store.set(MKEY(ws), sealSecret(Buffer.from(JSON.stringify({ files, epoch: 'other-epoch' }))));
+  lost = false; // 회복
+  await cycles(ws, 1);
+  const m = f.manifest(ws);
+  assert.ok('vault/notes/X.md' in m.files, `다른 기기 항목이 원격에 남는다(재봉인으로 덮지 않음) — PUT ${f.puts(ws) - putsBefore}건`);
+  assert.equal(await readFile(join(dir, 'X.md'), 'utf8'), '# 다른 기기\n', '다른 기기 파일을 받았다');
+  assert.equal(f.dels(), 0);
+});
+
+test('B6 기록이 없어 보류한 회사 — 원격이 회복되면 앱을 다시 켜지 않아도 정상 동기화로 돌아온다(분리 검수 M3)', async () => {
+  const f = storage(); const ws = 'bl-norec-recover'; const dir = await company(ws, f);
+  for (const name of await readdir(join(ROOT, ws))) if (name.startsWith('.sync-state')) await rm(join(ROOT, ws, name), { force: true });
+  let lost = true;
+  f.state.lost = (k) => lost && k === MKEY(ws);
+  for (let i = 0; i < 8; i++) { skew += 6 * 60_000; try { await syncCompany(ws, OWNER, false); } catch { /* 보류 */ } }
+  lost = false;
+  const rs = [];
+  for (let i = 0; i < 3; i++) { skew += 6 * 60_000; try { rs.push(await syncCompany(ws, OWNER, false)); } catch (e) { rs.push({ err: String(e.message) }); } }
+  assert.ok(rs.some((r) => !r.err && !r.skipped && r.failed === 0), `회복 뒤 정상 사이클이 돈다: ${JSON.stringify(rs)}`);
+  assert.deepEqual(await localNames(dir), ['n0.md', 'n1.md', 'n2.md'], '로컬 삭제 0');
+  assert.equal(f.dels(), 0);
+});

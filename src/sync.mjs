@@ -123,7 +123,9 @@ const manifestStaleStrikes = new Map(); // owner/ws(companyRetry와 같은 키) 
    - 기록이 비었으면 하지 않는다(무엇이 원격이었는지 모른다 — 종전 보류).
    - 새 epoch를 싣는다: 다른 기기는 epoch가 다르면 자기 기록을 비우고 합치기만 한다(삭제 0, 위 새 시작 ② — 스위치와 무관). 이 기기는 같은 epoch를 기록에 남겨 스스로 합치지 않는다.
    - 쓰기 직전 재읽기는 건너뛴다(읽을 본문이 없다). 그 사이 다른 기기가 정상 판을 올렸으면 다음 사이클이 그 판을 읽고 epoch 합치기로 수렴한다.
-   중간에 한 번이라도 매니페스트를 정상으로 읽으면(옛 판 보류가 풀림) 횟수를 지운다. */
+   중간에 한 번이라도 매니페스트를 정상으로 읽으면(옛 판 보류가 풀림) 횟수를 지운다.
+   epoch를 모르는 옛 앱(합치기 없이 '원격에서 빠짐 = 삭제'로 읽는 기기)은 이 경로와 만나지 않는다: epoch 합치기는 0.1.120부터 있고(#1110),
+   서버 최소 버전(argo_min_app_version 'desktop' = 0.1.125, 2026-12-15 확인) 아래 앱은 세션 없음으로 동기화 호출이 0이다(app-gate.mjs). (분리 검수 M2) */
 export const MANIFEST_BODY_LOST_STRIKES = 5;
 export const MANIFEST_BODY_LOST_MIN_MS = 10 * 60_000;
 const manifestBodyLost = (globalThis.__argoManifestBodyLost ??= new Map()); // owner/ws → { first, n }
@@ -1638,11 +1640,24 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   let manifestExists = false;
   let manifestNeedsSeal = false;
   let startBytes = null; // 사이클 시작 때 원격 매니페스트 바이트 — 쓰기 직전 재읽기가 판이 그대로인지 info로만 확인할 때 쓴다(manifestKeep 주석)
-  const resealing = !isRestore && bodyLostReady(manifestBodyLost.get(`${owner}/${wsId}`)); // 본문 유실 재봉인(MANIFEST_BODY_LOST 주석)
-  if (resealing) manifestExists = true; // 원격은 아래에서 이 기기 기록으로 채운다
-  else {
+  // 본문 유실 재봉인(MANIFEST_BODY_LOST 주석) — 차례가 와도 원격을 한 번 더 읽고, 그때도 본문 유실일 때만 다시 쓴다(분리 검수 M1: 그 사이 회복된 정상 판을 덮지 않게).
+  // 시도하면 기록을 지운다 — 재봉인이 어떤 이유로든 끝나지 못하면 처음부터 다시 센다(분리 검수 M3: 읽지 않고 같은 오류만 반복하지 않게).
+  const lostKey = `${owner}/${wsId}`;
+  const resealCandidate = !isRestore && bodyLostReady(manifestBodyLost.get(lostKey));
+  let resealing = false;
+  {
     const kept = keptManifest(manifestKey, opts.manifestEtag); // 이 기기가 마지막으로 받거나 올린 바이트 = 지금 원격 바이트면 받지 않는다
-    const got = kept ? { bytes: kept } : await readManifestVerified(manifestKey, opts.manifestMeta); // 받은 것은 info etag로 원본인지 확인(결함 B)
+    let got;
+    if (kept) got = { bytes: kept };
+    else {
+      try { got = await readManifestVerified(manifestKey, opts.manifestMeta); } // 받은 것은 info etag로 원본인지 확인(결함 B)
+      catch (e) {
+        if (!(resealCandidate && e?.bodyLost)) throw e;
+        resealing = true; manifestBodyLost.delete(lostKey);
+      }
+    }
+    if (resealing) manifestExists = true; // 원격은 아래에서 이 기기 기록으로 채운다
+    else {
     const { data, error } = got.error ? { data: null, error: got.error } : { data: { arrayBuffer: async () => got.bytes }, error: null };
     if (error) {
       const msg = String(error.message || error);
@@ -1660,6 +1675,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
         remote = JSON.parse(openSecretCompat(bytes).toString());
       }
       catch (e) { throw new Error(`매니페스트 파싱 실패 — 삭제 보류: ${String(e.message).slice(0, 80)}`); }
+    }
     }
   }
   const originalFiles = JSON.stringify(remote.files);
