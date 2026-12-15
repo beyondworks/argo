@@ -81,6 +81,8 @@ export const UPDATE_NOTES = Object.freeze({
   '0.1.129': Object.freeze(['updates.note.cliUpdateFire']),
   // 0.1.130 — aimeeLook(#1232~#1239), groundMemory(#1241·#1243), claudeApiSplit(#1242)
   '0.1.130': Object.freeze(['updates.note.aimeeLook', 'updates.note.groundMemory', 'updates.note.claudeApiSplit']),
+  // 0.1.131 — syncManifestRecover: 원격 매니페스트 본문이 사라져 동기화가 멈춘 회사를 이 기기 기록으로 다시 잇는다(#1248) · 메일 화면 import 수정(#1244)은 사용자 문구 없음
+  '0.1.131': Object.freeze(['updates.note.syncManifestRecover']),
 });
 
 export function stableVersion(value) {
