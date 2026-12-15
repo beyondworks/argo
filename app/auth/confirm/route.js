@@ -6,7 +6,8 @@ import { createServerClient } from '@supabase/ssr';
 import { publicUrl } from '../../http-origin.mjs';
 import { saveDeviceSession } from '../../../src/devicesession.mjs';
 import { ensureSync } from '../../../src/sync.mjs';
-import { isLoopbackHost } from '../../auth.mjs';
+import { isLoopbackHost, authText, requestLang } from '../../auth.mjs';
+import { remoteLoginAllowed } from '../../remote-owner.mjs';
 
 export async function GET(req) {
   const url = new URL(req.url);
@@ -34,6 +35,11 @@ export async function GET(req) {
   );
   const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
   if (error) return NextResponse.redirect(publicUrl(req, '/login'));
+  // 원격(비루프백 Host, 워커 아님) 로그인은 이 기기의 주인 계정만 받는다 — /auth/callback과 같은 규칙·같은 처리(세션만 폐기, 쿠키 없는 새 응답).
+  if (!useDevice && !isWorker && !remoteLoginAllowed(data?.session?.user?.id)) {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    return NextResponse.redirect(publicUrl(req, `/login?error=${encodeURIComponent(authText('remote_owner_only', await requestLang()).slice(0, 120))}`));
+  }
   // 기기 연동 — 이메일 매직링크(token_hash) 로그인도 기기 파일이 세션의 단일 소유자가 된다.
   if (useDevice && data?.session) {
     await saveDeviceSession({
