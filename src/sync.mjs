@@ -116,6 +116,21 @@ const MANIFEST_STALE_STRIKES = 3;
 const MANIFEST_CACHE_CONTROL = '0'; // 매니페스트 업로드의 cacheControl(초) — 아래 upload(manifestKey) 주석
 const MANIFEST_STALE_MAX_WAIT_MS = 300_000;
 const manifestStaleStrikes = new Map(); // owner/ws(companyRetry와 같은 키) → 연속 보류 횟수
+/* 매니페스트 본문 유실(2026-12-15 운영 사고): Supabase 프로젝트가 미납으로 끊긴 순간(12-14 12:28 KST) 올린 매니페스트가 DB 행(info·etag)은 최신 판을 가리키는데
+   저장소 본문은 없어(GET 400 'Object not found') CDN 옛 판 보류(manifest-stale)에 영구히 걸렸다 — 고객 회사(파일 5만 개)의 올리기·받기가 복구 뒤에도 0.
+   옛 판 보류는 13~16초면 풀리지만 본문 유실은 풀리지 않는다. 그래서 '원본은 있는데 받은 것은 없음'이 MANIFEST_BODY_LOST_STRIKES번 이상, 처음 본 뒤
+   MANIFEST_BODY_LOST_MIN_MS 이상 이어지면, 다음 사이클은 원격을 읽지 않고 **이 기기의 마지막 동기화 기록(.sync-state)을 원격으로 삼아** 매니페스트를 다시 쓴다(재봉인).
+   - 기록이 비었으면 하지 않는다(무엇이 원격이었는지 모른다 — 종전 보류).
+   - 새 epoch를 싣는다: 다른 기기는 epoch가 다르면 자기 기록을 비우고 합치기만 한다(삭제 0, 위 새 시작 ② — 스위치와 무관). 이 기기는 같은 epoch를 기록에 남겨 스스로 합치지 않는다.
+   - 쓰기 직전 재읽기는 건너뛴다(읽을 본문이 없다). 그 사이 다른 기기가 정상 판을 올렸으면 다음 사이클이 그 판을 읽고 epoch 합치기로 수렴한다.
+   중간에 한 번이라도 매니페스트를 정상으로 읽으면(옛 판 보류가 풀림) 횟수를 지운다.
+   epoch를 모르는 옛 앱(합치기 없이 '원격에서 빠짐 = 삭제'로 읽는 기기)은 이 경로와 만나지 않는다: epoch 합치기는 0.1.120부터 있고(#1110),
+   서버 최소 버전(argo_min_app_version 'desktop' = 0.1.125, 2026-12-15 확인) 아래 앱은 세션 없음으로 동기화 호출이 0이다(app-gate.mjs). (분리 검수 M2) */
+export const MANIFEST_BODY_LOST_STRIKES = 5;
+export const MANIFEST_BODY_LOST_MIN_MS = 10 * 60_000;
+const manifestBodyLost = (globalThis.__argoManifestBodyLost ??= new Map()); // owner/ws → { first, n }
+/** 재봉인할 때인가 (export: 회귀 테스트용) */
+export const bodyLostReady = (rec, now = Date.now()) => !!rec && rec.n >= MANIFEST_BODY_LOST_STRIKES && now - rec.first >= MANIFEST_BODY_LOST_MIN_MS;
 /* 보류된 첫 복원(엄격 검수 지적 2): 새 기기 첫 복원은 매니페스트 읽기에서 보류되면 회사 폴더가 아직 없어(mkdir은 읽기 뒤) 다음 사이클의 로컬 수집에 안 잡히고,
    발견은 DISCOVER_MS(300초)마다라 그때까지 빠졌다(restoring 표시도 꺼져 홈이 최대 5분 빈 목록). 보류된 복원 회사를 여기 남겨 다음 사이클에도 복원 대상으로 둔다.
    wsId → { owner, keyOwner } — 계정(keyOwner)이 바뀌면 버린다. 보류·보류 뒤 실패 대기가 아닌 결과(받음·예외)가 나면 지운다(예외는 배포본과 같이 다음 발견을 기다린다). */
@@ -140,7 +155,11 @@ async function readManifestVerified(key, meta = null) {
     if (got.error && !missing) return got; // 만료 토큰·5xx 등 — 종전 판정(보류)에 맡긴다
     const ok = m.exists ? !!got.bytes && createHash('md5').update(got.bytes).digest('hex') === m.md5 : missing;
     if (ok) return got;
-    if (attempt >= 1) throw manifestStale(m.exists ? (missing ? '원본은 있는데 받은 것은 없음' : '받은 바이트가 원본 MD5와 다름') : '원본은 없는데 받은 바이트가 있음');
+    if (attempt >= 1) {
+      const e = manifestStale(m.exists ? (missing ? '원본은 있는데 받은 것은 없음' : '받은 바이트가 원본 MD5와 다름') : '원본은 없는데 받은 바이트가 있음');
+      if (m.exists && missing) e.bodyLost = true; // 본문 유실 후보(MANIFEST_BODY_LOST 주석) — info는 있다는데 본문은 'Object not found'
+      throw e;
+    }
     m = await infoOnce(); // 정상 경합(그 사이 다른 기기가 씀)이면 새 판의 etag와 맞는다
     if (m.undecided) return getOnce();
   }
@@ -451,7 +470,7 @@ function resetDiscoverClock() { globalThis.__argoLastDiscover = 0; }
 const client = () => sb; // ensureClient() 성공 뒤에만 호출된다 (cycle/ensureSync 게이트)
 // 테스트 전용 — fake storage를 주입해 syncCompany를 실 Supabase 없이 실행 검증한다.
 // 프로덕션 경로는 절대 호출하지 않는다(ensureClient가 실 클라이언트를 세팅). (export: 통합 테스트용)
-export function _setSyncClientForTest(fake) { sb = fake; sbKey = '__test__'; companyRetry.clear(); companyIdle.clear(); manifestStaleStrikes.clear(); restorePending.clear(); missingSeen.clear(); noticeLog.clear(); slowLinks.clear(); }
+export function _setSyncClientForTest(fake) { sb = fake; sbKey = '__test__'; companyRetry.clear(); companyIdle.clear(); manifestStaleStrikes.clear(); manifestBodyLost.clear(); restorePending.clear(); missingSeen.clear(); noticeLog.clear(); slowLinks.clear(); }
 
 // Supabase Storage는 인증 다운로드도 CDN(Cloudflare)에 캐시하고, 같은 키를 덮어쓴 직후에도 한동안 옛 사본(cf HIT)을 준다.
 // 라이브 실측(2026-09-26 03:05Z): 매니페스트를 올리고 10초 뒤 GET이 HIT로 이전 판을 받아 방금 지운 항목을 되살렸고(그 회사는 그 뒤
@@ -1575,6 +1594,7 @@ export async function syncCompany(wsId, owner, isRestore = false, opts = {}) {
     }
     const result = await syncCompanyOnce(wsId, owner, isRestore, { ...opts, manifestEtag, manifestMeta });
     manifestStaleStrikes.delete(key); // 검증된 매니페스트로 사이클을 마쳤다 — 연속 보류가 끊겼다
+    manifestBodyLost.delete(`${owner}/${wsId}`); // 정상으로 읽었거나 재봉인을 마쳤다
     // 실패 파일·빈 항목은 이름까지 로그에 남긴다(~/Library/Logs/argo.err.log) — 목록이 바뀔 때만 한 줄
     noteOnce(`${key}:fail`, result.failed ? `[argo] 동기화(${wsId}): 파일 ${result.failed}건 실패 — ${(result.failures ?? []).map((f) => `${f.rel}: ${f.reason}`).join(' | ')}` : '');
     noteOnce(`${key}:missing`, result.missing ? `[argo] 동기화(${wsId}): 매니페스트에만 있고 객체가 없는 항목 ${result.missing}개 — 건너뜀(항목 보존): ${result.missingRels.join(', ')}${result.needsRecovery ? ` · 복구 필요 ${result.needsRecovery}개(하루 한 번만 다시 확인 — 그 파일을 가진 기기에서 다시 저장하면 복구): ${result.needsRecoveryRels.join(', ')}` : ''}` : '');
@@ -1592,6 +1612,8 @@ export async function syncCompany(wsId, owner, isRestore = false, opts = {}) {
       companyIdle.delete(key);
       const staleStrikes = (manifestStaleStrikes.get(key) ?? 0) + 1;
       manifestStaleStrikes.set(key, staleStrikes);
+      { const lk = `${owner}/${wsId}`; const rec = manifestBodyLost.get(lk); // 본문 유실 후보 집계 — 다른 보류 사유가 끼면 처음부터
+        if (e.bodyLost) manifestBodyLost.set(lk, { first: rec?.first ?? Date.now(), n: (rec?.n ?? 0) + 1 }); else manifestBodyLost.delete(lk); }
       noteOnce(`${key}:stale`, `[argo] 동기화(${wsId}): ${e.message}${staleStrikes >= MANIFEST_STALE_STRIKES ? ` — ${MANIFEST_STALE_STRIKES}번 이상 연속, 실패 대기(최대 ${MANIFEST_STALE_MAX_WAIT_MS / 60_000}분)` : ''}`);
       const held = { skipped: 'manifest-stale', staleStrikes, pulled: 0, pushed: 0, deletedL: 0, deletedR: 0, failed: 0 };
       if (staleStrikes < MANIFEST_STALE_STRIKES) return held;
@@ -1618,9 +1640,24 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   let manifestExists = false;
   let manifestNeedsSeal = false;
   let startBytes = null; // 사이클 시작 때 원격 매니페스트 바이트 — 쓰기 직전 재읽기가 판이 그대로인지 info로만 확인할 때 쓴다(manifestKeep 주석)
+  // 본문 유실 재봉인(MANIFEST_BODY_LOST 주석) — 차례가 와도 원격을 한 번 더 읽고, 그때도 본문 유실일 때만 다시 쓴다(분리 검수 M1: 그 사이 회복된 정상 판을 덮지 않게).
+  // 시도하면 기록을 지운다 — 재봉인이 어떤 이유로든 끝나지 못하면 처음부터 다시 센다(분리 검수 M3: 읽지 않고 같은 오류만 반복하지 않게).
+  const lostKey = `${owner}/${wsId}`;
+  const resealCandidate = !isRestore && bodyLostReady(manifestBodyLost.get(lostKey));
+  let resealing = false;
   {
     const kept = keptManifest(manifestKey, opts.manifestEtag); // 이 기기가 마지막으로 받거나 올린 바이트 = 지금 원격 바이트면 받지 않는다
-    const got = kept ? { bytes: kept } : await readManifestVerified(manifestKey, opts.manifestMeta); // 받은 것은 info etag로 원본인지 확인(결함 B)
+    let got;
+    if (kept) got = { bytes: kept };
+    else {
+      try { got = await readManifestVerified(manifestKey, opts.manifestMeta); } // 받은 것은 info etag로 원본인지 확인(결함 B)
+      catch (e) {
+        if (!(resealCandidate && e?.bodyLost)) throw e;
+        resealing = true; manifestBodyLost.delete(lostKey);
+      }
+    }
+    if (resealing) manifestExists = true; // 원격은 아래에서 이 기기 기록으로 채운다
+    else {
     const { data, error } = got.error ? { data: null, error: got.error } : { data: { arrayBuffer: async () => got.bytes }, error: null };
     if (error) {
       const msg = String(error.message || error);
@@ -1639,6 +1676,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
       }
       catch (e) { throw new Error(`매니페스트 파싱 실패 — 삭제 보류: ${String(e.message).slice(0, 80)}`); }
     }
+    }
   }
   const originalFiles = JSON.stringify(remote.files);
   // 원격 매니페스트 키 위생(P1-7) — 변조된 키(경로 탈출 `../..`)를 FS 반영 전에 걸러낸다. 걸러진 키는 이 사이클 무시.
@@ -1655,6 +1693,14 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   const local = await walk(root, root, {}, failedDirs); // 자격 3종은 diff 루프의 불가시 가드가 단일 게이트(walk 중복 게이트 금지 — 등가 변이 실증)
   const stateDoc = await loadState(wsId);
   const state = stateDoc.files ?? {};
+  let resealEpoch = null;
+  if (resealing) {
+    if (Object.keys(state).length === 0) throw new Error('매니페스트 본문 유실 — 이 기기에 동기화 기록이 없어 다시 쓰지 않고 보류');
+    resealEpoch = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+    remote = { ...(stateDoc.epoch ? { epoch: stateDoc.epoch } : {}), files: { ...state }, epoch: resealEpoch };
+    stateDoc.epoch = resealEpoch; // 이 기기는 스스로 합치지 않는다(아래 epoch 합치기 판정)
+    console.warn(`[argo] 동기화(${wsId}): 매니페스트 본문 유실 — 이 기기 기록(${Object.keys(state).length}개)으로 다시 쓴다(새 표지 ${resealEpoch}, 로컬 삭제 0)`);
+  }
   // 목적지가 바뀐 기록 — 기록이 남긴 목적지와 지금이 다르거나, 목적지 표지가 없는 옛 기록인데 이 기기에 쓰지 않는 서비스 자격 파일이 남아 있으면
   // (옛 설치본이 그 파일 주소로 맞춘 base) 기록을 비우고 합치기만 한다(삭제 0 — epoch 합치기와 같은 원리). 정상 기기(표지 없음·파일 없음)는 종전과 같다.
   const targetMoved = Object.keys(state).length > 0 && !!syncTarget
@@ -2167,7 +2213,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   // 로컬 회사가 되지 못하고 발견 주기마다 다시 복원된다)가 기기마다 5분에 한 번 매니페스트를 다시 썼다(2026-10-05 lean-company-kqav 실측: 시간당 GET 24·POST 12).
   // 그리고 매니페스트가 없는 원격을 받을 것 없이 복원한 기기(쓸 항목 0)는 빈 매니페스트를 쓰지 않는다 — 빈 {files:{}}가 생기면 다른 기기가
   // '매니페스트 있음 + 항목 없음 + blob 없음'을 '다른 기기가 지웠다'로 읽어 못 민 파일을 지운다(3차 검수 2번 재현). 올린 파일이 있으면 main처럼 쓴다.
-  if (!(isRestore && !manifestExists && Object.keys(remote.files).length === 0) && (!manifestExists || manifestNeedsSeal || opts.freePlan || opts.reseal || failed || originalFiles !== JSON.stringify(remote.files))) {
+  if (!(isRestore && !manifestExists && Object.keys(remote.files).length === 0) && (!manifestExists || manifestNeedsSeal || opts.freePlan || opts.reseal || resealing || failed || originalFiles !== JSON.stringify(remote.files))) {
   const uploadFiles = { ...remote.files };
   {
     // 재읽기는 두 단계로 갈라 관용의 범위를 정확히 한다(분리 검수 HIGH-1):
@@ -2177,7 +2223,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
     // 평문으로 다운그레이드). 이번 사이클 전체를 보류해 세대를 지킨다 — 다음 사이클 초기 읽기가
     // 같은 세대를 만나 정식 잠김(보류) 경로로 수렴한다.
     let freshBuf = null;
-    try {
+    if (!resealing) try { // 재봉인은 다시 읽을 본문이 없다(MANIFEST_BODY_LOST 주석) — 병합 없이 쓴다
       // 판 재사용(manifestKeep 주석): 시작 때 내용 그대로면(info의 etag = 시작 바이트 MD5) 다시 받지 않는다 — 받았어도 같은 바이트였다.
       // info가 없거나 오류이거나 다르면 종전처럼 받는다.
       const bucket = client().storage.from(BUCKET);
