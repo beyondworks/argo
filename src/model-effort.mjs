@@ -19,6 +19,15 @@ export function effortLevels(runner, model) {
   return runner === 'codex' && modelEfforts(model) ? modelEfforts(model) : CLAUDE_EFFORTS;
 }
 
+// 추론 강도를 실제로 전달하는 러너 — Claude 구독·Claude API는 SDK effort, Codex는 -c model_reasoning_effort로
+// 나간다(실측 2026-07-26). Gemini CLI·GLM·Kimi·DeepSeek·OpenRouter·Grok은 그 옵션이 없어 화면에서 감춘다
+// ("설정했는데 안 먹는" 거짓 컨트롤 방지). 이 목록을 화면·서버가 각자 복제하면 한쪽만 고쳐져 조용히 갈라진다.
+export const EFFORT_RUNNERS = ['claude', 'claude-api', 'codex'];
+
+export function effortRunnerSupports(runner) {
+  return EFFORT_RUNNERS.includes(String(runner ?? ''));
+}
+
 export function normalizeCrewEffort(effort, runner, model) {
   const value = String(effort ?? '').trim().toLowerCase();
   return effortLevels(runner, model).includes(value) ? value : '';

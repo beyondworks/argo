@@ -1,7 +1,7 @@
 'use client';
 // 크루 채팅 — 스레드 영속(새로고침해도 이어짐), 카드 열람·편집·해고, 실패 시 재시도.
 import { isStopCommand } from '../../../../../src/stop-command.mjs';
-import { effortLevels, normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
+import { effortLevels, effortRunnerSupports, normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
 import { approvalExpandDefault, approvalOwnerMayDecide } from '../../../../lib/approval-display.mjs';
 import { splitEnvelope } from './envelope.mjs';
 import { inboundKind, crewReplyText } from './inbound-card.mjs';
@@ -18,7 +18,7 @@ import { failureReason } from '../../../../lib/error-text.mjs'; // 실패 이유
 import { CrewEditModal } from '../../crew-edit';
 import { ArtifactChips } from '../../artifact-chips';
 import { useWorkFolder, WorkFolderPopover, WorkFolderRow, WorkFolderButton } from '../../work-folder';
-import { RunnerSelect, ModelSelect, PermissionSelect } from './composer-engine'; // 입력창 아래 권한·모델·러너(에이미 composer-bar 결, 2026-12-08)
+import { RunnerSelect, ModelSelect, EffortSelect, PermissionSelect } from './composer-engine'; // 입력창 아래 권한·모델·강도·러너(에이미 composer-bar 결, 2026-12-08·강도 2026-12-09)
 import { useSplitAlive } from '../../split-alive';
 import { keepSide, keepSideExcept, sideParam, withSide } from '../../split.mjs';
 import { dropUpClamp } from '../../zoom-math.mjs';
@@ -272,6 +272,10 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   // 잔여(검수 LOW-3): 카드 fetch 실패 시 로드 완료 전 저장이 여전히 무방비다 — 이제 빈 값이라
   // '명시 지정이 자동으로 풀리는' 방향(중립·복구 가능)이지만, 뿌리(로드 전 저장 가드)는 후속.
   const [sel, setSel] = useState({ runner: '', model: '', effort: '' });
+  // 화면 밖(setSel 경유)에서 바뀐 값까지 즉시 따라가는 거울 — saveRunner가 실패했을 때 "그 사이 더 새로운
+  // 선택이 있었는지"를 객체 동일성으로 판정해 되돌리기 범위를 좁힌다(뒤늦은 실패가 최신 선택을 덮지 않게).
+  const selRef = useRef(sel);
+  useEffect(() => { selRef.current = sel; }, [sel]);
   // 타이틀바 슬롯 — 크루 컨트롤(세션 상태·카드·새 대화)을 topbar에 포털로 꽂는다
   const [slotEl, setSlotEl] = useState(null);
   useEffect(() => { if (!embedded) setSlotEl(document.getElementById('argo-topbar-slot')); }, [embedded]);
@@ -416,16 +420,22 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   // 러너 카탈로그 — 회사 자격 병합(?ws=). 회사 키가 있으면 호스트 로그인 없이도 authed=true.
   useEffect(() => { api(`/api/runners?ws=${ws}`).then((d) => { setRunners(d.runners); setAutoRunnerId(d.autoRunnerId ?? null); }).catch(() => setRunners([])); }, [ws]);
 
-  // 러너·모델 저장 — 카드·채팅 공용. 프론트매터 meta에 PATCH(다음 턴부터 적용).
+  // 러너·모델·강도 저장 — 카드·채팅 공용. 프론트매터 meta에 PATCH(다음 턴부터 적용).
+  // 저장이 실패(403 가드·500·끊김)했는데 화면만 새 값으로 남으면 "설정했는데 안 먹는" 거짓 상태가 된다 —
+  // 응답 상태를 확인하고 실패하면 되돌린다. 그 사이 더 새로운 선택이 있었으면 그것은 덮지 않는다.
   const saveRunner = useCallback(async (next) => {
-    setSel(next);
+    const prev = selRef.current;
+    selRef.current = next; setSel(next);
     try {
-      await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(slug)}`, {
+      const r = await fetch(`/api/companies/${ws}/agents/${encodeURIComponent(slug)}`, {
         method: 'PATCH', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ runner: next.runner, model: next.model, ...(next.effort !== undefined ? { effort: next.effort } : {}) }),
       });
+      if (!r.ok) throw new Error(`save ${r.status}`);
       window.dispatchEvent(new Event('argo:refresh'));
-    } catch { /* 저장 실패는 다음 시도에서 복구 */ }
+    } catch {
+      if (selRef.current === next) { selRef.current = prev; setSel(prev); }
+    }
   }, [ws, slug]);
 
   useEffect(() => {
@@ -1467,6 +1477,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
               <LimitGauge limit={limits.find((l) => l.runner === (sel.runner || autoRunnerId))} />
               <ModelSelect runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
+              <EffortSelect runners={runners} sel={sel} onChange={saveRunner} disabled={busy} autoRunnerId={autoRunnerId} />
               <RunnerSelect ws={ws} runners={runners} sel={sel} onChange={saveRunner} disabled={busy} />
             </div>
           </div>
@@ -1899,7 +1910,7 @@ function RunnerPicker({ runners, sel, onChange, disabled, compact }) {
           2026-07-26)가 지원한다. Gemini CLI엔 해당 옵션이 없고 GLM·Kimi는 SDK 호환 경로로 타 벤더
           엔드포인트에 붙어 보장되지 않으므로 그 러너를 지정하면 감춘다("설정했는데 안 먹는" 거짓 컨트롤 방지).
           자동('')일 때는 노출하되 툴팁으로 어느 러너에서 적용되는지 밝힌다. */}
-      {(sel.runner === 'claude' || sel.runner === 'claude-api' || sel.runner === 'codex' || !sel.runner) && (
+      {(effortRunnerSupports(sel.runner) || !sel.runner) && (
         <select value={sel.effort ?? ''} disabled={busy} style={box}
           title={sel.runner ? t('runner.effortLabel') : t('runner.effortAutoHint')}
           aria-label={t('runner.effortLabel')}
