@@ -1,40 +1,14 @@
-# Argo — 에이전트 지침 (Codex 등 AGENTS.md를 읽는 도구용)
-
-> **정본은 [`CLAUDE.md`](CLAUDE.md) 한 곳이다. 작업 시작 전 반드시 읽어라.**
-> 이 파일은 그 사본이 아니라 포인터다 — 사본을 두면 반드시 갈라지고, 실제로 갈라졌었다
-> (2026-07-29: 사본이 `Claude`→`Codex` 일괄 치환으로 "Codex Agent SDK 코어" 같은 거짓을
-> 담은 채, 절대 규칙 한 절이 빠진 상태로 방치돼 있었다).
-
-아래는 **읽지 않고 지나가면 안 되는 것만** 인라인으로 둔다. 나머지 전부(도메인 파이프라인,
-추천 에이전트·스킬, 검증 기준)는 `CLAUDE.md`가 안내하는 스킬과 `docs/claude-procedures.md`에 있다(2026-12-11).
-
-## North Star (고정값)
-
-> 일반 사용자가 가입해 프롬프트 한 줄로 AI 직원 회사를 만들고, 폴더 단위 기억으로 일 시키는 SaaS
-
-파일 3개 / 단계 1개마다 자문한다: "방금 만든 게 North Star에 직접 기여하나, 만들기 쉬운
-곁가지로 샜나?" 표류를 알아차리면 그 방향으로 더 진행하지 않고, 기획 텍스트와 다시 맞춘 뒤 이어서 진행한다(잘못된 방향 누적 금지). 유건님께 묻고 멈추는 것은 다시 맞추는 데 취향·정책 결정이 필요할 때뿐이다(전역 규칙 2026-10-10).
-
-## 절대 규칙 (위반 금지)
-
-- **시크릿 평문 금지.** 코드·주석·커밋 메시지·PR·문서 어디에도 API 키·토큰·DB 접속 문자열을
-  적지 않는다. 환경변수 **이름과 저장 위치만** 기록한다. `git add .` / `git add -A` 금지 —
-  파일을 명시해 add하고, 커밋 전 `git diff --cached`를 `key|token|secret|DATABASE_URL`로 훑는다.
-- **빌드 통과 ≠ 동작.** UI 변경은 dev 서버에 띄워 눈으로 확인해야 완료다. 배포 직후엔
-  엔드포인트를 `curl`로 검증한다.
-- **자기 승인 금지.** 검수는 구현한 컨텍스트가 아닌 다른 컨텍스트가 한다. 정렬 검수(목적 일치)가
-  품질 검수보다 먼저다.
-- **못 한 검증은 정직하게** — "추론(코드 동일성) — 라이브 아님"처럼 명시한다.
-  "완료 / 무결 / 검증 완료" 도장을 결과물에 붙이지 않는다.
-- **다국어**: 모든 UI 문자열은 `app/i18n.jsx` 사전(`t`)을 거친다. 새 화면·기능은 지시가 없어도
-  ko·en 둘 다 등록한다. 한국어 모드는 고유명사(Argo, Claude 등)를 빼고 전부 한글.
-- **파괴적 액션**: 크루 해고·회사 보관 등은 `ui.jsx`의 `DangerModal`을 쓴다.
-  `window.confirm` / `window.prompt`는 Tauri에서 무동작이라 금지.
-- **사용자 데이터 커밋 금지**: `workspaces/`는 gitignore. 워크스페이스 루트는 env `ARGO_ROOT`.
-
-## 변경 안전 절차
-
-"변경 안전 절차" 절(2026-12-11 `CLAUDE.md`에서 Claude 스킬 `argo-ship-gate`의 `references/argo-claude-md-20261211.md`로 옮김, 맥 two `~/Tools/skills/claude/`, 맥 one `~/.claude/skills/`)을 그대로 따른다. 요약하면 세 방어선이다 —
-**올바른 베이스에서 시작**(stale 브랜치 위 작업 금지, 한 변경 = 한 워크트리, 테스트는 임시
-`ARGO_ROOT` + 별도 포트), **읽고 나서 쓰기**(추측한 줄번호로 고치지 않고 기존 패턴 재사용),
-**수준에 맞는 실제 검증 + 분리 검수**. 변경 크기별 체크리스트는 정본을 볼 것.
+# Argo 저장소 규칙 — AGENTS.md (2026-12-14 CLAUDE.md와 동일 정본)
+- 제품: 일반 사용자가 가입해 프롬프트 한 줄로 AI 직원 회사를 만들고, 폴더 단위 기억으로 일 시키는 SaaS다. (10-12)
+- 스택: Next.js(App Router, JS)+Claude Agent SDK 코어(`src/*.mjs`)+Supabase, 데스크톱·메신저는 Tauri(`src-tauri`, `apps/messenger`). 오피스는 별도 저장소다. (10-16)
+- 워크스페이스 루트는 env `ARGO_ROOT`이고 `workspaces/`는 커밋하지 않는다. 시험은 임시 `ARGO_ROOT`+다른 포트로 하고, 실데이터와 상주 :3001은 건드리지 않는다. (07-15)
+- main이 통합 브랜치다. 메신저도 기능 브랜치 PR로 넣는다. 메신저 시험 서버는 예비 Supabase(qbwr)다. 리뷰 기준·위험도 0/1/2 정본은 `REVIEW.md`다. (11-01)
+- 상주 :3001·데스크톱 발행·iOS 업로드·라이브 DB 적용(`msgr-live-apply.sh`)·엣지 배포는 맥 one만 한다. 맥 two는 기능 브랜치 푸시까지 하고 나머지는 맥 one 세션에 넘긴다. (10-12)
+- 본체는 본체 결함일 때만 발행한다. 메신저 기능·문구 때문에 본체를 발행하지 않는다. (10-16)
+- 기억 데이터(`msgr_messages`·일지·`msgr_org_docs`·회사 볼트 파일)는 지우지 않는다. 운영 데이터 정리는 대상 표·행 수·기준을 보이고 승인 뒤 한다. (09-23)
+- Storage 객체는 Storage API로만 지운다(`storage.objects` SQL 삭제 금지). 서비스 제한·지출 한도는 자동으로 바꾸거나 우회하지 않는다. (09-28)
+- 유건님 승인: `REVIEW.md` 2등급 PR, 앱 공개 발행, 실벤더 실증 없는 러너의 기본 켜짐, 표 잠금 복구(`VACUUM FULL`), 데이터 삭제. (12-11)
+- UI 문자열은 `app/i18n.jsx` 사전(`t`)으로만 넣고 ko·en을 함께 등록한다. 삭제류 확인은 `ui.jsx`의 `DangerModal`을 쓴다(`window.confirm/prompt`는 Tauri에서 안 됨). (07-10)
+- 디자인 정본은 `app/globals.css`의 graphite 토큰이다. 공용 파일(`globals.css`·`ui.jsx`·`i18n.jsx`)을 바꾸면 메신저 390·1280·880도 띄워 본다. (10-06)
+- 절차 스킬: 기능·수정 출하·DB·리뷰 `argo-ship-gate`, 상주 배포 `argo-resident-deploy`, 본체 발행 `argo-release`, 메신저 발행 `argo-messenger-release`. (12-11)
+- 절차 스킬(이어서): iOS 업로드 `argo-messenger-ios-store`, pg 시험 `argo-pg-drill`. 머신 표·규칙 강제 장치·보안 사고 판정·UI 규칙 원문은 `docs/claude-procedures.md`. (12-11)
