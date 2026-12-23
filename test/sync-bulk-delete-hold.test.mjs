@@ -218,6 +218,27 @@ test('보류 기록이 깨지면 지우지 않고 되살린다', () => withClock
   assert.equal(r.deletedR, 0); assert.equal(r.pulled, 60); assert.deepEqual(c.log.del, []);
 }));
 
+test('해시 없는 옛 기록도 보류했다가 지운다', () => withClock(async (tick) => {
+  const c = await setup('legacy', 60, 80);
+  const strip = (files) => Object.fromEntries(Object.entries(files).map(([k, v]) => [k, k.includes('/wiki/') ? { m: v.m, s: v.s } : v]));
+  const doc = await c.state(); doc.files = strip(doc.files); await writeFile(join(c.root, '.sync-state.json'), JSON.stringify(doc));
+  c.store.set(`${OWNER}/legacy/__manifest__.json`, sealSecret(Buffer.from(JSON.stringify({ files: strip(c.manifest()) }))));
+  await c.wipe(); assert.equal((await syncCompany('legacy', OWNER)).deleteHeld, 60);
+  tick(5 * MIN); await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
+  const r = await syncCompany('legacy', OWNER); assert.equal(r.pulled, 0, '되살리지 않는다'); assert.equal(r.deleteHeld, 60);
+  tick(BULK_DELETE_HOLD_MS); assert.equal((await syncCompany('legacy', OWNER)).deletedR, 60);
+}));
+
+test('기록이 보류뿐이어도 다른 기기의 새 시작(epoch)을 만나면 지우지 않는다', () => withClock(async (tick) => {
+  const c = await setup('epoch', 60, 80);
+  await c.wipe(); await syncCompany('epoch', OWNER);
+  const doc = await c.state(); doc.files = {}; await writeFile(join(c.root, '.sync-state.json'), JSON.stringify(doc));
+  c.store.set(`${OWNER}/epoch/__manifest__.json`, sealSecret(Buffer.from(JSON.stringify({ epoch: 'new-epoch', files: c.manifest() }))));
+  tick(BULK_DELETE_HOLD_MS + MIN); await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
+  const r = await syncCompany('epoch', OWNER);
+  assert.equal(r.deletedR, 0); assert.deepEqual(c.log.del, []); assert.equal(r.pulled >= 60, true);
+}));
+
 test('폴더를 한 번 못 읽어도 보류 기록이 이어진다', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => withClock(async (tick) => {
   const c = await setup('unreadable', 60, 80);
   await c.wipe(); await syncCompany('unreadable', OWNER);

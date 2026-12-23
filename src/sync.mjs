@@ -1355,7 +1355,7 @@ export function readDeleteHold(doc, now) {
   const hold = new Map();
   if (!doc || typeof doc !== 'object') return hold;
   for (const [rel, v] of Object.entries(doc)) {
-    if (!safeRel(rel) || !Number.isFinite(v?.at) || typeof v?.base?.h !== 'string') continue;
+    if (!safeRel(rel) || !Number.isFinite(v?.at) || !v?.base || (typeof v.base.h !== 'string' && !(Number.isFinite(v.base.m) && Number.isFinite(v.base.s)))) continue; // 해시 없는 옛 기록(m·s)도 받는다
     hold.set(rel, { at: Math.min(v.at, now), base: v.base });
   }
   return hold;
@@ -1715,6 +1715,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   const state = stateDoc.files ?? {};
   const holdNow = Date.now();
   const hold = readDeleteHold(stateDoc.deleteHold, holdNow); // 대량 삭제 보류(BULK_DELETE_MIN 주석) — base를 비우는 곳에서는 함께 비운다
+  const hasBase = () => Object.keys(state).length > 0 || hold.size > 0;
   let resealEpoch = null;
   if (resealing) {
     if (Object.keys(state).length === 0) throw new Error('매니페스트 본문 유실 — 이 기기에 동기화 기록이 없어 다시 쓰지 않고 보류');
@@ -1725,7 +1726,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   }
   // 목적지가 바뀐 기록 — 기록이 남긴 목적지와 지금이 다르거나, 목적지 표지가 없는 옛 기록인데 이 기기에 쓰지 않는 서비스 자격 파일이 남아 있으면
   // (옛 설치본이 그 파일 주소로 맞춘 base) 기록을 비우고 합치기만 한다(삭제 0 — epoch 합치기와 같은 원리). 정상 기기(표지 없음·파일 없음)는 종전과 같다.
-  const targetMoved = Object.keys(state).length > 0 && !!syncTarget
+  const targetMoved = hasBase() && !!syncTarget
     && (typeof stateDoc.target === 'string' ? stateDoc.target !== syncTarget : staleCredsSeen());
   if (targetMoved) {
     console.warn(`[argo] 동기화(${wsId}): 동기화 목적지가 바뀐 기록 — 이 기기 기록을 비우고 합친다(삭제 0)`);
@@ -1747,7 +1748,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   // isRestore로 좁히는 게 핵심: 로컬에 회사가 있고 일부만 지운 '진짜 삭제'는 이 분기를 타지 않는다.
   // walk 실패(failedDirs)가 있으면 '비어 보임'을 못 믿으므로 리셋하지 않는다(유실 방어 유지).
   // (실측: v0.1.1 Windows 경계 버그가 pull 쓰기를 막고 state만 남겨 → 대량삭제 브레이크 오탐 → 동기화 영구 보류)
-  if (isRestore && Object.keys(local).length === 0 && Object.keys(state).length > 0 && failedDirs.size === 0) {
+  if (isRestore && Object.keys(local).length === 0 && hasBase() && failedDirs.size === 0) {
     console.warn(`[argo] 동기화(${wsId}): 원격에서 발견된 빈 회사 — 신규 복원으로 간주, base 리셋`);
     for (const k of Object.keys(state)) delete state[k];
     hold.clear();
@@ -1917,7 +1918,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
   const preProbe = new Map(); // 정리 판정에서 확인한 blob — 아래 사전 확인이 다시 묻지 않는다
   const freshOn = !manifestExists && Object.keys(state).length > 0 ? await freshStartAllowed() : false; // 묻는 것은 이 경우뿐(정상 동기화 호출 0)
   let freshStarted = false;
-  if (Object.keys(state).length > 0 && manifestExists && epoch && epoch !== stateDoc.epoch) { // 합치기 — 장치와 무관(F2)
+  if (hasBase() && manifestExists && epoch && epoch !== stateDoc.epoch) { // 합치기 — 장치와 무관(F2)
     console.warn(`[argo] 동기화(${wsId}): 다른 기기가 새로 시작한 클라우드 사본(${epoch}) — 이 기기 기록을 비우고 합친다(삭제 0)`);
     for (const k of Object.keys(state)) delete state[k];
     hold.clear();
