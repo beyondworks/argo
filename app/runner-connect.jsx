@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, Skeleton, Spinner, ConfirmModal, api } from './ui';
 import { RUNNER_LOGO_SVG } from './runner-logos.mjs'; // 러너 공식 로고 심볼(LobeHub Icons, MIT)
 import { useLang } from './i18n';
+import { RunnerTool, TOOL_RUNNERS } from './runner-tool'; // 실행기(CLI) 버전·업데이트
 
 /** 계정 스코프 라우팅 토큰 — keysBase가 이 값이면 /api/account/keys로 보낸다(경로 분기용).
     실제 저장 스코프는 서버가 currentUser().id로 결정하므로(사용자별 파일 격리) 이 값은 백엔드와 일치할 필요가 없다. */
@@ -49,13 +50,21 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
     }).catch(() => {});
   }
   useEffect(load, [ws]);
+  // 실행기(CLI) 버전 — 회사 화면에서만(온보딩·호스팅 서버는 없음 → 줄을 그리지 않는다)
+  const [tools, setTools] = useState({});
+  function loadTools() {
+    if (!ws || ws === ACCOUNT_WS) return;
+    fetch(`/api/companies/${ws}/runner-tools`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setTools(d.tools ?? {}); }).catch(() => {});
+  }
+  useEffect(loadTools, [ws]);
+  const toolProps = (id) => (TOOL_RUNNERS.includes(id) ? { tool: tools[id === 'claude-api' ? 'claude' : id] ?? null, onToolReload: loadTools } : {});
   // 연결·해제·키 저장 뒤 — 같은 화면의 기본 러너·모델 카드도 바로 다시 읽게 알린다(유건 2026-12-09 「화면 이동 했다가 와야 떠 있음」)
   const changed = () => { load(); window.dispatchEvent(new Event('argo:runners')); };
 
   // 에이미 러너 화면 결(유건 2026-12-08 「AI 연결쪽 에이미처럼 바꿔」): 연결된 러너만 흰 목록으로, 나머지는 「아직 연결 안 된 러너 N개」 알약 안에 접는다.
   if (grouped) {
     const row = (id, i) => (
-      <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
+      <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]} {...toolProps(id)}
         open={openId === id} onToggle={() => setOpenId(openId === id ? null : id)} />
     );
     const on = runners ? RUNNER_ORDER.filter((id) => runners[id] && runners[id].company?.connected) : [];
@@ -83,7 +92,7 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
       <span className="card-title">{t('settings.runners.title')}</span>
       <p style={{ fontSize: 12, color: 'var(--fg-2)', margin: '4px 0 6px', lineHeight: 1.6 }}>{t('settings.runners.help')}</p>
       {!runners ? <Skeleton h={180} /> : RUNNER_ORDER.filter((id) => runners[id]).map((id, i) => (
-        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]}
+        <RunnerRow key={id} ws={ws} id={id} st={runners[id]} onChange={changed} first={i === 0} lastTurn={lastTurns[id]} healthFail={healthFails[id]} {...toolProps(id)}
           {...(accordion ? { open: openId === id, onToggle: () => setOpenId(openId === id ? null : id) } : {})} />
       ))}
       {/* 숨김 러너(gemini)는 카드가 없다 — 단, 저장된 연결이 남아 있으면 "제공 종료 · 해제만" 행으로 보인다(검수 MEDIUM-4:
@@ -98,7 +107,7 @@ export function AiConnectionCard({ ws, accordion = false, grouped = false }) {
 
 /** 러너 1행 — 상태 칩 + 방식 탭 + (API키/붙여넣기 토큰 입력) 또는 (CLI 로그인 안내).
     onToggle이 오면 아코디언 모드(온보딩) — 헤더만 보이고 클릭으로 본문을 펼친다. 설정은 기존 그대로. */
-function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, lastTurn = null, healthFail = null, retired = false }) {
+function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, lastTurn = null, healthFail = null, retired = false, tool = null, onToolReload = null }) {
   const { t } = useLang();
   const methods = st?.methods ?? ['apikey'];
   const hasOauth = methods.includes('oauth');
@@ -489,6 +498,7 @@ function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, 
           {t('settings.runners.month', { n: st.month.turns })}
         </span>
       )}
+      {company.connected && tool?.hasUpdate && <span className="chip" style={{ color: 'var(--primary-strong)', borderColor: 'currentColor' }}>{t('settings.runners.tool.chip')}</span>}
       {/* 마지막 턴 상태(P1-1) — "연결됨" 초록불이 실사용 실패를 가리지 않게, 최근 턴이 실패한
           러너에 경고를 단다. 중단(사장 지시)은 실패가 아니라 제외. 원천 = 활동 이벤트 runner·ok. */}
       {/* .chip 금지 — uppercase+nowrap+mono가 EN 문장을 486px로 부풀려 폰 폭 카드를 뚫는다
@@ -516,6 +526,7 @@ function RunnerRow({ ws, id, st, onChange, first, open = true, onToggle = null, 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>{header}</div>
       )}
       {open && <>
+      {company.connected && tool && <RunnerTool ws={ws} id={id} tool={tool} onReload={onToolReload} />}
       {/* 크루 도구가 없는 CLI 러너(antigravity) 정직 표기 — codex·gemini는 크루 다리로 SDK와 같은 도구를 쓴다(K94).
           "AI 직원 회사" 핵심 약속이 러너에 따라 조용히 빠지므로 카드가 미리 알린다. 판정은 서버 runnerStatus.cli·crewTools — 클라 하드코딩 금지. */}
       {st?.cli && !st?.crewTools && (

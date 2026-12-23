@@ -124,7 +124,7 @@ test('OS3. 배선 핀 — oneshot.mjs가 플래그 러너를 nativeOneShot로 �
   // 네이티브 실패도 openrouter-credit/limit 접두로 승격(분리 검수 3R HIGH-2 — 승격 없이는 429가 말없이 타 벤더로 갈아탄다)
   assert.match(src, /if \(runner === 'openrouter' && isOpenRouterLimitError\(t\)\) throw Object\.assign\(new Error\(`openrouter-limit: \$\{t\.slice\(0, 140\)\}`\), \{ cause: e \}\);/);
   assert.match(src, /\} else for await \(const msg of __query\(\{/, '구 경로(SDK) 폴백 유지');
-  assert.match(src, /const sendModel = coModel \|\| osModel;/, '모델 선택 한 곳 정의(회사 기본 모델 2026-12-08 — 행동은 test/company-default-model.test.mjs)');
+  assert.match(src, /const sendModel = goneTo \|\| coModel \|\| osModel;/, '모델 선택 한 곳 정의(단종 대체 > 회사 기본 > 러너 기본, 회사 기본 모델 2026-12-08 — 행동은 test/company-default-model.test.mjs)');
   assert.equal((src.match(/sendModel/g) ?? []).length >= 3, true, '두 엔진 사용');
   assert.match(src, /\.\.\.\(sendModel \? \{ model: sendModel \} : \{\}\),/);
 });

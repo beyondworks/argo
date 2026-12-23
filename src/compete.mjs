@@ -65,7 +65,7 @@ export async function startCompetition(wsId, prompt, spec) {
   // 모델 스펙 검증 — runner/model이 오면 카탈로그 소속이어야 한다(오탈자·죽은 id 조기 거절)
   for (const it of items) {
     if (it.runner && !RUNNERS[it.runner]) throw new Error(`알 수 없는 러너: ${it.runner}`);
-    if (it.model && it.runner && !effectiveModels(it.runner).some((m) => m.id === it.model)) {
+    if (it.model && it.runner && !effectiveModels(it.runner, undefined, wsId).some((m) => m.id === it.model)) {
       throw new Error(`${RUNNERS[it.runner].name} 러너에 없는 모델: ${it.model}`);
     }
   }
@@ -86,7 +86,7 @@ export async function startCompetition(wsId, prompt, spec) {
   const entrants = uniqItems.map((it, i) => {
     const a = agents.find((x) => x.slug === it.slug);
     if (!a) throw new Error(`에이전트를 찾을 수 없습니다: ${it.slug}`);
-    const modelLabel = it.model ? (effectiveModels(it.runner).find((m) => m.id === it.model)?.label ?? it.model) : null;
+    const modelLabel = it.model ? (effectiveModels(it.runner, undefined, wsId).find((m) => m.id === it.model)?.label ?? it.model) : null;
     return { key: `e${i}`, slug: a.slug, name: a.name, role: a.role ?? '', runner: it.runner, model: it.model, modelLabel,
       status: 'running', reply: null, error: null, ms: null, sessionId: null };
   });

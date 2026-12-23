@@ -12,6 +12,7 @@ import { exists, homeEnv, scrubServerSecrets, seedAuthFile, credHash, HEALTH_FIL
 import { RUNNER_AUTH, GROK_DEFAULT_MODEL, isClaudeRunner } from './catalog.mjs';
 import { claudeConfigEnv } from './claude-config.mjs';
 import { provisionCodexCli } from './codex.mjs';
+import { dropFoundModels } from './found-models.mjs';
 import { provisionGeminiCli, geminiTurnHome, probeGeminiSubscription } from './gemini.mjs';
 import { nativeRunnerEnabled } from '../engine/native-flags.mjs';
 import { GEMINI_DEFAULT_BASE } from '../engine/gemini-wire.mjs';
@@ -183,6 +184,7 @@ export async function saveRunnerCred(wsId, runner, type, value) {
   if (!isAccountScope(wsId)) {
     // 재연결 = 검진 상태 초기화(옛 백오프·실패 표시가 새 자격에 붙지 않게 — 검수 LOW). 동적 import: 순환 회피
     await import('../runner-health.mjs').then((m) => m.clearHealthEntry(wsId, runner)).catch(() => {});
+    await dropFoundModels(runner, wsId); // 계정이 바뀌었을 수 있다 — 옛 계정의 모델 목록을 버린다
     if (runner === 'codex') await rm(join(homedir(), '.argo', `codex-home-${wsId}`), { recursive: true, force: true }).catch(() => {});
     if (runner === 'gemini') await rm(join(homedir(), '.argo', `gemini-home-${wsId}`), { recursive: true, force: true }).catch(() => {});
   }
@@ -205,6 +207,7 @@ export async function clearRunnerCred(wsId, runner) {
     await writeJsonAtomic(secretsFile(wsId), rest);
   });
   if (!isAccountScope(wsId)) {
+    await dropFoundModels(runner, wsId);
     if (runner === 'codex') await rm(join(homedir(), '.argo', `codex-home-${wsId}`), { recursive: true, force: true }).catch(() => {});
     if (runner === 'gemini') await rm(join(homedir(), '.argo', `gemini-home-${wsId}`), { recursive: true, force: true }).catch(() => {});
   }

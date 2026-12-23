@@ -98,6 +98,7 @@ export function ModelSelect({ runners, sel, onChange, disabled }) {
           onClick={() => onChange({ ...sel, runner: r.id, model: m.id, effort: normalizeCrewEffort(sel.effort, r.id, m.id) })}>
           <span className="ce-item-main">{m.label}</span>
           {m.free && <span className="ce-badge">{t('runner.freeBadgeShort')}</span>}
+          {m.found && <span className="ce-badge">{t('runner.foundBadge')}</span>}
           {sel.model === m.id && <Icon name="check" size={13} />}
         </button>
       ))}

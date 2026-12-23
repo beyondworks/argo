@@ -122,7 +122,7 @@ export async function PUT(req, { params }) {
     const company = await updateCompany(ws, (cur) => {
       const runnerId = patch.defaultRunner !== undefined ? patch.defaultRunner : (cur?.defaultRunner ?? '');
       if (defaultModel !== undefined) {
-        const v = validateCompanyDefaultModel(runnerId, defaultModel);
+        const v = validateCompanyDefaultModel(runnerId, defaultModel, undefined, ws);
         if (!v.ok) throw Object.assign(new Error(v.code), { errorCode: v.code });
         return { ...patch, defaultModel: v.model };
       }

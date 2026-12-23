@@ -21,6 +21,12 @@ export default {
 - "마지막 사용 시 오류가 났습니다", "자격 확인에 실패했습니다": 만료·철회됐을 수 있으니 다시 연결합니다.
 - "연결 해제"는 이 회사의 모든 기기·모든 에이전트에서 그 러너 연결을 없앱니다.
 
+**실행기 업데이트와 새 모델**
+- Claude·Codex·Antigravity는 Argo 앱을 업데이트하지 않아도 실행기(CLI)만 새 버전으로 바꿀 수 있습니다. 설정 → AI 연결에서 그 러너를 펼쳐 "업데이트"를 누릅니다. Antigravity는 "업데이트 확인"입니다. 터미널에서는 argo runner update codex처럼 씁니다.
+- 받은 파일과 Argo 호환을 확인한 뒤에만 바뀌고, 실패하면 지금 버전을 그대로 씁니다. Claude·Codex는 "기본 버전으로"로 되돌릴 수 있습니다.
+- 새 모델은 실행기가 알려 주는 목록으로 모델 선택지에 "새 모델"로 더해집니다. 바로 받으려면 "모델 목록 새로고침"을 누릅니다.
+- 고른 모델이 단종되면 같은 계열의 새 모델이 대신 답하고 답 머리에 알려 줍니다.
+
 **어떤 러너로 도나**
 - 에이전트 카드나 모델 단추에서 러너를 지정합니다. "자동"이면 회사 기본 러너, 없으면 연결 순서(Claude → Claude API → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity)로 고릅니다.
 - 회사 기본 러너: 설정 → 일반 → 회사 정보 카드의 "기본 러너". 러너가 2개 이상 연결됐을 때만 보입니다.
@@ -52,6 +58,12 @@ export default {
 - "Reconnect needed": the stored token is malformed, or the method is no longer offered (for example a Gemini subscription). Reconnect below.
 - "The last turn with this runner failed" or "A credential check failed": it may be expired or revoked; reconnect.
 - "Disconnect" removes that runner for every device and every agent in this company.
+
+**Runner updates and new models**
+- Claude, Codex and Antigravity can be updated on their own, without updating the Argo app. In Settings → AI connection, open the runner and press "Update" ("Check for update" for Antigravity). In a terminal, use for example argo runner update codex.
+- It switches only after the download and compatibility with Argo are verified; if that fails, the current version stays. Claude and Codex can go back with "Use built-in version".
+- New models reported by the runner CLI are added to the model picker, marked "New". Press "Refresh models" to fetch them now.
+- If the chosen model is retired, a newer model of the same family answers instead and the reply says so.
 
 **Which runner runs**
 - Assign a runner in the agent card or the model button. "Auto" uses the company default runner, otherwise the connection order (Claude → Claude API → Codex → Gemini → GLM → Kimi → DeepSeek → OpenRouter → Grok → Antigravity).

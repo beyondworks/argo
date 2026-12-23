@@ -23,6 +23,9 @@ import { effectiveModels, loadRemoteCatalog, openrouterFallbackModel, contextWin
 import { addRoutine, loadRoutines, updateRoutine, removeRoutine } from './routines.mjs'; // schedule_task·list_routines·cancel_routine — 크루가 '나중에 하기'를 걸고, 되돌리는 수단
 import { saveHandover } from './memory.mjs';
 import { loadMcp, safeMcpServersForRuntime } from './market.mjs';
+import { claudeCliOption } from './runners/tool-update.mjs'; // 앱 업데이트 없이 따로 받은 Claude 실행기
+import { goneModelReplacement, learnModel } from './runners/model-discovery.mjs'; // 벤더가 없앤 모델 → 같은 계열 새 모델
+import { loadFoundModels } from './runners/found-models.mjs';
 import { materializeMcpServers } from './runners/npx.mjs'; // node/npx를 실행형으로 — 시스템 npm 없는 기기 지원
 import { nativeQuery, nativeRunnerEnabled, nativeToolsDirective, crewToolSpecs, steerNote } from './engine/native-query.mjs'; // 하네스 통일 P-A — Argo 소유 도구 루프(플래그 러너)
 import { savedNativeSessionId } from './engine/session.mjs'; // 이어 쓸 네이티브 세션이 다른 턴에 덮였는지(세션 파일은 에이전트당 하나)
@@ -984,7 +987,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
   ) : null;
   // 러너·모델 인자 검증 — 카탈로그 대조 + 회사/호스트 연결 확인. 문제면 사용자에게 물어볼 안내문을 돌려준다.
   const runnerCatalog = () => Object.entries(RUNNERS).filter(([id]) => !isHiddenRunner(id))
-    .map(([id, r]) => `${id}(${r.name}): ${effectiveModels(id).map((m) => m.id).join(', ')}`).join(' | '); // 오버레이 반영(MEDIUM-3)
+    .map(([id, r]) => `${id}(${r.name}): ${effectiveModels(id, undefined, wsId).map((m) => m.id).join(', ')}`).join(' | '); // 오버레이 반영(MEDIUM-3)
   // effRunner — 이 변경 후 크루가 실제로 쓸 러너(runner 미지정이면 현재 크루의 러너). 모델은 이 러너 기준으로 검증한다.
   async function checkRunnerModel(runner, model, effRunner = null) {
     if (!runner && !model) return null;
@@ -994,10 +997,10 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
     if (runner && isHiddenRunner(runner) && runner !== effRunner) return `${RUNNERS[runner].name} 러너는 더 이상 새로 지정할 수 없다. 가능한 값: ${visibleRunnerIds().join(', ')}`;
     if (model) {
       const target = runner || effRunner; // 지정 러너 우선, 없으면 크루의 현재 러너
-      if (target && RUNNERS[target] && !effectiveModels(target).some((m) => m.id === model)) { // 오버레이 반영(MEDIUM-3)
-        return `모델 "${model}"은 ${RUNNERS[target].name} 러너의 모델이 아니다. ${RUNNERS[target].name} 모델: ${effectiveModels(target).map((m) => m.id).join(', ')} (다른 러너 모델을 쓰려면 runner도 함께 바꿔라)`;
+      if (target && RUNNERS[target] && !effectiveModels(target, undefined, wsId).some((m) => m.id === model)) { // 오버레이 반영(MEDIUM-3)
+        return `모델 "${model}"은 ${RUNNERS[target].name} 러너의 모델이 아니다. ${RUNNERS[target].name} 모델: ${effectiveModels(target, undefined, wsId).map((m) => m.id).join(', ')} (다른 러너 모델을 쓰려면 runner도 함께 바꿔라)`;
       }
-      if (!target && !Object.keys(RUNNERS).some((id) => effectiveModels(id).some((m) => m.id === model))) { // 오버레이 반영(MEDIUM-3)
+      if (!target && !Object.keys(RUNNERS).some((id) => effectiveModels(id, undefined, wsId).some((m) => m.id === model))) { // 오버레이 반영(MEDIUM-3)
         return `모델 "${model}"이 카탈로그에 없다. 카탈로그: ${runnerCatalog()}`;
       }
     }
@@ -1021,9 +1024,9 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
     return hit ? { slug: hit.slug, name: hit.name, runner: hit.runner ?? null } : null;
   };
 
-  const catalogLine = Object.entries(RUNNERS).filter(([id]) => !isHiddenRunner(id)).map(([id]) => `${id}=${effectiveModels(id).map((m) => m.id).join('/')}`).join(' · '); // 오버레이 반영(MEDIUM-3)
+  const catalogLine = Object.entries(RUNNERS).filter(([id]) => !isHiddenRunner(id)).map(([id]) => `${id}=${effectiveModels(id, undefined, wsId).map((m) => m.id).join('/')}`).join(' · '); // 오버레이 반영(MEDIUM-3)
   // 접근권 게이트 모델 고지 — 크루가 무권한 계정에 게이트 모델을 권하기 전에 알고 안내하게 한다(강등 가드가 최종 안전망).
-  const gatedIds = Object.keys(RUNNERS).flatMap((id) => effectiveModels(id).filter((m) => m.gated).map((m) => m.id)); // 오버레이 반영(MEDIUM-3)
+  const gatedIds = Object.keys(RUNNERS).flatMap((id) => effectiveModels(id, undefined, wsId).filter((m) => m.gated).map((m) => m.id)); // 오버레이 반영(MEDIUM-3)
   const updateProfile = tool(
     'update_profile',
     `에이전트 프로필 변경을 사용자 결재로 올린다(승인 시 시스템이 적용). 자기 자신("me") 또는 동료의 이름·역할·팀·러너·모델을 바꾸고, 카드 본문도 고칠 수 있다: rule(규칙 한 줄 추가) · rules("일하는 방식" 규칙 전체를 새 목록으로 교체 — 수정·삭제·순서 변경은 이걸로) · section+body("## 제목" 섹션 하나를 새 내용으로 교체, body 빈 문자열이면 섹션 삭제). 사용자가 "카드의 X를 고쳐라/지워라"라고 하면 불가능하다고 답하지 말고 이 도구로 결재를 올려라. 사용자가 러너/모델을 정하지 않았으면 선택지를 제시하고 물어본 뒤 올려라. 러너·모델 카탈로그: ${catalogLine}${gatedIds.length ? ` (접근권 게이트 모델 — 유료 요금제 전용, 무권한 계정은 턴이 기본 모델로 자동 강등: ${gatedIds.join(', ')})` : ''}`,
@@ -1044,7 +1047,7 @@ export function makeCrewServer(wsId, fromSlug, fromName, colleagues, hop = 0, ch
       // 모델만 지정하고 러너를 안 바꾸면 다음 턴에서 러너/모델 불일치가 난다 —
       // 모델의 소속 러너를 자동 도출해 함께 설정(항상 정합).
       if (model && !runner) {
-        const owner = Object.keys(RUNNERS).find((id) => effectiveModels(id).some((m) => m.id === model)); // 오버레이 반영(MEDIUM-3)
+        const owner = Object.keys(RUNNERS).find((id) => effectiveModels(id, undefined, wsId).some((m) => m.id === model)); // 오버레이 반영(MEDIUM-3)
         if (owner) runner = owner;
       }
       // 대상 크루의 현재 러너 — 같은 러너 안의 모델 변경(숨김 러너 포함)을 허용하기 위한 기준(검수 LOW-3). 동료는 명단 값, 자신은 카드.
@@ -1461,6 +1464,10 @@ export async function surfaceRunnerFailure(e, { wsId, runner, lang, cred = null,
 /** 접근권 게이트 모델(gated:true) 실패 시그니처 — 모델이 없어서가 아니라 이 계정에 권한이 없어서 나는
     에러(유료 요금제 전용 모델 — Gemini 3.x 실측 2026-07-19). gated 모델 턴에서만 검사한다(과매칭 방지). */
 export const GATED_MODEL_ERR_RE = /requested entity was not found|NOT_FOUND|PERMISSION_DENIED/i;
+/** 단종 모델을 대신한 답의 머리 안내(순수) — 무엇이 바뀌었고 어디서 고치는지. */
+export const goneModelNotice = (lang, from, to) => (lang === 'en'
+  ? `(${from} is not available to this account, so I answered with ${to}. Pick a new model in this agent's settings to stop seeing this.)`
+  : `(${from} 모델을 이 계정에서 쓸 수 없어 ${to} 모델로 대신 답했습니다. 에이전트 설정에서 모델을 바꾸면 이 안내가 사라집니다.)`);
 
 /** 크루가 원하는 러너 id(순수) — 턴 지정(runnerOverride)이 카드 러너보다 앞선다. null = 무선호.
     runChat의 러너 결정과 메신저 실행권 양보 판정(turnRunnerAvailable)이 같은 값을 보게 한 곳에 둔다. */
@@ -1795,9 +1802,12 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
   // 원격 카탈로그 오버레이(불변식 D) — alias(폐기 id→현행)를 먼저 적용하고, 유효 목록은 코드+오버레이로 판정.
   // 갱신은 fire-and-forget(TTL 20분) — 턴을 원격 fetch에 묶지 않는다(첫 호출도 디스크 캐시로 즉시 채워진다).
   loadRemoteCatalog().catch(() => null);
+  await loadFoundModels(); // CLI가 알려 준 새 모델(디스크) — 앱을 켠 직후 첫 턴이 그 모델을 '목록 밖'으로 보고 기본 모델로 내리지 않게 기다린다
+  // 다른 기기에서 고른 새 모델 — 화면을 열지 않는 상주·서버는 목록을 받은 적이 없다. 모르는 모델일 때만 한 번 물어본다
+  if (!resolved.fellBack) await learnModel(wsId, runner, modelOverride || meta.model || (resolved.defaultRunner === runner ? resolved.defaultModel : ''));
   // 모델 판정은 한 곳(resolveTurnModel) — 카드 모델(또는 이 턴의 지정)이 우선, 없으면 회사 기본 모델(실제로 도는 러너가 회사 기본 러너일 때만).
   // 게이트 모델 강등 재시도(__downgradedFrom)는 회사 기본을 다시 고르지 않는다(같은 게이트 모델로 되돌아가지 않게).
-  const turnModel = resolveTurnModel(runner, { explicit: modelOverride || meta.model, fellBack: !!resolved.fellBack, defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '', noCompany: !!__downgradedFrom });
+  const turnModel = resolveTurnModel(runner, { explicit: modelOverride || meta.model, fellBack: !!resolved.fellBack, defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '', noCompany: !!__downgradedFrom, ws: wsId });
   const wantModel = turnModel.want;
   const effModel = turnModel.eff;
   // 모델 강등 고지 — 지정 모델이 이 러너 목록에 없으면 종전엔 **조용히** 기본 모델로 돌았다("모델 바꾸면
@@ -1894,7 +1904,9 @@ async function runChat(wsId, agentSlug, userMsg, sessionId = null, { __turnContr
       const last = traceRec.compact(1)[0];
       setTurnStatus(wsId, agentSlug, last ? last.stage : 'runner', last ? last.detail : RUNNERS[runner].name, cliPartial || undefined, turnSource, undefined, traceRec.compact(40), traceRec.id).catch(() => {});
     };
+    let sawCodexEvent = false;
     const onCodexEvent = runner === 'codex' ? (ev) => {
+      sawCodexEvent = true;
       const before = traceRec.rev;
       recordCodexEvent(traceRec, ev, { onText: (text) => { cliPartial = cliPartial ? `${cliPartial}\n\n${text}` : text; } });
       if (traceRec.rev !== before) cliStatus();
@@ -2047,8 +2059,19 @@ ${lang === 'en'
         __turnControl.check();
         reply = await cliExec({ runner, model: effModel, cwd: p.root, prompt: runPrompt, cred: cliCred, signal: ac.signal, effort: turnEffort, workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
       } catch (e) {
-        const gated = !!(effModel && effectiveModels(runner).find((m) => m.id === effModel)?.gated); // 오버레이 반영(MEDIUM-3)
-        if (abortReg.wasAborted() || !gated || !GATED_MODEL_ERR_RE.test(String(e.message || e))) throw e;
+        const gated = !!(effModel && effectiveModels(runner, undefined, wsId).find((m) => m.id === effModel)?.gated); // 오버레이 반영(MEDIUM-3)
+        const gatedErr = gated && GATED_MODEL_ERR_RE.test(String(e.message || e));
+        // 단종 — 벤더가 그 모델을 거절했고 방금 다시 받은 이 계정 목록에도 없을 때만 같은 계열의 새 모델로 한 번 더(앱 발행 없이 단종을 넘긴다)
+        // 도구를 하나라도 실행한 턴은 다시 돌리지 않는다(메일·셸이 두 번 나간다 — 검수 2026-12-22). codex는 이벤트를 받아 '실행 0'을 아는 때만, agy의 없는 모델 거절은 시작 전 인자 검사다.
+        const nothingRan = runner === 'codex' ? sawCodexEvent && traceRec.toolCount === 0 : runner === 'antigravity';
+        const goneTo = abortReg.wasAborted() || gatedErr || !nothingRan ? null : await goneModelReplacement(wsId, runner, effModel || e.unsetModel, String(e.message || e), { auto: !effModel, signal: ac.signal });
+        if (abortReg.wasAborted() || !(gatedErr || goneTo)) throw e;
+        if (goneTo) {
+          console.warn(`[argo] ${runner} 모델 ${effModel || e.unsetModel}이 계정 목록에 없음 — ${goneTo}로 재시도(${wsId}/${agentSlug})`);
+          usedModel = goneTo;
+          reply = await cliExec({ runner, model: goneTo, cwd: p.root, prompt: runPrompt, cred: cliCred, signal: ac.signal, effort: meta.effort ?? '', workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
+          if (reply && effModel) reply = `${goneModelNotice(lang, effModel, goneTo)}\n\n${reply}`; // 모델 '자동'이면 사용자가 고칠 설정이 없다 — 알리지 않는다
+        } else {
         console.warn(`[argo] ${runner} 게이트 모델 접근 불가(${effModel}) — 기본 모델로 강등 재시도(${wsId}/${agentSlug})`);
         usedModel = ''; // '' = 러너 기본 모델
         reply = await cliExec({ runner, model: '', cwd: p.root, prompt: runPrompt, cred: cliCred, signal: ac.signal, effort: meta.effort ?? '', workRoots: cliWorkRoots, timeoutMs: cliTimeoutMs, kind: source === 'job' ? 'job' : 'chat', mcpServers: cliMcpServers, onSteerable, onEvent: onCodexEvent });
@@ -2056,6 +2079,7 @@ ${lang === 'en'
           reply = (lang === 'en'
             ? `(This account doesn't have access to ${effModel} — a paid-plan-only model — so I answered with the runner's default model.)`
             : `(이 계정에는 ${effModel} 접근 권한이 없어 — 유료 요금제 전용 모델 — 러너 기본 모델로 대신 답했습니다.)`) + `\n\n${reply}`;
+        }
         }
       }
       // 실행 중에 받아 둔 끼워 넣기 — 같은 턴 안에서 방금 답에 이어 실행한다(사장이 멈추라고 한 게 아니므로 답은 합친다).
@@ -2177,7 +2201,7 @@ ${lang === 'en'
       });
       await clearTurnStatus(wsId, agentSlug);
       const handover = await journalWrite(reply, meta.name || agentSlug);
-      await appendEvent(wsId, { ...evBase, ok: true, ms: Date.now() - t0, ...(handover ? { journalRel: relative(p.vault, handover.file) } : {}), ...(usedModel !== effModel ? { downgradedFrom: effModel } : {}), ...turnAnswerField(reply, evScrub) });
+      await appendEvent(wsId, { ...evBase, ok: true, ms: Date.now() - t0, ...(handover ? { journalRel: relative(p.vault, handover.file) } : {}), ...(effModel && usedModel !== effModel ? { downgradedFrom: effModel } : {}), ...turnAnswerField(reply, evScrub) });
       // 산출물 diff — CLI 턴도 SDK와 같은 칩을 받는다(이전: "관측 불가"로 미수집 = 러너별 편파.
       // 검수 CRITICAL-2: 변이 복원 오타겟으로 이 줄이 예산 분기에 가 있었다 — 행동 테스트로 잠금).
       return { reply, sessionId: null, handover, artifacts: await artDiff(reply), ...(contextScope ? { contextScope } : {}), ...(steerFailed ? { steerFailed } : {}), ...fellBackInfo, ...modelFallbackInfo };
@@ -2482,6 +2506,7 @@ ${lang === 'en'
   const sdkModel = runner === 'glm' ? (effModel || GLM_DEFAULT_MODEL) : runner === 'kimi' ? (effModel || KIMI_DEFAULT_MODEL) : runner === 'deepseek' ? (effModel || DEEPSEEK_DEFAULT_MODEL) : runner === 'openrouter' ? (effModel || openrouterFallbackModel(wantModel)) : runner === 'grok' ? (effModel || GROK_DEFAULT_MODEL) : runner === 'gemini' ? (effModel || GEMINI_DEFAULT_MODEL) : runner === 'codex' ? (effModel || CODEX_DEFAULT_MODEL) : (effModel || null);
   __turnControl.check();
   const sdkGate = makePermissionGate(wsId, agentSlug, p.root, chain.length ? chain[chain.length - 1] : notOwnerDirect, lang, workRoots, { guest, msgr: gateMsgr }); // SDK 경로 — canUseTool과 PreToolUse 훅이 같은 판정
+  const cliOpt = nativeOn ? {} : await claudeCliOption(runner); // 따로 업데이트한 Claude 실행기 — 없으면 앱에 든 것
   const sdkStderr = (d) => { stderrTail = (stderrTail + d).slice(-2000); };
   const q = nativeOn ? nativeQuery({
     wsId, slug: agentSlug, prompt: promptBlocks ?? promptText, cwd: p.root,
@@ -2489,11 +2514,12 @@ ${lang === 'en'
     env: sdkEnv, model: sdkModel, crewTools: crewSink, mcpServers: servers ?? {}, computer: computerOn,
     ...(runner === 'codex' && codexModelEffort(turnEffort, sdkModel) ? { effort: codexModelEffort(turnEffort, sdkModel) } : {}), // Responses reasoning.effort uses the same model contract as CLI.
     canUseTool: makePermissionGate(wsId, agentSlug, p.root, chain.length ? chain[chain.length - 1] : notOwnerDirect, lang, workRoots, { computerUse: computerOn, guest, msgr: gateMsgr }),
-    resume: resumeId, saveSession: !sessionless, lang, contextTokens: contextWindowFor(runner, sdkModel), // saveSession — 세션을 남기지 않는 턴(메신저 DM·기억 안 남김 채널)은 에이전트당 하나인 세션 파일을 덮지 않는다(재검수 MEDIUM 2026-10-08: 1:1 턴이 데스크톱 세션을 지웠다) // 토큰 예산 — 창의 75%를 넘으면 앞부분 요약(engine/compact.mjs)
+    resume: resumeId, saveSession: !sessionless, lang, contextTokens: contextWindowFor(runner, sdkModel, undefined, wsId), // saveSession — 세션을 남기지 않는 턴(메신저 DM·기억 안 남김 채널)은 에이전트당 하나인 세션 파일을 덮지 않는다(재검수 MEDIUM 2026-10-08: 1:1 턴이 데스크톱 세션을 지웠다) // 토큰 예산 — 창의 75%를 넘으면 앞부분 요약(engine/compact.mjs)
   }) : query({
     prompt: promptInput,
     options: {
       cwd: p.root,
+      ...cliOpt,
       // 지정 작업 폴더 — SDK가 cwd 밖 접근을 스스로 인지·탐색하게(집행은 canUseTool 게이트가 한다)
       ...(workRoots.length ? { additionalDirectories: workRoots } : {}),
       // 호환 러너(glm·kimi)는 도구 검색이 꺼져 있어(compatSdkEnv) 전체 도구가 실린다 — 찾는 법 안내는 claude 턴에만
@@ -2725,12 +2751,27 @@ ${lang === 'en'
     // 접근권 게이트 모델 강등(네이티브 경로) — CLI 경로의 externalExec catch와 같은 계약: gated 모델(예: Antigravity의 유료 요금제 전용 모델) 실패는
     // 같은 러너의 기본 모델로 1회 재시도 + 답변 머리 고지(분리 검수 M1: gemini API 키 턴이 네이티브로 옮겨 오며 이 안전망 밖으로 나갔다).
     // 벤더는 갈아타지 않는다(강등은 모델 축) — __downgradedFrom으로 재귀 1회 제한.
-    if (!aborted && !retriedDown && !__downgradedFrom && nativeOn && effModel && effectiveModels(runner).find((m) => m.id === effModel)?.gated && GATED_MODEL_ERR_RE.test(String(e?.message || e))) {
-      const baseModel = effectiveModels(runner).find((m) => !m.gated)?.id ?? '';
+    if (!aborted && !retriedDown && !__downgradedFrom && nativeOn && effModel && effectiveModels(runner, undefined, wsId).find((m) => m.id === effModel)?.gated && GATED_MODEL_ERR_RE.test(String(e?.message || e))) {
+      const baseModel = effectiveModels(runner, undefined, wsId).find((m) => !m.gated)?.id ?? '';
       console.warn(`[argo] ${runner} 게이트 모델 접근 불가(${effModel}) — 기본 모델(${baseModel})로 강등 재시도(${wsId}/${agentSlug})`);
       try {
         return await chat(wsId, agentSlug, userMsg, sessionId, { __turnControl, from, source, ownerSeat, attachments, hop, chain, delegationRelaxed, delegationTree: tree, toolHop, mirrorCtx, msgrShellGate, runnerOverride, modelOverride: baseModel, workFolder, journal, sessionChain, notOwnerDirect, runnerNote, __freshRetry, __seedNotes: sharedNotes, __excludeRunners, __crashRetry, __lockupRetry, __downgradedFrom: effModel });
       } catch (e2) { e = e2; retriedDown = true; if (e2?.aborted) aborted = true; }
+    }
+    // 단종 모델(Claude SDK 경로) — CLI 갈래와 같은 조건(벤더 거절 + 방금 받은 목록에도 없음)·같은 1회 제한. 새 세션이 아니라 같은 대화로 잇는다.
+    if (!aborted && !retriedDown && !__downgradedFrom && !nativeOn && isClaudeRunner(runner) && effModel
+      && traceRec.toolCount === 0 && !steerAccepted.length) { // 도구를 하나라도 실행한 턴은 다시 돌리지 않는다(위 CLI 갈래와 같은 규칙)
+      const goneAc = new AbortController(); // 목록을 다시 받는 동안에도 정지가 바로 듣게 — 같은 실행 그룹으로 잠깐 등록(위 대화 요약과 같은 방식)
+      const goneReg = registerTurn(wsId, agentSlug, () => goneAc.abort(), __turnControl);
+      let goneTo;
+      try { goneTo = await goneModelReplacement(wsId, runner, effModel, String(e?.message || e), { signal: goneAc.signal }); } finally { goneReg.release(); }
+      if (goneReg.wasAborted()) { aborted = true; goneTo = null; }
+      if (goneTo) {
+        console.warn(`[argo] ${runner} 모델 ${effModel}이 계정 목록에 없음 — ${goneTo}로 재시도(${wsId}/${agentSlug})`);
+        try {
+          return await chat(wsId, agentSlug, userMsg, sessionId, { __turnControl, from, source, ownerSeat, attachments, hop, chain, delegationRelaxed, delegationTree: tree, toolHop, mirrorCtx, msgrShellGate, runnerOverride, modelOverride: goneTo, workFolder, journal, sessionChain, notOwnerDirect, runnerNote, __freshRetry, __seedNotes: sharedNotes, __excludeRunners, __crashRetry, __lockupRetry, __downgradedFrom: effModel });
+        } catch (e2) { e = e2; retriedDown = true; if (e2?.aborted) aborted = true; }
+      }
     }
     // 인증 오탐 자가 치유 — SDK 러너의 자격이 실은 죽어 있던 경우(스테일 로그인 흔적 등), **죽은 러너를
     // 누적 제외**하고 남은 가용 러너를 차례로 시도한다. 러너가 바뀌면 세션 resume이 무의미하므로 새 세션 +
@@ -2822,7 +2863,8 @@ ${lang === 'en'
   // 402(크레딧 소진) 턴은 일지에 남기지 않는다 — 남기면 consolidate가 오류 원문을 기억 노트로
   // 정제할 수 있다(2R N3, oneshot HIGH-1과 동일 논리). 화면 답변·이벤트·사용량 집계는 그대로.
   // 강등 고지(네이티브 경로) — CLI 경로(usedModel !== effModel)와 같은 문구·같은 이벤트 필드(downgradedFrom)
-  if (__downgradedFrom && reply) {
+  if (__downgradedFrom && reply && isClaudeRunner(runner)) reply = `${goneModelNotice(lang, __downgradedFrom, effModel || actualModel || runner)}\n\n${reply}`; // Claude는 단종 대체만 이 길로 온다
+  else if (__downgradedFrom && reply) {
     reply = (lang === 'en'
       ? `(This account doesn't have access to ${__downgradedFrom} — a paid-plan-only model — so I answered with the runner's default model.)`
       : `(이 계정에는 ${__downgradedFrom} 접근 권한이 없어 — 유료 요금제 전용 모델 — 러너 기본 모델로 대신 답했습니다.)`) + `\n\n${reply}`;
