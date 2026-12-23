@@ -74,24 +74,30 @@ export async function claimReaper(reaper, platform = process.platform, make = mk
 async function locked(dir, fn) {
   await privateDir(dir);
   const claim = join(dir, `claim-${randomUUID()}`), lock = join(dir, 'lock'), reaper = join(dir, 'reaper');
-  await writeFile(claim, JSON.stringify({ pid: process.pid }), { flag: 'wx', mode: 0o600 });
+  await writeFile(claim, JSON.stringify({ pid: process.pid, id: randomUUID() }), { flag: 'wx', mode: 0o600 });
   const started = Date.now();
   try {
     for (;;) {
       try { await link(claim, lock); break; } catch (e) { if (e.code !== 'EEXIST' && !lockBusy(e)) throw e; }
       if (await claimReaper(reaper)) {
-        try {
-          const owner = await lockOwner(lock);
-          if (owner?.pid) {
-            try { process.kill(owner.pid, 0); } catch (e) { if (e.code === 'ESRCH') await unlink(lock).catch(e => { if (e.code !== 'ENOENT' && !lockBusy(e)) throw e; }); }
-          }
-        } finally { await rm(reaper, { recursive: true }); }
+        try { await reapDeadOwner(lock); } finally { await rm(reaper, { recursive: true }); }
       }
       if (Date.now() - started > 10_000) throw fail('busy');
       await sleep(25);
     }
     try { return await fn(); } finally { await unlink(lock); }
   } finally { await unlink(claim).catch(() => {}); }
+}
+// 죽은 주인의 lock만 지운다(수거 차례를 쥔 쪽만 부른다). 주인을 읽은 뒤 그 주인이 lock을 놓고 끝나면 다른 프로세스가 새로 잡을 수 있다 —
+// pid가 없다는 것만 보고 지우면 새 주인의 lock을 지워 둘이 함께 들어가고, 새 주인은 놓을 때 ENOENT로 죽는다(Windows CI 2026-12-23).
+// 끝난 주인은 스스로 놓지 못하고 수거자는 하나뿐이라, 끝난 것을 확인한 뒤에도 같은 주인의 것이면 그대로 죽은 lock이다.
+export async function reapDeadOwner(lock, kill = (pid) => process.kill(pid, 0)) {
+  const owner = await lockOwner(lock);
+  if (!owner?.pid) return;
+  try { kill(owner.pid); return; } catch (e) { if (e.code !== 'ESRCH') return; }
+  const now = await lockOwner(lock);
+  if (now?.pid !== owner.pid || now.id !== owner.id) return;
+  await unlink(lock).catch(e => { if (e.code !== 'ENOENT' && !lockBusy(e)) throw e; });
 }
 const safeName = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(value) && !isReservedSlug(value) && !isTakenSlug(value); // captain 이름의 프로필은 asset-<해시>로 바꿔 받는다
 function metadata(item, id, key) {
