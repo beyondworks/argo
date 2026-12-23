@@ -44,7 +44,7 @@ async function setup(ws, gone, keep) {
     async info() { log.info++; return { data: { version: `v${ver}`, size: store.get(mk).length }, error: null }; },
     async download(k) { log.get.push(k); return store.has(k) ? { data: { arrayBuffer: async () => new Uint8Array(store.get(k)).buffer }, error: null } : { data: null, error: { message: 'Object not found', statusCode: '404' } }; },
     async upload(k, blob) { log.put.push(k); store.set(k, Buffer.from(await blob.arrayBuffer())); if (k === mk) ver++; return { error: null }; },
-    async remove(ks) { for (const k of ks) { log.del.push(k); store.delete(k); } return { error: null }; },
+    async remove(ks) { if (log.failDel) return { error: { status: 503, message: 'down' } }; for (const k of ks) { log.del.push(k); store.delete(k); } return { error: null }; },
     async list() { return { data: [] }; },
   };
   _setSyncClientForTest({ storage: { from: () => bucket } });
@@ -130,6 +130,48 @@ test('보류 중 다른 기기가 고친 파일은 종전대로 받아 살린다
   await writeFile(join(c.root, 'vault/notes/new.md'), 'x');
   const r = await syncCompany('remote-edit', OWNER);
   assert.equal(r.deletedR, 0); assert.equal(r.deleteHeld, 59); assert.ok(existsSync(join(c.root, wiki(0))));
+}));
+
+test('보류 중 삭제가 더 생겨도 브레이크에 걸려 멈추지 않는다', () => withClock(async (tick) => {
+  const c = await setup('more', 60, 80);
+  await c.wipe(); await syncCompany('more', OWNER);
+  tick(5 * MIN); for (let i = 0; i < 12; i++) await rm(join(c.root, `vault/notes/${i}.md`));
+  await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
+  const r = await syncCompany('more', OWNER); // 합치면 72/140 — 절반을 넘는다
+  assert.equal(r.pushed, 1, '다른 편집은 계속 올라간다'); assert.equal(r.deletedR, 0);
+  tick(BULK_DELETE_HOLD_MS + MIN);
+  assert.equal((await syncCompany('more', OWNER)).deletedR, 72);
+}));
+
+test('보류 중 다른 기기의 삭제로 전체 수가 줄어도 멈추지 않는다', () => withClock(async (tick) => {
+  const c = await setup('shrink', 60, 80);
+  await c.wipe(); await syncCompany('shrink', OWNER);
+  const files = c.manifest(); for (let i = 0; i < 21; i++) { delete files[`vault/notes/${i}.md`]; c.store.delete(`${OWNER}/shrink/vault/notes/${i}.md`); }
+  c.store.set(`${OWNER}/shrink/__manifest__.json`, sealSecret(Buffer.from(JSON.stringify({ files }))));
+  tick(2 * MIN); await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
+  assert.equal((await syncCompany('shrink', OWNER)).deletedL, 21);
+  tick(2 * MIN); await writeFile(join(c.root, 'vault/notes/71.md'), '고침');
+  assert.equal((await syncCompany('shrink', OWNER)).deleteHeld, 60);
+  tick(BULK_DELETE_HOLD_MS);
+  assert.equal((await syncCompany('shrink', OWNER)).deletedR, 60);
+}));
+
+test('보류가 끝난 뒤 지우기가 실패하면 처음부터 다시 기다리지 않는다', () => withClock(async (tick) => {
+  const c = await setup('retry', 60, 80);
+  await c.wipe(); await syncCompany('retry', OWNER);
+  tick(BULK_DELETE_HOLD_MS + MIN); c.log.failDel = true;
+  assert.equal((await syncCompany('retry', OWNER)).failed, 60);
+  tick(MIN); c.log.failDel = false;
+  assert.equal((await syncCompany('retry', OWNER)).deletedR, 60);
+}));
+
+test('재봉인 사이클은 미루지 않는다 — 돌아온 파일이 새 봉투로 다시 올라간다', () => withClock(async (tick) => {
+  const c = await setup('reseal', 60, 80);
+  for (let i = 0; i < 60; i++) c.store.set(`${OWNER}/reseal/${wiki(i)}`, body(i)); // 옛 평문 사본
+  await c.wipe(); await syncCompany('reseal', OWNER);
+  tick(2 * MIN); await syncCompany('reseal', OWNER, false, { reseal: true });
+  tick(2 * MIN); await c.rebuild(); await syncCompany('reseal', OWNER);
+  for (let i = 0; i < 60; i++) assert.ok(!c.store.get(`${OWNER}/reseal/${wiki(i)}`).equals(body(i)), `평문 사본 잔존 ${i}`);
 }));
 
 test('50% 브레이크는 그대로다', async () => {
