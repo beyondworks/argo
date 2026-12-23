@@ -68,6 +68,9 @@ export function apiError(e, runner = null) {
   // 셸로 실행한 명령의 출력(stdout)에 같은 문구가 섞이는 경로가 있어(위 stdout 오염 원칙과 동일
   // 클래스) raw 전체를 보되 **antigravity 실행 경로에서만** 발화한다 — 상위집합 방어.
   // 문구의 "not logged in"은 AUTH_ERR_RE(chat.mjs)와의 계약 — 자가치유(남은 가용 러너 순차 폴백)를 살린다.
+  // 없는 모델 — 원문 뒤에 전체 모델 목록이 붙어, 꼬리만 남기는 아래 일반 갈래로 가면 이유가 잘린다(agy 1.6.2 실측 2026-12-22)
+  const agyNoModel = runner === 'antigravity' && /model (\S+) is not recognized as a known model/i.exec(raw);
+  if (agyNoModel) return new Error(`Antigravity: model ${agyNoModel[1]} is not recognized as a known model`);
   if (runner === 'antigravity' && /timeout waiting for response/i.test(raw)) {
     return new Error('Antigravity가 제한 시간 안에 응답하지 않았습니다. 이 컴퓨터에서 agy 로그인이 안 되어 있으면 '
       + '터미널에서 agy를 실행해 Google 로그인 후 다시 시도해 주세요. 로그인이 되어 있다면 작업이 제한 시간을 초과한 것입니다. '
@@ -253,7 +256,9 @@ export async function bundledClaudeCli({ argv1 = process.argv[1], platform = pro
   const pkg = `@anthropic-ai/claude-agent-sdk-${platform}-${arch}/package.json`;
   const bin = platform === 'win32' ? 'claude.exe' : 'claude';
   try {
-    const { createRequire } = await import('node:module');
+    // Next 번들의 동적 import는 node:module(함수 내보내기)의 이름 붙은 값을 싣지 않고 default만 준다 — 그래서 서버에서는 항상 null이었다(빌드 서버 실측 2026-12-22)
+    const mod = await import('node:module');
+    const createRequire = mod.createRequire ?? mod.default.createRequire;
     const p = join(dirname(createRequire(resolve(argv1)).resolve(pkg)), bin);
     if (await exists(p)) return p;
   } catch { /* 실행 파일 쪽에 플랫폼 패키지 없음 — 아래 null */ }

@@ -11,6 +11,7 @@ import { withDirLock } from '../mutex.mjs';
 import { codexModelEffort } from '../model-effort.mjs';
 import { CODEX_UNSET_MODEL } from './catalog.mjs';
 import { normalizeModelId } from './catalog-remote.mjs';
+import { activeCodex, writeActive } from './tool-active.mjs'; // 앱 업데이트 없이 따로 받은 codex(tool-update.mjs)
 
 /** Argo 전용 CODEX_HOME — 사용자 전역 config(커스텀 에이전트·모델 핀)와 격리하고 auth만 빌린다.
     (전역 config의 spawn_agent 커스텀 스키마가 신형 모델의 예약 도구와 충돌하는 사례 확인) */
@@ -71,6 +72,8 @@ export const CODEX_ASSET_SHA256 = {
     (export: 순수 — 회귀 테스트·스텁 헬퍼용) */
 export const codexToolDirFor = (home, pin = CODEX_PIN) => join(home, '.argo', 'tools', `codex-cli-${pin}`);
 const CODEX_TOOL_DIR = codexToolDirFor(homedir());
+/** 사용자가 따로 업데이트한 codex 실행 파일 | null — 계약 검사를 통과해 채택된 것만 표지가 있다. 핀이 같거나 더 새로우면 핀이 이긴다. */
+const codexUpdatedBin = () => activeCodex(CODEX_PIN, codexToolDirFor).then((a) => (a ? join(a.dir, CODEX_BIN) : null), () => null);
 const CODEX_LEGACY_DIR = join(homedir(), '.argo', 'tools', 'codex-cli');
 const codexManagedBin = () => join(CODEX_TOOL_DIR, CODEX_BIN);
 const codexHostManagedBin = () => join(CODEX_TOOL_DIR, CODEX_HOST_BIN);
@@ -78,6 +81,8 @@ const codexLegacyBin = () => join(CODEX_LEGACY_DIR, CODEX_BIN);
 /** 설치된 codex 실행 파일 — 이 핀 관리본, 없으면 예전 공용 관리본, 둘 다 없으면 null. 감지·로그인 버튼(exec.mjs)이 쓴다 —
     핀 폴더로 옮긴 직후에도 옛 관리본만 있는 기기를 "미설치"로 보지 않게(로그인은 버전과 무관하게 같은 ~/.codex 자격을 쓴다). */
 export async function codexInstalledBin() {
+  const updated = await codexUpdatedBin();
+  if (updated) return updated;
   if (await exists(codexManagedBin())) return codexManagedBin();
   if (await exists(codexLegacyBin())) return codexLegacyBin();
   return null;
@@ -250,11 +255,20 @@ async function provisionThrottled({ force }) {
   await provisionCodexCli({ force });
   return true;
 }
-export const reprovisionCodexCli = () => provisionThrottled({ force: true });
+export async function reprovisionCodexCli() {
+  // 따로 업데이트한 버전이 도구를 잠갔다 — 다시 받아도 같은 파일이다. 앱이 확인한 핀으로 되돌리고 그 핀으로 재시도한다.
+  if (await codexUpdatedBin()) {
+    await writeActive('codex', null);
+    console.warn(`[argo] 업데이트한 codex의 도구가 잠겨 기본 버전(${CODEX_PIN})으로 되돌렸습니다`);
+    return true;
+  }
+  return provisionThrottled({ force: true });
+}
 
 /** 이 핀 관리본이 없는가 — 이 핀을 아직 못 받아(오프라인·스로틀 1시간) 예전 공용 관리본이나 PATH 설치본(버전 미상)으로
     턴이 돈 경우 true. 핀 폴더에는 이 핀만 들어가므로 실행 파일이 있으면 낡지 않았다(스탬프가 비어도 — 기록 실패·윈도우 EBUSY). */
 export async function codexPinStale() {
+  if (await codexUpdatedBin()) return false; // 핀보다 새 버전으로 돈다 — 낡은 것이 아니다
   return !(await exists(codexManagedBin()));
 }
 
@@ -303,6 +317,8 @@ async function codexCmd() {
     const onPath = await exec('codex', ['--version']).then(() => true, () => false);
     if (onPath) return { file: 'codex', args: [], pinned: false };
   }
+  const updated = await codexUpdatedBin();
+  if (updated) return { file: updated, args: [], pinned: true }; // 버전을 알고 계약 검사를 통과한 관리본이라 핀과 같게 다룬다
   if (await exists(codexManagedBin())) {
     // 이 핀 폴더에는 이 핀만 들어간다(다른 버전의 Argo는 자기 핀 폴더를 쓴다) — 스탬프(.pin)는 설치 완료 표시일 뿐이라 없으면 host 보강만.
     if (await readCodexStamp() !== CODEX_PIN) await ensureCodexHost();

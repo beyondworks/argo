@@ -194,7 +194,9 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
       if (e.limitReached || e.aborted) throw e;
       if (e.appserverUnavailable && codexEngine === 'appserver') throw e; // 이번 턴만 고른 엔진이 시작도 못 했다 — 호출부(chat.mjs)가 폴백한다(원 오류 그대로)
       const t = cliTurnFailure(e, 'codex', Date.now() - t0, timeoutMs, { stage: e.stage ?? 'exec', kind });
-      throw codexOutdatedError(t?.message, await codexPinStale()) ?? t; // 낡은 관리본의 모델 거절 → exec 경로와 같은 업데이트 대기 안내(ko/en)
+      const err = codexOutdatedError(t?.message, await codexPinStale()) ?? t; // 낡은 관리본의 모델 거절 → exec 경로와 같은 업데이트 대기 안내(ko/en)
+      if (e.unsetModel) err.unsetModel = e.unsetModel; // 번역하며 새 오류를 만든다 — 모델 '자동' 표시를 옮긴다(아래 exec 경로와 같은 값)
+      throw err;
     }
   }
   if (runner === 'codex') {
@@ -246,7 +248,9 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
           humanizeCodexJsonError(e, reader); // JSON 모드면 stderr를 사람 모드 글로(아래 판정이 같은 입력을 본다)
           const t = cliTurnFailure(e, 'codex', Date.now() - t0, timeoutMs, { stage: 'exec', kind });
           if (CODEX_LOCKUP_RE.test(String(e?.stderr ?? ''))) t.toolLockup = true; // 실패 턴에도 잠김 신호가 실리면 L2로
-          throw codexOutdatedError(t?.message, await codexPinStale()) ?? t; // 낡은 관리본의 모델 거절 → 업데이트 대기 안내(ko/en)
+          const err = codexOutdatedError(t?.message, await codexPinStale()) ?? t; // 낡은 관리본의 모델 거절 → 업데이트 대기 안내(ko/en)
+          if (!model && runModel) err.unsetModel = runModel; // 모델 '자동' 턴에 Argo가 넣은 고정 모델 — 단종되면 호출부가 대체한다
+          throw err;
         });
       // 도구 잠김은 "성공" 턴으로 위장한다 — 턴은 완주하고 모델이 "도구가 차단됐다"는 답만 남긴다
       // (2026-08-25 제보의 형태). stderr의 벤더 경고를 보고 잠김 턴을 실패로 승격해 자가치유(chat.mjs)에 넘긴다.
@@ -347,7 +351,7 @@ export async function externalExec({ runner, model, cwd, prompt, timeoutMs = CLI
 /** agy(Antigravity CLI) 실행 파일 — PATH 설치본 우선, 공식 인스톨러 고정 경로(~/.local/bin/agy) 폴백.
     codex/gemini와 달리 자동 조달은 하지 않는다(인스톨러가 바이너리 다운로드 + 셸 프로파일 수정 —
     사용자 홈을 건드리는 부작용이 있어 명시 설치 안내가 정직하다). */
-async function agyCmd() {
+export async function agyCmd() {
   const onPath = await exec('agy', ['--version']).then(() => true, () => false);
   if (onPath) return { file: 'agy', args: [] };
   const local = join(homedir(), '.local', 'bin', 'agy');

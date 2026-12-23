@@ -8,6 +8,8 @@ import { nativeOneShot, nativeRunnerEnabled } from './engine/native-query.mjs'; 
 import { paths } from './workspace.mjs';
 import { beginOneShot } from './turn-abort.mjs'; // 앱 셸 자동 업데이트의 작업 중 확인(app/api/app-busy)이 단발 실행도 세게
 import { loadCapabilities } from './capabilities.mjs';
+import { claudeCliOption } from './runners/tool-update.mjs';
+import { goneModelReplacement, learnModel } from './runners/model-discovery.mjs';
 import { effectiveModels, normalizeModelId, loadRemoteCatalog, openrouterFallbackModel, resolveTurnModel } from './runners/catalog-remote.mjs'; // 오버레이 반영(분리 검수 MEDIUM-3)
 import { runnerStatus, unsupportedMethodStatus, unsupportedMethodNotice, scrubSdkBrand, endpointNotFoundNotice, isEndpointNotFoundMsg, GLM_DEFAULT_MODEL, GROK_DEFAULT_MODEL, KIMI_DEFAULT_MODEL, DEEPSEEK_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, RUNNERS, authExcludedNoRunnerMsg, excludeWith, externalExec, grokCreditNotice, isGrokCreditError, isProcessCrash, isOpenRouterCreditError, isOpenRouterLimitError, isSwallowedSdkError, resolveRunner, runnerCredEnv, sdkEnvFor, visibleRunnerNamesLine, isCliTurn, GEMINI_DEFAULT_MODEL, runnerCredType, CODEX_DEFAULT_MODEL } from './runners.mjs';
 
@@ -25,7 +27,7 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
   // 아래 AbortController가 같은 값을 쓴다. 러너에 따라 상한이 갈리면 같은 작업이 codex로 뽑히면
   // 잘리고 claude로 뽑히면 안 잘린다 — 이 파일의 존재 이유(러너 독립)와 정면 충돌한다.
   // 오래 걸리는 배치(기억 정리)는 호출자가 명시로 늘린다.
-  const { lang = 'ko', model = null, maxTurns = 1, timeoutMs = 120_000, readOnly = false, sdk = null, onText = null, only = null, pin = null, signal = null, __query = query, __exclude = null, __crashRetry = false, __failures = [] } = opts;
+  const { lang = 'ko', model = null, maxTurns = 1, timeoutMs = 120_000, readOnly = false, sdk = null, onText = null, only = null, pin = null, signal = null, __query = query, __exclude = null, __crashRetry = false, __gone = null, __failures = [] } = opts;
   // signal — 호출자(크루 턴)의 중단 신호. 사장이 정지하면 원샷도 바로 끊고 {aborted:true}로 던진다 — 시간 초과 문구·크래시 재시도·러너 교체로 바꾸지 않는다
   // (턴 안의 대화 요약이 정지를 무시하고 최대 90초를 더 돌던 자리 — 분리 검수 MEDIUM, chat.mjs threadContextFor).
   const abortedErr = (cause) => Object.assign(new Error('중단됨'), { aborted: true, ...(cause ? { cause } : {}) });
@@ -62,6 +64,10 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
           : `AI 러너가 하나도 연결돼 있지 않습니다 — 설정 → AI 연결에서 ${visibleRunnerNamesLine()} 중 하나를 연결해 주세요.`));
   }
   const runner = resolved.runner;
+  const goneTo = __gone?.runner === runner ? __gone.to : ''; // 방금 단종으로 거절당해 대신 쓰는 모델(아래 catch)
+  let sentModel = '';              // 이 실행이 벤더에 보낸 모델 — 단종 판정용
+  let argoPicked = false;          // 그 모델이 회사 설정·호출자가 고른 것이 아니라 Argo가 넣은 기본값인가
+  let nothingRan = true;           // 도구를 하나도 실행하지 않았는가 — 실행한 뒤에는 다시 돌리지 않는다(chat.mjs와 같은 원칙)
   let hangGuard = null;            // SDK 경로 hang 상한 타이머 — 아래 finally에서 항상 해제
   const ac = new AbortController(); // catch에서도 봐야 한다(중단 원인을 정직한 문구로 바꾸기 위해)
   const onOuterAbort = () => ac.abort();
@@ -75,7 +81,14 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
       // readOnly면 caps를 넘겨도 externalExec가 무력화하지만, 계약을 명시적으로 — 순수 생성 턴은
       // 도구가 필요 없다(신뢰 불가 원문 요약이 전권으로 돌지 않게, 검수 HIGH-1). 기본은 전권 유지.
       const caps = readOnly ? { fs: false, browser: false, shell: false, bypass: false } : await loadCapabilities();
-      const text = (await externalExec({ runner, cwd: paths(wsId).root, prompt, cred, caps, timeoutMs, readOnly, signal: ac.signal })).trim();
+      let sawEvent = false; let ranTool = false;
+      const onEvent = runner === 'codex' ? (ev) => {
+        sawEvent = true;
+        const it = ev?.item ?? ev?.params?.item; // exec JSONL · app-server 알림(이름 표기가 다르다)
+        if (it && !['agent_message', 'agentMessage', 'userMessage', 'reasoning', 'error'].includes(it.type)) ranTool = true;
+      } : null;
+      const text = (await externalExec({ runner, model: goneTo || undefined, cwd: paths(wsId).root, prompt, cred, caps, timeoutMs, readOnly, signal: ac.signal, onEvent })
+        .catch((e) => { sentModel = goneTo || e?.unsetModel || ''; argoPicked = true; nothingRan = sawEvent && !ranTool; throw e; })).trim();
       if (!text) throw new Error('empty-reply');
       return { runner, text, usage: {}, costUsd: null }; // 외부 CLI — 토큰 사용량 비노출(채팅 경로와 동일)
     }
@@ -96,7 +109,7 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
     // 중요하고, TTL 캐시라 첫 호출(≤8s) 뒤엔 즉시 반환된다. 무료 모델이 발행 사이에 죽으면(2026-09-08 minimax-m3:free 404) 오버레이만으로 산다.
     await loadRemoteCatalog({ timeoutMs: 2000 }).catch(() => null); // /api/runners와 같은 2s(2차 검수 LOW-6) — 오버레이 없음 = 코드 목록이라 손실이 작다
     const want = normalizeModelId(runner, model); // alias(폐기 id→현행)
-    const known = (id) => !!id && effectiveModels(runner).some((m) => m.id === id);
+    const known = (id) => !!id && effectiveModels(runner, undefined, wsId).some((m) => m.id === id);
     // openrouter 폴백은 chat.mjs와 같은 관문(openrouterFallbackModel) — 원샷은 항상 무료(온보딩 기본) 티어로: 상수도 alias를 지나고,
     // alias 목적지가 카탈로그에 없으면(add 누락, 1차 검수 M-1) 첫 유효 무료 모델로.
     const onboardFallback = () => openrouterFallbackModel(OPENROUTER_ONBOARD_MODEL);
@@ -111,11 +124,14 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
     // 판정은 크루 턴과 같은 한 곳(resolveTurnModel): 다른 러너로 돌면 쓰지 않고, 단종 id는 대체 id로, 목록 밖 id는 버려 위 러너 기본(osModel)으로 돈다.
     // 게이트 모델(유료 요금제 전용 등)은 원샷에 쓰지 않는다 — 크루 턴과 달리 원샷에는 게이트 강등 재시도가 없어, 권한 없는 계정이면 영입 카드·루틴 초안이
     // 실패하거나 자가치유로 다른 벤더로 넘어간다(분리 검수 MEDIUM). 그때는 종전처럼 러너 기본.
+    if (!model && !pin && !only && resolved.defaultRunner === runner) await learnModel(wsId, runner, resolved.defaultModel);
     const coPick = (!model && !pin && !only)
-      ? resolveTurnModel(runner, { defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '' }).eff : '';
-    const coModel = coPick && !effectiveModels(runner).find((m) => m.id === coPick)?.gated ? coPick : '';
-    const sendModel = coModel || osModel;
+      ? resolveTurnModel(runner, { defaultRunner: resolved.defaultRunner ?? null, defaultModel: resolved.defaultModel ?? '', ws: wsId }).eff : '';
+    const coModel = coPick && !effectiveModels(runner, undefined, wsId).find((m) => m.id === coPick)?.gated ? coPick : '';
+    const sendModel = goneTo || coModel || osModel;
+    sentModel = sendModel || ''; argoPicked = !coModel && sentModel !== model;
     if (onText) try { onText(null); } catch { /* 호출자 오류가 실행을 끊지 않게 */ } // 흘려받기 새 시작 — 크래시 재시도로 다시 들어오면 호출자가 모은 글자를 비운다
+    const cliOpt = await claudeCliOption(runner); // 따로 업데이트한 Claude 실행기(호환 러너는 빈 값) — 크루 턴과 같은 실행 파일
     if (nativeRunnerEnabled(runner)) {
       // 네이티브 엔진(P-A') — 도구 없는 단발 호출. 오류는 `API Error: <status> …`로 던져 아래 catch(자가치유·안내)가 그대로 받는다.
       let r;
@@ -133,6 +149,7 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
       prompt,
       options: {
         abortController: ac,
+        ...cliOpt,
         cwd: paths(wsId).root,
         allowedTools: [], // 순수 생성 — 도구 불필요. 단 이것은 자동 허용 목록일 뿐 도구를 끄지 않는다
         hooks: noToolHooks(lang), // 작업 폴더 안 읽기는 SDK가 묻지 않고 허용한다 — 외부 원문을 요약하는 자리라 전부 거부(noToolHooks 주석)
@@ -202,6 +219,16 @@ async function runOneShotInner(wsId, prompt, opts = {}) {
       throw Object.assign(new Error((lang === 'en'
         ? 'OpenRouter rate limit reached (free models: 20/min, and 50/day until $10+ in lifetime credits). Wait a moment and try again, or switch to a paid model.'
         : 'OpenRouter 요청 한도에 걸렸습니다(무료 모델은 분당 20회, 누적 구매 $10 미만이면 하루 50회). 잠시 후 다시 시도하거나 유료 모델로 바꿔 주세요.') + otherCauses()), { cause: e });
+    }
+    // 단종 — 벤더가 그 모델이 없다고 거절했으면 같은 러너의 새 모델로 러너마다 1회(크루 턴과 같은 판정 한 곳, goneModelReplacement). 러너 교체보다 앞 —
+    // 모델 하나가 사라졌다고 다른 벤더로 넘어가지 않게. SDK·네이티브 단발은 도구가 전부 막혀 있어 다시 돌려도 두 번 실행되는 것이 없다.
+    if (__gone?.runner !== runner && nothingRan) {
+      const to = await goneModelReplacement(wsId, runner, sentModel, String(e?.message ?? e), { auto: argoPicked, signal });
+      if (signal?.aborted) throw abortedErr(err);
+      if (to) {
+        console.warn(`[argo] 원샷 ${runner} 모델 ${sentModel}이 계정 목록에 없음 — ${to}로 재시도(${wsId})`);
+        return runOneShot(wsId, prompt, { ...opts, __gone: { runner, to }, __failures });
+      }
     }
     // 러너 프로세스가 크래시로 죽었으면 **같은 러너로 1회 먼저** 다시 건다. 크래시는 자격·크레딧이
     // 아니라 그 순간 프로세스가 죽은 것이라 대개 다시 걸면 붙는다. 아래 러너 교체보다 앞에 둔다 —

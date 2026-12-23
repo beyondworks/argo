@@ -1,7 +1,7 @@
 'use client';
 // 크루 채팅 — 스레드 영속(새로고침해도 이어짐), 카드 열람·편집·해고, 실패 시 재시도.
 import { isStopCommand } from '../../../../../src/stop-command.mjs';
-import { effortLevels, normalizeCrewEffort } from '../../../../../src/model-effort.mjs';
+import { effortLevels, normalizeCrewEffort, rememberEfforts } from '../../../../../src/model-effort.mjs';
 import { approvalExpandDefault, approvalOwnerMayDecide } from '../../../../lib/approval-display.mjs';
 import { splitEnvelope } from './envelope.mjs';
 import { inboundKind, crewReplyText } from './inbound-card.mjs';
@@ -414,7 +414,7 @@ export default function CrewChat({ params, embedded = false, onClose }) {
   }, []);
 
   // 러너 카탈로그 — 회사 자격 병합(?ws=). 회사 키가 있으면 호스트 로그인 없이도 authed=true.
-  useEffect(() => { api(`/api/runners?ws=${ws}`).then((d) => { setRunners(d.runners); setAutoRunnerId(d.autoRunnerId ?? null); }).catch(() => setRunners([])); }, [ws]);
+  useEffect(() => { api(`/api/runners?ws=${ws}`).then((d) => { setRunners(rememberEfforts(d.runners)); setAutoRunnerId(d.autoRunnerId ?? null); }).catch(() => setRunners([])); }, [ws]);
 
   // 러너·모델 저장 — 카드·채팅 공용. 프론트매터 meta에 PATCH(다음 턴부터 적용).
   const saveRunner = useCallback(async (next) => {
@@ -1843,6 +1843,7 @@ function ModelMenu({ ws, runners, sel, onChange, disabled }) {
                     {/* 접근권 게이트 모델(gated) — 무료 계정은 턴이 죽으므로 이유를 미리 보여준다 (강등 가드가 받쳐줌) */}
                     {m.gated && <span className="microlabel" title={t('runner.gatedBadge')} style={{ fontSize: 9.5, color: 'var(--fg-3)', whiteSpace: 'nowrap' }}>{t(narrow ? 'runner.gatedBadgeShort' : 'runner.gatedBadge')}</span>}
                     {m.free && <span className="microlabel" title={t('runner.freeBadge')} style={{ fontSize: 9.5, color: 'var(--fg-3)', whiteSpace: 'nowrap' }}>{t(narrow ? 'runner.freeBadgeShort' : 'runner.freeBadge')}</span>}
+                    {m.found && <span className="microlabel" style={{ fontSize: 9.5, color: 'var(--fg-3)', whiteSpace: 'nowrap' }}>{t('runner.foundBadge')}</span>}
                     {active && <span aria-hidden style={{ fontSize: 11, color: 'var(--fg-2)' }}>✓</span>}
                   </button>
                 );
@@ -1892,7 +1893,7 @@ function RunnerPicker({ runners, sel, onChange, disabled, compact }) {
         onChange={(e) => onChange({ ...sel, model: e.target.value, effort: normalizeCrewEffort(sel.effort, sel.runner, e.target.value) })}>
         {!sel.model && <option value="" disabled>—</option>}{/* 레거시 미선택 크루 표시용 */}
         {(cur?.models ?? []).map((m) => (
-          <option key={m.id} value={m.id}>{m.label}{m.gated ? ` — ${t('runner.gatedBadge')}` : m.free ? ` — ${t('runner.freeBadge')}` : ''}</option>
+          <option key={m.id} value={m.id}>{m.label}{m.gated ? ` — ${t('runner.gatedBadge')}` : m.free ? ` — ${t('runner.freeBadge')}` : m.found ? ` — ${t('runner.foundBadge')}` : ''}</option>
         ))}
       </select>
       {/* 추론 강도(요청 2026-07-25) — Claude(SDK effort)와 Codex(-c model_reasoning_effort, 실측

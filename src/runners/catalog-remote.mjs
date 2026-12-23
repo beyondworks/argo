@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { RUNNERS, OPENROUTER_DEFAULT_MODEL, OPENROUTER_ONBOARD_MODEL, RETIRED_MODEL_ALIASES } from './catalog.mjs';
 import { writeJsonAtomic } from '../jsonstore.mjs';
 import { DEFAULT_CONTEXT_TOKENS } from '../engine/compact.mjs';
+import { loadFoundModels, modelsToAdd } from './found-models.mjs'; // CLI가 알려 준 새 모델 — 앱 발행 없이 선택지에 더한다
 
 export const SCHEMA = 1;
 /** 원격 카탈로그에 칸을 실어도 되는 러너 — v0.1.129까지의 앱이 아는 러너만. 그 판들의 validateOverlay는 모르는 러너 칸이 하나라도 있으면 오버레이
@@ -70,11 +71,18 @@ export function applyOverlay(runnerId, models, overlay) {
 /** 모델 목록·별칭·폐기 대체표를 볼 러너 — claude-api(API 키)는 claude와 같은 모델을 쓰므로 claude 칸을 본다.
     원격 오버레이 러너 목록(OVERLAY_RUNNERS_V1)에는 넣지 않는다(옛 앱이 모르는 칸이 있으면 오버레이 전체를 버린다). */
 export const catalogRunner = (id) => (id === 'claude-api' ? 'claude' : id);
-export const effectiveModels = (runnerId, overlay = mem.overlay) => applyOverlay(catalogRunner(runnerId), RUNNERS[catalogRunner(runnerId)]?.models ?? [], overlay);
+/** 유효 목록 — 코드 + 원격 오버레이 + (ws를 주면) 그 회사 계정에서 CLI가 알려 준 새 모델. */
+export function effectiveModels(runnerId, overlay = mem.overlay, ws = null) {
+  const id = catalogRunner(runnerId);
+  const models = applyOverlay(id, RUNNERS[id]?.models ?? [], overlay);
+  // CLI가 알려 준 새 모델은 맨 뒤에(첫 항목 = 러너 전환 기본값은 그대로). 폐기·별칭 처리된 id는 되살리지 않는다.
+  const extra = modelsToAdd(runnerId, ws, models, (m) => !!overlay?.runners?.[id]?.retire?.includes(m) || normalizeModelId(id, m, overlay) !== m);
+  return extra.length ? [...models, ...extra] : models;
+}
 /** 모델 컨텍스트 창(토큰) — 코드 카탈로그(catalog.mjs)의 ctx 값, 없으면 보수적 기본값(네이티브 압축 기준 — engine/compact.mjs).
-    원격 오버레이 add 항목은 ctx를 싣지 않는다(validateOverlay가 id·label·gated·free만 받는다) — 오버레이로 들어온 모델은 기본값. */
-export function contextWindowFor(runnerId, modelId, overlay = mem.overlay) {
-  const n = Number(effectiveModels(runnerId, overlay).find((m) => m.id === modelId)?.ctx);
+    원격 오버레이 add 항목은 ctx를 싣지 않는다(validateOverlay가 id·label·gated·free만 받는다) — 오버레이로 들어온 모델은 기본값. CLI가 알려 준 모델은 CLI의 값. */
+export function contextWindowFor(runnerId, modelId, overlay = mem.overlay, ws = null) {
+  const n = Number(effectiveModels(runnerId, overlay, ws).find((m) => m.id === modelId)?.ctx);
   return Number.isFinite(n) && n >= 8000 ? n : DEFAULT_CONTEXT_TOKENS;
 }
 /** 옛 id → 현행 id(순수). 원격 alias가 먼저, 없으면 코드 대체표(RETIRED_MODEL_ALIASES — 원격 없이도 폐기 모델을 옮긴다), 둘 다 없으면 그대로.
@@ -124,12 +132,12 @@ export function openrouterFallbackModel(wanted, overlay = mem.overlay) {
     돌면 그 러너에 남의 모델 id가 가지 않게. noCompany = 게이트 모델 강등 재시도처럼 회사 기본을 다시 고르면 안 되는 턴.
     저장 뒤 단종·제거된 값도 카드 모델과 같은 길(alias → 유효 목록 → 아니면 러너 기본 + modelFallback 고지)을 지난다.
     반환 { raw(정규화 전 원래 값), want(alias 적용), eff(보낼 모델, ''=러너 기본), modelFallback(고지 | null), source('agent'|'company'|'') } */
-export function resolveTurnModel(runner, { explicit = '', fellBack = false, defaultRunner = null, defaultModel = '', noCompany = false } = {}, overlay = mem.overlay) {
+export function resolveTurnModel(runner, { explicit = '', fellBack = false, defaultRunner = null, defaultModel = '', noCompany = false, ws = null } = {}, overlay = mem.overlay) {
   const ex = typeof explicit === 'string' ? explicit.trim() : '';
   const co = !ex && !fellBack && !noCompany && typeof defaultRunner === 'string' && defaultRunner && runner === defaultRunner && typeof defaultModel === 'string' ? defaultModel.trim() : '';
   const raw = ex || co;
   const want = normalizeModelId(runner, raw, overlay);
-  const known = !!(want && effectiveModels(runner, overlay).some((m) => m.id === want));
+  const known = !!(want && effectiveModels(runner, overlay, ws).some((m) => m.id === want));
   const eff = fellBack ? '' : (known ? want : '');
   const modelFallback = (!fellBack && want && !known) ? { wanted: want, runner, ...(co ? { source: 'company' } : {}) } : null;
   return { raw, want, eff, modelFallback, source: ex ? 'agent' : co ? 'company' : '' };
@@ -137,14 +145,14 @@ export function resolveTurnModel(runner, { explicit = '', fellBack = false, defa
 
 /** 회사 기본 모델 저장 검증(순수) — PUT /api/companies/:ws가 쓴다. runner = 이번 요청의 defaultRunner(보냈으면) 또는 저장된 값.
     '' = 러너 기본(항상 통과). 단종 id는 대체 id로 저장, 모르는 id·기본 러너 없음은 거절. 반환 { ok:true, model } | { ok:false, code } */
-export function validateCompanyDefaultModel(runner, model, overlay = mem.overlay) {
+export function validateCompanyDefaultModel(runner, model, overlay = mem.overlay, ws = null) {
   if (model === null || model === '') return { ok: true, model: '' };
   if (typeof model !== 'string' || model.length > 200) return { ok: false, code: 'company_default_model_invalid' };
   const s = model.trim();
   if (!s) return { ok: true, model: '' };
   if (typeof runner !== 'string' || !runner) return { ok: false, code: 'company_default_model_no_runner' };
   const n = normalizeModelId(runner, s, overlay);
-  if (!n || !effectiveModels(runner, overlay).some((m) => m.id === n)) return { ok: false, code: 'company_default_model_invalid' };
+  if (!n || !effectiveModels(runner, overlay, ws).some((m) => m.id === n)) return { ok: false, code: 'company_default_model_invalid' };
   return { ok: true, model: n };
 }
 
@@ -161,6 +169,7 @@ async function readCache() {
 /** 오버레이 로드 — 메모리(TTL) → 디스크 → 원격. 원격 성공 시 디스크 갱신. 어떤 실패도 던지지 않는다.
     주입(fetchImpl·now·ttlMs·url)은 테스트 전용. 반환은 오버레이 또는 null(코드 목록 그대로 쓰라는 뜻). */
 export async function loadRemoteCatalog({ fetchImpl = globalThis.fetch, now = Date.now(), ttlMs = CATALOG_TTL_MS, url = process.env.ARGO_MODEL_CATALOG_URL || REMOTE_CATALOG_URL, timeoutMs = 8000 } = {}) {
+  await loadFoundModels(); // 디스크 stat 1회 — 새로 받은 목록이 있을 때만 읽는다
   // TTL은 오버레이 유무와 무관(분리 검수 MEDIUM-1): null(자산 미게시·오프라인·방화벽 = 기본 상태)에서도 TTL 안에는
   // 재요청하지 않는다 — 종전엔 null이면 매 턴·매 /api/runners 호출마다 원격 fetch(8s 상한)가 나갔다.
   if (mem.at !== 0 && now - mem.at < ttlMs) return mem.overlay;

@@ -26,7 +26,7 @@ export const OVERLOADED_RE = /\boverloaded\b|\b529\b|\b503\b|connection closed m
 // 확정 문구만 본다 — 진짜 CLI 미발견은 apiError(exec.mjs)가 e.code/짧은 stderr로 판정해 이 문구로 바꿔 준다.
 // 원문 전체의 ENOENT·command not found를 보면 크루 셸 출력이 섞인 인증 만료·한도 실패까지 덮었다(K09).
 export const CLI_MISSING_RE = /러너 CLI를 찾지 못했습니다|runner cli not found/i;
-export const MODEL_UNAVAILABLE_RE = /does not support this model|model not found|unknown model|requested entity was not found|no such model|invalid model|not supported when using codex with a chatgpt account/i;
+export const MODEL_UNAVAILABLE_RE = /does not support this model|model not found|unknown model|requested entity was not found|no such model|invalid model|issue with the selected model|not recognized as a known model|not supported when using codex with a chatgpt account/i;
 // 컨텍스트 길이 초과 — 벤더마다 문구가 다르다(상태도 400·413, Responses 스트림 실패는 502로 온다): Anthropic "prompt is too long: N tokens > L maximum"·
 // "input length and `max_tokens` exceed context limit: N + M > L"·413 request_too_large, xAI "This model's maximum prompt length is L but the request contains N tokens.", OpenRouter·OpenAI 호환 "maximum context length is L tokens"·
 // "context_length_exceeded", OpenAI Responses "Your input exceeds the context window of this model", Gemini "The input token count (N) exceeds the maximum number of

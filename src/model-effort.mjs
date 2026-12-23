@@ -13,7 +13,19 @@ const GPT6_EFFORTS = {
 // Storage keeps '' — the value is filled only on the wire, so a later default change needs no card migration.
 // gpt-6.1-terra(2026-11-16): 서버 기본이 6.1 Sol과 같은 low라 같은 결정(medium)을 따른다 — 바꾸려면 이 표만.
 const EMPTY_EFFORT = { 'gpt-6.1-sol': 'medium', 'gpt-6.1-terra': 'medium' };
-const modelEfforts = (model) => Object.hasOwn(GPT6_EFFORTS, model) ? GPT6_EFFORTS[model] : null;
+// 코드 표에 없는 새 codex 모델의 강도 단계 — CLI가 알려 준 값(found-models.mjs, 화면은 /api/runners 응답으로 채운다). 코드 표가 먼저다.
+const KNOWN_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']; // 화면 문구(runner.effort.*)가 있는 단계만
+let found = {};
+export function setFoundEfforts(map) {
+  found = Object.fromEntries(Object.entries(map ?? {}).map(([id, l]) => [id, KNOWN_LEVELS.filter((v) => Array.isArray(l) && l.includes(v))]).filter(([, l]) => l.length));
+}
+/** 화면용 — /api/runners 응답의 모델에 실린 강도 단계를 기억하고 그대로 돌려준다. */
+export function rememberEfforts(runners) {
+  const codex = (runners ?? []).find((r) => r.id === 'codex');
+  if (codex) setFoundEfforts(Object.fromEntries((codex.models ?? []).filter((m) => m.efforts).map((m) => [m.id, m.efforts])));
+  return runners;
+}
+const modelEfforts = (model) => Object.hasOwn(GPT6_EFFORTS, model) ? GPT6_EFFORTS[model] : Object.hasOwn(found, model) ? found[model] : null;
 
 export function effortLevels(runner, model) {
   return runner === 'codex' && modelEfforts(model) ? modelEfforts(model) : CLAUDE_EFFORTS;

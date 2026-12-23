@@ -134,7 +134,7 @@ test('배선: oneshot.mjs — 402는 성공이 아니라 실패로 승격(크루
   assert.match(src, /costUsd: runner === 'openrouter' \? null : costUsd/);
   // 2R H1: 호출자 모델을 카탈로그 검증 없이 넘기면 consolidate의 claude-haiku 하드코딩이 400으로 전멸
   // 2026-09-05 #432 MEDIUM-3: 카탈로그는 원목록(RUNNERS)이 아니라 원격 오버레이가 반영된 effectiveModels — 원목록 소비로 되돌아가면 red
-  assert.match(src, /const known = \(id\) => !!id && effectiveModels\(runner\)\.some\(\(m\) => m\.id === id\);/, 'openrouter 원샷은 (오버레이 반영) 카탈로그 밖 id를 기본 모델로 강등해야 한다');
+  assert.match(src, /const known = \(id\) => !!id && effectiveModels\(runner, undefined, wsId\)\.some\(\(m\) => m\.id === id\);/, 'openrouter 원샷은 (오버레이 반영) 카탈로그 밖 id를 기본 모델로 강등해야 한다');
   assert.match(src, /runner === 'openrouter' \? \(known\(want\) \? want : onboardFallback\(\)\)/);
   // 2026-09-08: 온보딩 기본 상수도 alias를 지난다 — 무료 모델이 발행 사이에 죽으면 오버레이만으로 첫 영입 턴을 살린다(minimax-m3:free 404 실사고)
   assert.match(src, /openrouterFallbackModel\(OPENROUTER_ONBOARD_MODEL\)/, '온보딩 기본 상수가 alias·유효 목록 관문 없이 나가면 죽은 무료 모델로 첫 영입이 전멸한다');

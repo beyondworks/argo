@@ -7,6 +7,7 @@
 //   argo chat <크루> [지시] 한 번 실행(지시가 없으면 이어서 대화)
 //   argo login | status | browser | service install [--standby|--no-prefer]|uninstall|status
 //   argo agents · agent <크루> [rule add <규칙>|rule remove <번호>] · fire <크루> [--yes]   에이전트 목록·카드·규칙·해고(src/cli/agents.mjs, 앱과 같은 저장 함수)
+//   argo runner [update|reset|models <러너>] 러너 실행기(Claude·Codex·Antigravity CLI) 버전 보기·개별 업데이트(src/runners/tool-update.mjs — 앱 설정 화면과 같은 함수)
 //   argo update [--check] 최신 버전 확인·설치(공식 설치 스크립트 재실행). 서비스로 등록한 argo run은 스스로 자동 업데이트한다(src/cli/update.mjs)
 // 회사 데이터는 ~/.argo/cli-workspaces(ARGO_ROOT) — 같은 맥의 상주·앱 폴더와 따로(기기 세션 단일 소유). 같은 계정의 앱과 동기화로 같은 회사·기억을 본다.
 // 단 **Argo 앱에 들어 있는 argo**(앱 모드 — ARGO_CLI_APP=1 또는 앱 번들에서 실행)는 앱 데이터 폴더를 같이 쓴다(설계 2-2, 2026-10-01): 동기화·상주·서비스 등록은 앱이 맡고 CLI는 하지 않는다,
@@ -121,7 +122,7 @@ const T = {
     uninstalled: (l) => `argo를 제거했습니다: ${l.join(', ')}\n데이터(회사·대화·로그인)는 ${cliHome()}에 남아 있습니다 — 필요 없으면 직접 지우세요.`,
     uninstallPending: (l) => `argo를 제거합니다: ${l.join(', ')}\n데이터(회사·대화·로그인)는 ${cliHome()}에 남아 있습니다 — 필요 없으면 직접 지우세요.`,
     uninstallManual: (f) => `argo가 실행 중이라 이 명령 안에서는 지울 수 없습니다. 이 창에서 다음을 실행하면 제거됩니다:\n  powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`,
-    usage: '사용법: argo [run [--standby]|chat <에이전트> [지시]|agents|agent <에이전트> [rule add <규칙>|rule remove <번호>]|fire <에이전트> [--yes]|login|status|rename <새 이름>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = 다른 기기가 꺼졌을 때만 실행을 맡는 예비 서버, agents = 에이전트 목록, agent = 카드 보기·일하는 방식 규칙 더하기·지우기, fire = 에이전트 해고(이름을 다시 쳐서 확인, 스크립트에서는 --yes), update = 최신 버전으로 업데이트(--check는 확인만), uninstall = 설치 명령으로 넣은 argo 제거, 데이터는 남김)',
+    usage: '사용법: argo [run [--standby]|chat <에이전트> [지시]|agents|agent <에이전트> [rule add <규칙>|rule remove <번호>]|fire <에이전트> [--yes]|runner [update|reset|models <러너>]|login|status|rename <새 이름>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = 다른 기기가 꺼졌을 때만 실행을 맡는 예비 서버, agents = 에이전트 목록, agent = 카드 보기·일하는 방식 규칙 더하기·지우기, fire = 에이전트 해고(이름을 다시 쳐서 확인, 스크립트에서는 --yes), update = 최신 버전으로 업데이트(--check는 확인만), uninstall = 설치 명령으로 넣은 argo 제거, 데이터는 남김)',
     // 에이전트 관리(src/cli/agents.mjs, 2026-12-02) — 해고·목록·카드 보기·일하는 방식 규칙. 저장은 앱과 같은 함수
     ag: {
       none: '이 회사에 에이전트가 없습니다. argo 대화 화면에서 /hire로 영입하세요.',
@@ -233,7 +234,7 @@ const T = {
     uninstalled: (l) => `Removed argo: ${l.join(', ')}\nYour data (companies, chats, sign-in) stays in ${cliHome()} — delete it yourself if you don't need it.`,
     uninstallPending: (l) => `Removing argo: ${l.join(', ')}\nYour data (companies, chats, sign-in) stays in ${cliHome()} — delete it yourself if you don't need it.`,
     uninstallManual: (f) => `argo is running, so it can't remove itself from inside this command. Run this in this window to remove it:\n  powershell -NoProfile -ExecutionPolicy Bypass -File "${f}"`,
-    usage: 'Usage: argo [run [--standby]|chat <agent> [message]|agents|agent <agent> [rule add <rule>|rule remove <number>]|fire <agent> [--yes]|login|status|rename <new name>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = a standby server that runs things only while your other device is off; agents = list agents; agent = show an agent\'s card, add or remove a working rule; fire = fire an agent (type its name to confirm, --yes from scripts); update = update to the latest version (--check only checks); uninstall = remove an argo installed with the install command; data is kept)',
+    usage: 'Usage: argo [run [--standby]|chat <agent> [message]|agents|agent <agent> [rule add <rule>|rule remove <number>]|fire <agent> [--yes]|runner [update|reset|models <runner>]|login|status|rename <new name>|browser|service install [--standby]|service uninstall|service status|update [--check]|uninstall]  (--standby = a standby server that runs things only while your other device is off; agents = list agents; agent = show an agent\'s card, add or remove a working rule; fire = fire an agent (type its name to confirm, --yes from scripts); update = update to the latest version (--check only checks); uninstall = remove an argo installed with the install command; data is kept)',
     ag: {
       none: 'This company has no agents yet. Hire one with /hire in the argo chat screen.',
       listHint: 'To see your agents, run argo agents.', showHint: "To see an agent's card and rules: argo agent <agent>",
@@ -892,6 +893,10 @@ try {
   }
   else if (cmd === 'browser') { await browserMenu({ interactive: !!rl }); process.exit(0); }
   else if (cmd === 'service') { process.exit(service(rest[0] ?? 'status', rest.slice(1)) === false ? 1 : 0); }
+  else if (cmd === 'runner') { // 러너 실행기 개별 업데이트 — 앱을 업데이트하지 않고 CLI만
+    const { runnerCmd } = await import('../src/cli/runner.mjs');
+    process.exit((await runnerCmd(rest, { lang, company: agentCompany })) ? 0 : 1);
+  }
   else if (cmd === 'update') { // 최신 버전 확인·설치 — 설치는 그 설치 방식의 공식 설치 스크립트를 다시 실행한다(src/cli/update.mjs)
     if (rest.some((a) => a !== '--check')) { console.log(T.usage); process.exit(1); }
     const { runUpdate } = await import('../src/cli/update.mjs');

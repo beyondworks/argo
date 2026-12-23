@@ -241,6 +241,7 @@ export async function execCodexAppServer({ model, cwd, prompt, timeoutMs = 30 * 
   let ownershipUnverified = false;
   let stderrTail = '';
   let settled = false;
+  let unsetModel = '';
   // try는 mkdtemp 직후부터 — 자격 반입 뒤 준비(설정·codexCmd 조달·스폰)가 실패해도 finally가 임시 홈(auth.json
   // 사본 포함)을 지운다(K76: runners.mjs K11과 같은 모양 — 전엔 이 구간이 try 밖이라 실패 시 자격 사본이 남았다).
   try {
@@ -250,7 +251,7 @@ export async function execCodexAppServer({ model, cwd, prompt, timeoutMs = 30 * 
     auth = await importCodexAuth(baseHome, CODEX_HOME);
     await writeCodexTurnConfig(CODEX_HOME, mcpServers);
     const cmd = await codexCmd(); // 관리본(핀) 우선 — exec 경로와 같은 조달 규율
-    const unsetModel = codexUnsetModel(cmd, auth?.mode === 'none' ? null : await codexAuthMode(auth.dst)); // ChatGPT 계정은 비움(계정마다 모델이 달라 400 — codexUnsetModel 주석, 2026-10-13)
+    unsetModel = codexUnsetModel(cmd, auth?.mode === 'none' ? null : await codexAuthMode(auth.dst)); // ChatGPT 계정은 비움(계정마다 모델이 달라 400 — codexUnsetModel 주석, 2026-10-13)
     // windowsHide — exec()(shared.mjs)와 동형. 없으면 윈도우 사이드카에서 턴마다 콘솔 창이 뜬다
     // (2026-08-21 제보 계열, 분리 검수 MEDIUM-3). 스폰 실패·비정상 종료는 아래 child 이벤트로 잡는다.
     child = spawn(cmd.file, [...cmd.args, 'app-server'], {
@@ -283,6 +284,7 @@ export async function execCodexAppServer({ model, cwd, prompt, timeoutMs = 30 * 
     settled = true;
     return reply;
   } catch (e) {
+    if (!model && unsetModel) e.unsetModel = unsetModel; // runners.mjs exec 경로와 같은 표시
     if (e.aborted || e.timedOut) {
       try { await terminateOwnedProcessTree(child, ownership); }
       catch (cleanupError) { e.cause = cleanupError; e.cancellationIncomplete = true; ownershipUnverified = !!cleanupError.ownershipUnverified; }

@@ -266,14 +266,14 @@ async function prepareSetting(wsId, def, value, { id = null, lang = 'ko', full =
     await loadRemoteCatalog({ timeoutMs: 2000 }).catch(() => null); // 카드 화면 목록(app/api/runners)과 같은 원격 오버레이 — TTL 캐시라 대개 호출 0
     const runner = def.key === 'agent.runner' ? value : String(cur.meta.runner ?? '');
     if (!full && def.key === 'agent.model') return { value };
-    if (!full) return Object.hasOwn(RUNNERS, runner) && !isHiddenRunner(runner) ? { value: runner, extra: { model: effectiveModels(runner)[0]?.id ?? '' } } : { error: 'runner' };
+    if (!full) return Object.hasOwn(RUNNERS, runner) && !isHiddenRunner(runner) ? { value: runner, extra: { model: effectiveModels(runner, undefined, wsId)[0]?.id ?? '' } } : { error: 'runner' };
     if (def.key === 'agent.model' && !runner) return { error: pick(lang, '러너가 자동이라 모델을 고를 수 없다(카드 화면도 같다) — agent.runner로 러너를 먼저 정하라.', 'The runner is Auto, so a model cannot be picked (same on the card screen) — set agent.runner first.') };
     if (!runner) return { value: '', extra: { model: '' } };
     if (!Object.hasOwn(RUNNERS, runner)) return { error: pick(lang, `없는 러너: ${runner}. 가능한 값: ${Object.keys(RUNNERS).filter((r) => !isHiddenRunner(r)).join(', ')}, auto`, `Unknown runner: ${runner}. Options: ${Object.keys(RUNNERS).filter((r) => !isHiddenRunner(r)).join(', ')}, auto`) };
     if (isHiddenRunner(runner) && runner !== cur.meta.runner) return { error: pick(lang, `${RUNNERS[runner].name} 러너는 새로 고를 수 없다.`, `${RUNNERS[runner].name} can no longer be chosen.`) };
     const st = (await runnerStatus(wsId, { forPick: true }).catch(() => ({})))?.[runner]?.company ?? {};
     if (!st.connected || st.invalid) return { error: pick(lang, `${RUNNERS[runner].name} 러너가 연결돼 있지 않다(또는 재연결 필요) — 사용자에게 설정 → AI 연결에서 연결해 달라고 안내하라.`, `${RUNNERS[runner].name} isn't connected (or needs reconnecting) — ask the user to connect it in Settings → AI connection.`) };
-    const models = effectiveModels(runner);
+    const models = effectiveModels(runner, undefined, wsId);
     if (def.key === 'agent.runner') return { value: runner, extra: { model: models[0]?.id ?? '' } };
     const hit = models.find((m) => m.id === value) ?? models.find((m) => lower(m.label) === lower(value));
     if (!hit) return { error: pick(lang, `${RUNNERS[runner].name} 러너의 모델이 아니다: ${value}. 고를 수 있는 모델: ${models.map((m) => m.id).join(', ')} (다른 러너 모델이면 agent.runner를 먼저 바꿔라)`, `Not a ${RUNNERS[runner].name} model: ${value}. Options: ${models.map((m) => m.id).join(', ')} (for another runner's model, change agent.runner first)`) };
@@ -582,7 +582,7 @@ async function settingsList(wsId, { lang, direct, guest, slug = null }) {
     if (!reveal && (d.type === 'runner' || d.type === 'model' || d.type === 'effort')) return pick(lang, ' · 가능한 값은 주인의 1:1에서 보여 준다', " · allowed values shown only in the owner's 1:1"); // 연결된 러너·내 러너는 주인 상태
     if (d.choices) return ` · ${pick(lang, '가능한 값', 'values')}: ${d.choices.join(', ')}`;
     if (d.type === 'runner') return ` · ${pick(lang, '가능한 값', 'values')}: ${[...usable, 'auto'].join(', ')}`;
-    if (d.type === 'model') return myRunner && Object.hasOwn(RUNNERS, myRunner) ? ` · ${pick(lang, '가능한 값', 'values')}: ${effectiveModels(myRunner).map((m) => m.id).join(', ')}` : pick(lang, ' · 러너가 자동이면 고를 수 없다(agent.runner 먼저)', ' · not selectable while the runner is Auto (set agent.runner first)');
+    if (d.type === 'model') return myRunner && Object.hasOwn(RUNNERS, myRunner) ? ` · ${pick(lang, '가능한 값', 'values')}: ${effectiveModels(myRunner, undefined, wsId).map((m) => m.id).join(', ')}` : pick(lang, ' · 러너가 자동이면 고를 수 없다(agent.runner 먼저)', ' · not selectable while the runner is Auto (set agent.runner first)');
     if (d.type === 'effort') return ` · ${pick(lang, '가능한 값', 'values')}: ${[...effortLevels(myRunner, card?.meta?.model), 'default'].join(', ')}`;
     if (d.type === 'days') return pick(lang, ' · 요일(예: 1,3,5 또는 월,수,금)', ' · weekdays (e.g. 1,3,5 or mon,wed,fri)');
     if (d.type === 'interval') return pick(lang, ' · 분(10~1440)', ' · minutes (10–1440)');

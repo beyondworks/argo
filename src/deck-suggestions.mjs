@@ -260,7 +260,7 @@ async function computeSuggestions(wsId, now) {
     for (const a of agents) {
       const runner = a.runner || company.defaultRunner || '';
       if (!RUNNERS[runner]) continue;
-      const r = catalog.resolveTurnModel(runner, { explicit: a.model, defaultRunner: company.defaultRunner ?? null, defaultModel: company.defaultModel ?? '' });
+      const r = catalog.resolveTurnModel(runner, { explicit: a.model, defaultRunner: company.defaultRunner ?? null, defaultModel: company.defaultModel ?? '', ws: wsId });
       if (r.modelFallback) models.push({ slug: a.slug, wanted: r.modelFallback.wanted, runner });
     }
   }

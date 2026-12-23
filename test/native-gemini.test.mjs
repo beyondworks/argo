@@ -154,7 +154,7 @@ test('G8. 배선 핀 — chat·oneshot·스케줄러·카드 정보가 자격 �
   assert.match(chat, /const cliTurn = isCliTurn\(runner, await runnerCredType\(wsId, runner\)\);\n\s*if \(cliTurn\) \{/);
   assert.match(chat, /runner === 'gemini' \? \(effModel \|\| GEMINI_DEFAULT_MODEL\)/);
   const one = await readFile(join(ROOT, 'src', 'oneshot.mjs'), 'utf8');
-  assert.match(one, /if \(isCliTurn\(runner, await runnerCredType\(wsId, runner\)\)\) \{/); assert.match(one, /runner === 'gemini' \? \(known\(want\) \? want : GEMINI_DEFAULT_MODEL\)/); assert.match(one, /const known = \(id\) => !!id && effectiveModels\(runner\)\.some/, '오버레이 반영 목록(effectiveModels)으로 판정'); assert.match(one, /\n\s*await loadRemoteCatalog\(\{ timeoutMs: 2000 \}\)\.catch\(\(\) => null\);/, '네이티브/SDK 원샷은 러너 축으로 거르지 않고 오버레이를 로드한다(gemini API 키·codex 직결 포함)');
+  assert.match(one, /if \(isCliTurn\(runner, await runnerCredType\(wsId, runner\)\)\) \{/); assert.match(one, /runner === 'gemini' \? \(known\(want\) \? want : GEMINI_DEFAULT_MODEL\)/); assert.match(one, /const known = \(id\) => !!id && effectiveModels\(runner, undefined, wsId\)\.some/, '오버레이 반영 목록(effectiveModels)으로 판정'); assert.match(one, /\n\s*await loadRemoteCatalog\(\{ timeoutMs: 2000 \}\)\.catch\(\(\) => null\);/, '네이티브/SDK 원샷은 러너 축으로 거르지 않고 오버레이를 로드한다(gemini API 키·codex 직결 포함)');
   const sch = await readFile(join(ROOT, 'src', 'scheduler.mjs'), 'utf8');
   assert.match(sch, /hasTools = !isCliTurn\(resolved\.runner, await runnerCredType\(cid, resolved\.runner\)\);/);
   const fac = await readFile(join(ROOT, 'src', 'runners.mjs'), 'utf8');
@@ -312,7 +312,7 @@ test('G13. 오류 문구에 Google 계급 보존(M1) — 404 NOT_FOUND·403 PERM
   assert.equal(extractErrorMessage(JSON.stringify({ error: { message: 'usage limit (RESOURCE_EXHAUSTED)', status: 'RESOURCE_EXHAUSTED' } })), 'usage limit (RESOURCE_EXHAUSTED)', '문구에 이미 있으면 중복 안 붙임');
   assert.equal(extractErrorMessage(JSON.stringify({ code: 'personal-team-blocked' })), '(personal-team-blocked)', 'xAI code 보존은 그대로');
   const src = await readFile(join(ROOT, 'src', 'chat.mjs'), 'utf8');
-  const i = src.indexOf("!__downgradedFrom && nativeOn && effModel && effectiveModels(runner).find((m) => m.id === effModel)?.gated && GATED_MODEL_ERR_RE.test(String(e?.message || e))");
+  const i = src.indexOf("!__downgradedFrom && nativeOn && effModel && effectiveModels(runner, undefined, wsId).find((m) => m.id === effModel)?.gated && GATED_MODEL_ERR_RE.test(String(e?.message || e))");
   assert.ok(i > 0, '네이티브 경로 강등 분기(게이트 모델·정규식·1회 제한)');
   const block = src.slice(i, i + 900);
   assert.match(block, /modelOverride: baseModel/); assert.match(block, /__downgradedFrom: effModel/); assert.match(block, /catch \(e2\) \{ e = e2; retriedDown = true;/);
