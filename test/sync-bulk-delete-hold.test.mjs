@@ -97,7 +97,7 @@ test('보류 시각은 동기화 기록에 남아 재시작 뒤에도 이어진�
   await c.wipe(); await syncCompany('restart', OWNER);
   const doc = await c.state();
   assert.equal(Object.keys(doc.deleteHold).length, 60);
-  assert.ok(doc.files[wiki(0)], 'base는 그대로 남긴다(사라지면 다음 사이클이 원격 신규로 읽어 되살린다)');
+  assert.equal(doc.files[wiki(0)], undefined, '보류한 파일은 base에 두지 않는다(BULK_DELETE_MIN 불변식)');
   tick(BULK_DELETE_HOLD_MS + MIN);
   assert.equal((await syncCompany('restart', OWNER)).deletedR, 60);
 }));
@@ -198,6 +198,24 @@ test('보류 폴더를 못 읽은 사이클에도 로컬 브레이크 분모는 
   tick(5 * MIN); await chmod(dir, 0o000);
   try { await assert.rejects(syncCompany('walk-fail', OWNER), /로컬 60·원격 0 \/ base 80/); } finally { await chmod(dir, 0o755); }
   for (const n of notes(80)) assert.ok(existsSync(join(c.root, n)));
+}));
+
+test('되돌린 파일은 그사이 다른 기기가 원격에서 지웠어도 로컬에 남고 다시 올라간다', () => withClock(async (tick) => {
+  const c = await setup('returned', 60, 80);
+  await c.wipe(); await syncCompany('returned', OWNER);
+  tick(5 * MIN); await c.rebuild(); dropRemote(c, 'returned', wikis);
+  const r = await syncCompany('returned', OWNER);
+  assert.equal(r.deletedL, 0); assert.equal(r.pushed, 60);
+  for (const w of wikis) assert.ok(existsSync(join(c.root, w)) && c.blob(w));
+}));
+
+test('보류 기록이 깨지면 지우지 않고 되살린다', () => withClock(async (tick) => {
+  const c = await setup('corrupt', 60, 80);
+  await c.wipe(); await syncCompany('corrupt', OWNER);
+  const doc = await c.state(); doc.deleteHold = { [wiki(0)]: 'x', '../../etc/x': { at: 1, base: { h: 'x' } } }; await writeFile(join(c.root, '.sync-state.json'), JSON.stringify(doc));
+  tick(BULK_DELETE_HOLD_MS + MIN); await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
+  const r = await syncCompany('corrupt', OWNER);
+  assert.equal(r.deletedR, 0); assert.equal(r.pulled, 60); assert.deepEqual(c.log.del, []);
 }));
 
 test('폴더를 한 번 못 읽어도 보류 기록이 이어진다', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => withClock(async (tick) => {
