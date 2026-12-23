@@ -1998,10 +1998,11 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
     }
     // 이미 보류 중인 삭제는 처음 사라진 사이클에 브레이크를 지났다 — 바로 지우던 때처럼 '이미 지워진 것'으로 보고 새 삭제만 센다.
     // 다시 세면 보류 중에 삭제가 더 생기거나 전체 수가 줄 때 절반을 넘어, 보류가 끝나도 이 회사 동기화가 영영 멈춘다(분리 검수 Important 1).
+    // 분모는 로컬 삭제에도 같이 쓴다 — 보류 중인 파일이 분모에 남으면 남은 파일의 대부분이 지워져도 절반에 못 미친다(2차 검수).
     const known = delRels.filter((rel) => Object.hasOwn(stateDoc.deleteHold ?? {}, rel)).length;
     delR = delRels.length - known; const baseR = baseCount - known;
-    if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1' && (massDeleteBrake(delL, baseCount) || massDeleteBrake(delR, baseR))) {
-      throw new Error(`대량 삭제 감지(로컬 ${delL}·원격 ${delR} / base ${baseCount}) — 동기화 보류. 의도면 ARGO_SYNC_ALLOW_MASS_DELETE=1`);
+    if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1' && (massDeleteBrake(delL, baseR) || massDeleteBrake(delR, baseR))) {
+      throw new Error(`대량 삭제 감지(로컬 ${delL}·원격 ${delR} / base ${baseR}) — 동기화 보류. 의도면 ARGO_SYNC_ALLOW_MASS_DELETE=1`);
     }
     tracked = planDeleteHold(delRels, stateDoc.deleteHold, holdNow);
   }
@@ -2354,7 +2355,8 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
       if (!(rel in remote.files) || isDevArtifactRel(rel)) { missingSeen.delete(k); continue; } // 빠진 항목·이제 불가시인 임시 파일은 잊는다
       if (kept < MISSING_STATE_MAX) { missingOut[rel] = { sig: v.sig, until: v.until, n: v.n ?? 1 }; kept++; }
     } }
-  const holdOut = [...tracked].filter(([rel]) => nextFiles[rel] && !local[rel]); // 아직 안 지운 것만(보류 중 + 지우다 실패)
+  // 아직 안 지운 것만(보류 중 + 지우다 실패). 이번에 판정하지 못한 기존 기록(폴더를 못 읽음·키 미확보)도 이어 적는다 — 한 번 빠지면 브레이크가 다시 세어 멈춘다.
+  const holdOut = [...new Map([...Object.entries(stateDoc.deleteHold ?? {}).filter(([, at]) => Number.isFinite(at)), ...tracked])].filter(([rel]) => nextFiles[rel] && !local[rel]);
   const heldAt = holdOut.filter(([rel]) => isHeld(rel)).map(([, at]) => at);
   await writeJsonAtomic(stateFile(wsId), { files: nextFiles, ts: Date.now(), ...(syncTarget ? { target: syncTarget } : {}), ...(remote.epoch ? { epoch: remote.epoch } : stateDoc.epoch ? { epoch: stateDoc.epoch } : {}),
     ...((freshStarted || stateDoc.freshStart) && manifestDenied ? { freshStart: true } : {}), // 매니페스트를 못 쓴 새 시작은 표시를 남겨 다음 사이클이 같은 표지로 잇는다(F5)
