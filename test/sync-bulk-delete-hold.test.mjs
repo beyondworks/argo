@@ -166,6 +166,40 @@ test('보류 중에도 이 기기 파일의 대량 삭제는 남은 파일 기�
   for (let i = 0; i < 80; i++) assert.ok(existsSync(join(c.root, `vault/notes/${i}.md`)));
 }));
 
+/** 원격(매니페스트·객체)에서 사라짐 */
+const dropRemote = (c, ws, rels) => {
+  const files = c.manifest(); for (const rel of rels) { delete files[rel]; c.store.delete(`${OWNER}/${ws}/${rel}`); }
+  c.store.set(`${OWNER}/${ws}/__manifest__.json`, sealSecret(Buffer.from(JSON.stringify({ files }))));
+};
+const wikis = Array.from({ length: 60 }, (_, i) => wiki(i)), notes = (n) => Array.from({ length: n }, (_, i) => `vault/notes/${i}.md`);
+
+test('보류 파일이 원격에서도 함께 사라져도 로컬 브레이크 분모는 남은 파일이다', () => withClock(async (tick) => {
+  const c = await setup('both-lost', 60, 80);
+  await c.wipe(); await syncCompany('both-lost', OWNER);
+  dropRemote(c, 'both-lost', [...wikis, ...notes(60)]);
+  tick(5 * MIN); await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
+  await assert.rejects(syncCompany('both-lost', OWNER), /로컬 60·원격 0 \/ base 80/);
+  for (const n of notes(80)) assert.ok(existsSync(join(c.root, n)));
+}));
+
+test('보류 파일이 원격에서 사라진 뒤 이 기기에서 많이 지워도 원격 브레이크 분모는 남은 파일이다', () => withClock(async (tick) => {
+  const c = await setup('held-gone', 60, 80);
+  await c.wipe(); await syncCompany('held-gone', OWNER);
+  dropRemote(c, 'held-gone', wikis);
+  tick(5 * MIN); for (const n of notes(45)) await rm(join(c.root, n));
+  await assert.rejects(syncCompany('held-gone', OWNER), /로컬 0·원격 45 \/ base 80/);
+  assert.deepEqual(c.log.del, []);
+}));
+
+test('보류 폴더를 못 읽은 사이클에도 로컬 브레이크 분모는 남은 파일이다', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => withClock(async (tick) => {
+  const c = await setup('walk-fail', 60, 80); const dir = join(c.root, 'vault/projects');
+  await c.wipe(); await syncCompany('walk-fail', OWNER);
+  dropRemote(c, 'walk-fail', notes(60));
+  tick(5 * MIN); await chmod(dir, 0o000);
+  try { await assert.rejects(syncCompany('walk-fail', OWNER), /로컬 60·원격 0 \/ base 80/); } finally { await chmod(dir, 0o755); }
+  for (const n of notes(80)) assert.ok(existsSync(join(c.root, n)));
+}));
+
 test('폴더를 한 번 못 읽어도 보류 기록이 이어진다', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => withClock(async (tick) => {
   const c = await setup('unreadable', 60, 80);
   await c.wipe(); await syncCompany('unreadable', OWNER);

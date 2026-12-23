@@ -2000,7 +2000,9 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
     // 다시 세면 보류 중에 삭제가 더 생기거나 전체 수가 줄 때 절반을 넘어, 보류가 끝나도 이 회사 동기화가 영영 멈춘다(분리 검수 Important 1).
     // 분모는 로컬 삭제에도 같이 쓴다 — 보류 중인 파일이 분모에 남으면 남은 파일의 대부분이 지워져도 절반에 못 미친다(2차 검수).
     const known = delRels.filter((rel) => Object.hasOwn(stateDoc.deleteHold ?? {}, rel)).length;
-    delR = delRels.length - known; const baseR = baseCount - known;
+    delR = delRels.length - known;
+    // 분모에서는 이번에 후보가 아니어도(원격 항목도 사라짐·폴더를 못 읽음) 보류 기록에 있고 로컬에 없는 파일을 모두 뺀다(3차 검수).
+    const baseR = baseCount - Object.keys(stateDoc.deleteHold ?? {}).filter((rel) => state[rel] && !local[rel]).length;
     if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1' && (massDeleteBrake(delL, baseR) || massDeleteBrake(delR, baseR))) {
       throw new Error(`대량 삭제 감지(로컬 ${delL}·원격 ${delR} / base ${baseR}) — 동기화 보류. 의도면 ARGO_SYNC_ALLOW_MASS_DELETE=1`);
     }
