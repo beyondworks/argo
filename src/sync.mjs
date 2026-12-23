@@ -1342,6 +1342,25 @@ export const archivalCreateNames = (local, state) => {
    큰 배치(8개↑ 또는 절반↑)면 중단. 삭제는 비가역이라 "안 지우고 보류"가 항상 옳다. (export: 회귀 테스트용) */
 export const massDeleteBrake = (deletes, baseCount) =>
   baseCount >= 2 && (deletes >= baseCount || deletes >= Math.max(8, Math.ceil(baseCount * 0.5)));
+/** 대량 삭제 보류 — 브레이크(절반↑)에 못 미쳐도 한 번에 BULK_DELETE_MIN개 이상 사라지면 원격 삭제를 BULK_DELETE_HOLD_MS 동안 미룬다.
+   폴더를 비우고 다시 만드는 작업의 중간을 '지웠다'로 읽지 않게 — 2026-12-23 실측: 한 회사가 매일 아침 5,825개(전체 11,959개의 48.7%)를 비웠다 14분 안에
+   다시 만들어, 하루 삭제·업로드가 각 5,800건 넘게 나가고 그동안 클라우드 사본이 없었다. 같은 내용으로 돌아오면 요청 0, 안 돌아오면 시간이 찬 뒤 종전대로 지운다.
+   한 번 보류한 파일은 남은 수가 기준 아래로 줄어도 자기 시간을 채운다. 시각은 .sync-state.json의 deleteHold에 남겨 재시작에도 이어진다(옛 버전은 읽지 않는다). */
+export const BULK_DELETE_MIN = 50;
+export const BULK_DELETE_HOLD_MS = 30 * 60_000;
+/** 보류할 삭제 후보(rel → 처음 사라진 것을 본 시각). prev = 지난 사이클의 보류 기록(손상·미래 시각은 지금으로 읽는다 — 더 오래 기다리는 쪽). (순수) */
+export function planDeleteHold(candidates, prev, now) {
+  const old = prev && typeof prev === 'object' ? prev : {};
+  const bulk = candidates.length >= BULK_DELETE_MIN;
+  const hold = new Map();
+  for (const rel of candidates) {
+    const known = Object.hasOwn(old, rel);
+    if (!known && !bulk) continue;
+    const since = known && Number.isFinite(old[rel]) && old[rel] <= now ? old[rel] : now;
+    if (now - since < BULK_DELETE_HOLD_MS) hold.set(rel, since);
+  }
+  return hold;
+}
 /** 안전한 상대 경로인가 — 원격 매니페스트 키를 FS에 join하기 전 검증(경로 탈출 차단, P1-7).
    원격 키는 신뢰할 수 없다(변조된 __manifest__.json이 `../../etc/x` 같은 키로 워크스페이스 밖 파일을
    쓰거나 지우게 할 수 있다). 절대경로·빈/`.`/`..` 세그먼트·NUL을 거부한다. (export: 회귀 테스트용) */
@@ -1568,7 +1587,8 @@ export async function syncCompany(wsId, owner, isRestore = false, opts = {}) {
     return failed.size ? null : JSON.stringify([!!dek(), cryptoOn(), !!opts.noSecrets, files]);
   };
   const canIdle = !isRestore && !opts.reseal && !opts.freePlan;
-  const idle = companyIdle.get(key);
+  const lastIdle = companyIdle.get(key);
+  const idle = lastIdle?.holdUntil && Date.now() >= lastIdle.holdUntil ? undefined : lastIdle; // 삭제 보류가 끝났다 — 변화가 없어도 전체 사이클을 돈다(안 그러면 영영 안 지운다)
   const beforeFingerprint = canIdle ? await fingerprint() : null;
   // 유휴 확인으로 건너뛴 사이클도 마지막 전체 사이클의 크기 초과 목록을 그대로 싣는다 — 안 실으면 설정 화면의 '동기화 제외' 줄이 다음 사이클에 사라진다
   if (canIdle && idle && Date.now() - idle.at < IDLE_PROBE_MS && beforeFingerprint === idle.fingerprint) {
@@ -1598,12 +1618,13 @@ export async function syncCompany(wsId, owner, isRestore = false, opts = {}) {
     // 실패 파일·빈 항목은 이름까지 로그에 남긴다(~/Library/Logs/argo.err.log) — 목록이 바뀔 때만 한 줄
     noteOnce(`${key}:fail`, result.failed ? `[argo] 동기화(${wsId}): 파일 ${result.failed}건 실패 — ${(result.failures ?? []).map((f) => `${f.rel}: ${f.reason}`).join(' | ')}` : '');
     noteOnce(`${key}:missing`, result.missing ? `[argo] 동기화(${wsId}): 매니페스트에만 있고 객체가 없는 항목 ${result.missing}개 — 건너뜀(항목 보존): ${result.missingRels.join(', ')}${result.needsRecovery ? ` · 복구 필요 ${result.needsRecovery}개(하루 한 번만 다시 확인 — 그 파일을 가진 기기에서 다시 저장하면 복구): ${result.needsRecoveryRels.join(', ')}` : ''}` : '');
+    noteOnce(`${key}:delete-hold`, result.deleteHeld ? `[argo] 동기화(${wsId}): 파일이 한꺼번에 사라져 클라우드 삭제를 최대 ${BULK_DELETE_HOLD_MS / 60_000}분 미룹니다 — 다시 생기면 지우지 않습니다` : '');
     noteOnce(`${key}:oversize`, result.oversize ? `[argo] 동기화(${wsId}): ${Math.floor(SYNC_MAX_OBJECT_BYTES / 2 ** 20)}MB를 넘는 파일 ${result.oversize}개는 기기 간에 주고받지 않습니다: ${result.oversizeRels.join(', ')}` : '');
     if (result.failed > 0) { deferFailure(result.failures, result.oversize ? { oversize: result.oversize, oversizeRels: result.oversizeRels, oversizeLimit: result.oversizeLimit } : undefined); return result; }
     companyRetry.delete(key);
     if (canIdle && !result.failed && !result.held && !result.deferred) {
       const stamp = await fingerprint();
-      if (stamp !== null && stamp === beforeFingerprint) companyIdle.set(key, { at: Date.now(), fingerprint: stamp, revision, excluded: result.oversize ? { oversize: result.oversize, oversizeRels: result.oversizeRels, oversizeLimit: result.oversizeLimit } : undefined });
+      if (stamp !== null && stamp === beforeFingerprint) companyIdle.set(key, { at: Date.now(), fingerprint: stamp, revision, ...(result.deleteHoldUntil ? { holdUntil: result.deleteHoldUntil } : {}), excluded: result.oversize ? { oversize: result.oversize, oversizeRels: result.oversizeRels, oversizeLimit: result.oversizeLimit } : undefined });
       else companyIdle.delete(key);
     } else companyIdle.delete(key);
     return result;
@@ -1960,19 +1981,21 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
                         : !!(!l && r && base && !changed(base, r));
   };
 
+  let deleteHold = new Map(); // 이번 사이클에 원격 삭제를 미루는 rel → 처음 사라진 시각(BULK_DELETE_MIN 주석)
   // 대량 삭제 브레이크 — 한 사이클이 회사 파일 대부분을 지우려 하면 중단(원격 오판·레이스·walk 실패 방어).
   // 삭제는 비가역이라 "보류"가 항상 안전. 의도된 대량 삭제만 env로 명시 허용.
   {
     const baseCount = Object.keys(state).length;
-    let delL = 0, delR = 0;
+    let delL = 0, delR = 0; const delRels = [];
     for (const rel of allRels) {
       const l = local[rel], r = remote.files[rel], base = state[rel];
       if (isRealDelete(rel, l, r, base, 'L')) delL++;
-      if (isRealDelete(rel, l, r, base, 'R')) delR++;
+      if (isRealDelete(rel, l, r, base, 'R')) { delR++; delRels.push(rel); }
     }
     if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1' && (massDeleteBrake(delL, baseCount) || massDeleteBrake(delR, baseCount))) {
       throw new Error(`대량 삭제 감지(로컬 ${delL}·원격 ${delR} / base ${baseCount}) — 동기화 보류. 의도면 ARGO_SYNC_ALLOW_MASS_DELETE=1`);
     }
+    if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1') deleteHold = planDeleteHold(delRels, stateDoc.deleteHold, Date.now());
   }
 
   // 매니페스트가 없는 사이클의 '다른 기기가 지웠다' 후보(기록 있음·무변경·원격 항목 없음) — 매니페스트가 없으면 그 추론이 성립하지 않는다
@@ -2054,6 +2077,7 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
         if (base && !remoteChg) { // 삭제로 보임 — 단 로컬 손상(.corrupt-)이면 삭제가 아니라 복구
           if (corruptHeal.has(rel)) { // 로컬 손상 → 원격 정상본을 받아 self-heal
             await writeLocal(rel, await pullBuf(rel), r.m, null); local[rel] = r; pulled++; conflicts++; revived = true;
+          } else if (deleteHold.has(rel)) { continue; // 대량 삭제 보류 — 원격·base 그대로(돌아오면 할 일 없음)
           } else { // 진짜 삭제 → 원격도 삭제. remove 실패면 항목을 유지하고 보류 — 항목만 지우고 blob이
             // 살아남으면 blob 실존 검사가 이 삭제를 '매니페스트 유실'로 오판해 부활시킨다(검수 HIGH).
             const { error: rmErr } = await client().storage.from(BUCKET).remove([remoteKey(rel)]);
@@ -2324,8 +2348,9 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
     } }
   await writeJsonAtomic(stateFile(wsId), { files: nextFiles, ts: Date.now(), ...(syncTarget ? { target: syncTarget } : {}), ...(remote.epoch ? { epoch: remote.epoch } : stateDoc.epoch ? { epoch: stateDoc.epoch } : {}),
     ...((freshStarted || stateDoc.freshStart) && manifestDenied ? { freshStart: true } : {}), // 매니페스트를 못 쓴 새 시작은 표시를 남겨 다음 사이클이 같은 표지로 잇는다(F5)
+    ...(deleteHold.size ? { deleteHold: Object.fromEntries(deleteHold) } : {}),
     ...(oversize.size ? { oversize: { n: oversize.size, rels: oversizeRels, limit: SYNC_MAX_OBJECT_BYTES } } : {}), ...(Object.keys(missingOut).length ? { missing: missingOut } : {}) });
-  return { pulled, pushed, deletedL, deletedR, merged, conflicts, failed, healed, denied, uploadDenied, ...(quotaHit ? { quotaHit } : {}), ...(deferred ? { deferred } : {}), ...(held ? { held } : {}), ...(withdrawn ? { withdrawn } : {}), ...(manifestDenied ? { manifestDenied: true } : {}), ...(failures.length ? { failures } : {}), ...(missing ? { missing, missingRels } : {}), ...(needsRecovery ? { needsRecovery, needsRecoveryRels } : {}), ...(concurrentDeletes ? { concurrentDeletes } : {}), ...(oversize.size ? { oversize: oversize.size, oversizeRels, oversizeLimit: SYNC_MAX_OBJECT_BYTES } : {}) };
+  return { pulled, pushed, deletedL, deletedR, merged, conflicts, failed, healed, denied, uploadDenied, ...(quotaHit ? { quotaHit } : {}), ...(deferred ? { deferred } : {}), ...(held ? { held } : {}), ...(withdrawn ? { withdrawn } : {}), ...(manifestDenied ? { manifestDenied: true } : {}), ...(failures.length ? { failures } : {}), ...(missing ? { missing, missingRels } : {}), ...(needsRecovery ? { needsRecovery, needsRecoveryRels } : {}), ...(concurrentDeletes ? { concurrentDeletes } : {}), ...(deleteHold.size ? { deleteHeld: deleteHold.size, deleteHoldUntil: [...deleteHold.values()].reduce((a, b) => Math.min(a, b)) + BULK_DELETE_HOLD_MS } : {}), ...(oversize.size ? { oversize: oversize.size, oversizeRels, oversizeLimit: SYNC_MAX_OBJECT_BYTES } : {}) };
 }
 
 // 이 인스턴스가 책임지는 오너(들) — 테넌트 격리의 핵심.
