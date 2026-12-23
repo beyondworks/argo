@@ -4,7 +4,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile, readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp } from './helpers/tmp.mjs';
@@ -24,6 +24,8 @@ const gateClient = (answer) => { const calls = []; const mk = (url, key, opts) =
 const settle = () => new Promise((r) => setTimeout(r, 20));
 /** 서버 확인의 판정 파일이 써질 때까지 기다린다 — 고정 20ms는 느린 러너(macos-15-intel)에서 파일 쓰기보다 먼저 끝났다(0.1.124 릴리스 빌드). */
 const gateWritten = async (root) => { const f = join(root, G.APP_GATE_FILE); for (let i = 0; i < 500 && !existsSync(f); i++) await new Promise((r) => setTimeout(r, 10)); await settle(); };
+/** 이미 있던 판정 파일이 이번 확인으로 다시 써질 때까지 — 고정 20ms는 느린 러너(windows-latest 2026-12-23)에서 확인보다 먼저 끝났다. */
+const gateRewritten = async (root, old) => { for (let i = 0; i < 500 && readFileSync(join(root, G.APP_GATE_FILE), 'utf8') === old; i++) await new Promise((r) => setTimeout(r, 10)); await settle(); };
 beforeEach(() => G._resetAppGateForTest());
 
 test('비교(순수): 낮은 버전만 막는다 — 같은 버전(경계)·높은 버전·최소 버전 없음·이 앱 버전 미상은 막지 않는다', () => {
@@ -59,10 +61,10 @@ test('최소 버전 미만이면 기기 세션이 없다(동기화·메신저·�
 
 test('재시작해도(메모 없음) 판정 파일로 막힌 채다 — 확인 실패(오프라인)는 판정을 바꾸지 않고 5분 뒤 다시 묻는다', async () => {
   const root = await mkRoot();
-  await writeFile(join(root, G.APP_GATE_FILE), JSON.stringify({ min: '0.1.107', checkedAt: Date.now() - G.APP_GATE_RECHECK_MS - 1 }));
+  const old = JSON.stringify({ min: '0.1.107', checkedAt: Date.now() - G.APP_GATE_RECHECK_MS - 1 }); await writeFile(join(root, G.APP_GATE_FILE), old);
   const offline = gateClient(() => { throw new Error('fetch failed'); });
   assert.equal(await getFreshDeviceSession({ root, _gateClient: offline, _version: '0.1.106' }), null, '파일 판정으로 막힘');
-  await settle();
+  await gateRewritten(root, old);
   assert.equal(offline.calls.length, 1, '기한이 지나 한 번 묻고 실패');
   const after = JSON.parse(await readFile(join(root, G.APP_GATE_FILE), 'utf8'));
   assert.equal(after.min, '0.1.107', '실패는 판정을 바꾸지 않는다(오프라인에서 풀리지 않게)');
@@ -75,10 +77,10 @@ test('재시작해도(메모 없음) 판정 파일로 막힌 채다 — 확인 �
 
 test('서버가 값을 지우면(또는 낮추면) 다음 확인에서 풀린다 — 막힌 동안에도 확인은 계속된다', async () => {
   const root = await mkRoot();
-  await writeFile(join(root, G.APP_GATE_FILE), JSON.stringify({ min: '0.1.107', checkedAt: Date.now() - G.APP_GATE_RECHECK_MS - 1 }));
+  const old = JSON.stringify({ min: '0.1.107', checkedAt: Date.now() - G.APP_GATE_RECHECK_MS - 1 }); await writeFile(join(root, G.APP_GATE_FILE), old);
   const cleared = gateClient(() => ({ data: null, error: null }));
   assert.equal(await getFreshDeviceSession({ root, _gateClient: cleared, _version: '0.1.106' }), null, '이번 호출은 아직 막힘(확인은 뒤에서)');
-  await settle();
+  await gateRewritten(root, old);
   assert.equal(cleared.calls.length, 1, '막힌 동안에도 묻는다');
   assert.ok(await getFreshDeviceSession({ root, _gateClient: cleared, _version: '0.1.106' }), '값이 없어져 풀림');
 });
@@ -86,7 +88,7 @@ test('서버가 값을 지우면(또는 낮추면) 다음 확인에서 풀린다
 test('옛 서버(함수 없음 PGRST202)는 막지 않는다 — 서버 값 없음과 같다', async () => {
   const root = await mkRoot();
   const old = gateClient(() => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }));
-  await getFreshDeviceSession({ root, _gateClient: old, _version: '0.0.1' }); await settle();
+  await getFreshDeviceSession({ root, _gateClient: old, _version: '0.0.1' }); await gateWritten(root);
   assert.ok(await getFreshDeviceSession({ root, _gateClient: old, _version: '0.0.1' }));
   assert.equal(G.readAppGate(root).min, null);
 });

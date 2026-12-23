@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat, chmod, symlink, utimes } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -222,6 +223,24 @@ test('concurrent processes importing same scan converge on a single crew', async
   assert.ok(busy.length < results.length, '적어도 한 프로세스는 가져와야 한다');
   for (const _ of busy) { const retry = await child(f, req, 'never'); assert.equal(retry.code, 0, retry.stderr); }
   assert.equal((await readdir(paths(f.wsId).agents)).length, 1);
+});
+
+test('수거자는 확인하는 사이 새로 잡힌 lock을 지우지 않는다 — 죽은 주인의 것만 지운다', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'argo-reap-')), lock = join(dir, 'lock');
+  const gone = () => { throw Object.assign(new Error('no such process'), { code: 'ESRCH' }); };
+  const put = (o) => writeFileSync(lock, JSON.stringify(o));
+  // 주인 A를 읽은 뒤 A가 놓고 끝났고, 그 사이 B가 새로 잡았다
+  put({ pid: 111, id: 'a' });
+  await api.reapDeadOwner(lock, () => { put({ pid: 222, id: 'b' }); gone(); });
+  assert.equal(JSON.parse(await readFile(lock, 'utf8')).id, 'b', '새 주인의 lock은 남는다');
+  // pid가 다시 쓰여도 다른 주인이다
+  await api.reapDeadOwner(lock, () => { put({ pid: 222, id: 'c' }); gone(); });
+  assert.equal(JSON.parse(await readFile(lock, 'utf8')).id, 'c');
+  await api.reapDeadOwner(lock, () => {}); // 살아 있음
+  assert.ok(await readFile(lock, 'utf8'));
+  put({ pid: 333 }); // 옛 판이 남긴 lock(id 없음)도 죽었으면 지운다
+  await api.reapDeadOwner(lock, gone);
+  await assert.rejects(readFile(lock, 'utf8'), { code: 'ENOENT' });
 });
 
 test('reaper treats a lock being deleted on Windows (EPERM/EACCES) as gone, never as corrupt state', () => {
