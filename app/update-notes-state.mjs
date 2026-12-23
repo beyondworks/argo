@@ -83,6 +83,8 @@ export const UPDATE_NOTES = Object.freeze({
   '0.1.130': Object.freeze(['updates.note.aimeeLook', 'updates.note.groundMemory', 'updates.note.claudeApiSplit']),
   // 0.1.131 — syncManifestRecover: 원격 매니페스트 본문이 사라져 동기화가 멈춘 회사를 이 기기 기록으로 다시 잇는다(#1248) · 메일 화면 import 수정(#1244)은 사용자 문구 없음
   '0.1.131': Object.freeze(['updates.note.syncManifestRecover']),
+  // 0.1.132 — runnerCliUpdate: 러너 CLI 개별 업데이트·새 모델·단종 모델 자동 반영(#1250), syncDeleteHold: 한꺼번에 50개 이상 사라진 파일의 클라우드 삭제 30분 보류(#1251)
+  '0.1.132': Object.freeze(['updates.note.runnerCliUpdate', 'updates.note.syncDeleteHold']),
 });
 
 export function stableVersion(value) {
