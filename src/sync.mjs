@@ -1351,7 +1351,8 @@ export const massDeleteBrake = (deletes, baseCount) =>
    대가: 많이 든 폴더를 지우거나 이름을 바꾸면 최대 2시간 동안 다른 기기에 옛 파일이 함께 보인다. */
 export const BULK_DELETE_MIN = 50;
 export const BULK_DELETE_HOLD_MS = 2 * 60 * 60_000;
-/** 보류를 세는 폴더 — 위에서 두 단계(vault/projects, vault/notes, agents, inbox). 하위 폴더는 여기에 합쳐 센다. (순수) */
+/** 보류를 세는 폴더 — 위에서 두 단계(vault/projects, vault/notes, agents, inbox). 그보다 깊은 하위 폴더는 여기에 합쳐 센다.
+    skills/a·skills/b처럼 두 단계에서 갈리는 폴더는 따로 세므로, 각각 BULK_DELETE_MIN개 미만이면 합이 넘어도 바로 지운다. (순수) */
 const holdArea = (rel) => rel.split('/').slice(0, -1).slice(0, 2).join('/');
 /** 보류 기록 읽기 → Map(rel → { at, base }). 깨진 줄은 버린다(base에 없으니 원격 신규로 읽혀 되살아난다 — 지우는 쪽이 아니다). 미래 시각은 지금으로. (순수) */
 export function readDeleteHold(doc, now) {

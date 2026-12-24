@@ -150,10 +150,11 @@ test('폴더를 비울 때 다른 폴더의 삭제가 섞여도 그것은 보류
 }));
 
 test('비우는 중을 나눠 봐도 하위 폴더는 같은 폴더로 이어서 보류한다', () => withClock(async (tick) => {
-  const subs = Array.from({ length: 30 }, (_, i) => `vault/projects/wiki/sub/deep/${i}.md`);
-  const c = await setup('split', 60, 120, subs);
-  await c.wipe(); assert.equal((await syncCompany('split', OWNER)).deleteHeld, 60);
-  tick(MIN); await rm(join(c.root, 'vault/projects/wiki/sub'), { recursive: true });
+  const subs = Array.from({ length: 30 }, (_, i) => `vault/notes/sub/${i}.md`);
+  const c = await setup('split', 60, 70, subs);
+  for (let i = 0; i < 60; i++) await rm(join(c.root, `vault/notes/${i}.md`));
+  assert.equal((await syncCompany('split', OWNER)).deleteHeld, 60);
+  tick(MIN); await rm(join(c.root, 'vault/notes/sub'), { recursive: true });
   const r = await syncCompany('split', OWNER);
   assert.equal(r.deletedR, 0); assert.equal(r.deleteHeld, 90);
 }));
