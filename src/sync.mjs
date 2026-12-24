@@ -1342,7 +1342,7 @@ export const archivalCreateNames = (local, state) => {
    큰 배치(8개↑ 또는 절반↑)면 중단. 삭제는 비가역이라 "안 지우고 보류"가 항상 옳다. (export: 회귀 테스트용) */
 export const massDeleteBrake = (deletes, baseCount) =>
   baseCount >= 2 && (deletes >= baseCount || deletes >= Math.max(8, Math.ceil(baseCount * 0.5)));
-/** 대량 삭제 보류 — 브레이크(절반↑)에 못 미쳐도 한 번에 BULK_DELETE_MIN개 이상 사라지면 원격 삭제를 BULK_DELETE_HOLD_MS 동안 미룬다.
+/** 대량 삭제 보류 — 브레이크(절반↑)에 못 미쳐도 한 폴더(holdArea)에서 BULK_DELETE_MIN개 이상 사라지면 원격 삭제를 BULK_DELETE_HOLD_MS 동안 미룬다.
    폴더를 비우고 다시 만드는 작업의 중간을 '지웠다'로 읽지 않게 — 2026-12-23 실측: 한 회사가 매일 아침 5,825개(전체 11,959개의 48.7%)를 비웠다 14분 안에
    다시 만들어, 하루 삭제·업로드가 각 5,800건 넘게 나가고 그동안 클라우드 사본이 없었다. 같은 내용으로 돌아오면 요청 0, 안 돌아오면 시간이 찬 뒤 지운다.
    불변식: 보류한 파일은 **base(state)에서 빼고** .sync-state.json의 deleteHold에만 둔다 — 브레이크·병합·합치기는 바로 지우던 때와 똑같은 base를 본다.
@@ -1351,8 +1351,8 @@ export const massDeleteBrake = (deletes, baseCount) =>
    대가: 많이 든 폴더를 지우거나 이름을 바꾸면 최대 2시간 동안 다른 기기에 옛 파일이 함께 보인다. */
 export const BULK_DELETE_MIN = 50;
 export const BULK_DELETE_HOLD_MS = 2 * 60 * 60_000;
-/** 보류를 묶는 폴더 — 위에서 세 단계까지(vault/projects/<프로젝트>, vault/notes, agents, inbox). (순수) */
-const holdArea = (rel) => rel.split('/').slice(0, -1).slice(0, 3).join('/');
+/** 보류를 세는 폴더 — 위에서 두 단계(vault/projects, vault/notes, agents, inbox). 하위 폴더는 여기에 합쳐 센다. (순수) */
+const holdArea = (rel) => rel.split('/').slice(0, -1).slice(0, 2).join('/');
 /** 보류 기록 읽기 → Map(rel → { at, base }). 깨진 줄은 버린다(base에 없으니 원격 신규로 읽혀 되살아난다 — 지우는 쪽이 아니다). 미래 시각은 지금으로. (순수) */
 export function readDeleteHold(doc, now) {
   const hold = new Map();
@@ -2019,11 +2019,12 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
     if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1' && (massDeleteBrake(delL, baseCount) || massDeleteBrake(delR, baseCount))) {
       throw new Error(`대량 삭제 감지(로컬 ${delL}·원격 ${delR} / base ${baseCount}) — 동기화 보류. 의도면 ARGO_SYNC_ALLOW_MASS_DELETE=1`);
     }
-    // 브레이크를 지난 새 삭제가 많으면 보류로 옮긴다. 적으면 이미 보류 중인 폴더의 것만 따라 보류한다(지우는 중을 나눠 본 경우) —
-    // 관계없는 낱개 삭제(처리한 inbox 서류·보관한 에이전트 카드)까지 묶으면 다른 기기가 그동안 옛 파일로 일한다(2시간으로 늘리며 분리 검수에서 나옴).
+    // 브레이크를 지난 새 삭제를 보류로 옮긴다 — 같은 폴더(holdArea)에서 이미 보류 중인 것과 합쳐 BULK_DELETE_MIN개 이상일 때만.
+    // 회사 전체로 세면 관계없는 낱개 삭제(처리한 inbox 서류·보관한 에이전트 카드)까지 묶여 다른 기기가 그동안 옛 파일로 일한다(분리 검수).
     if (!holdOff && delRels.length) {
-      const areas = delRels.length >= BULK_DELETE_MIN ? null : new Set([...hold.keys()].map(holdArea));
-      for (const rel of delRels) if (!areas || areas.has(holdArea(rel))) { hold.set(rel, { at: holdNow, base: state[rel] }); delete state[rel]; }
+      const count = new Map();
+      for (const rel of [...hold.keys(), ...delRels]) count.set(holdArea(rel), (count.get(holdArea(rel)) ?? 0) + 1);
+      for (const rel of delRels) if (count.get(holdArea(rel)) >= BULK_DELETE_MIN) { hold.set(rel, { at: holdNow, base: state[rel] }); delete state[rel]; }
     }
   }
 

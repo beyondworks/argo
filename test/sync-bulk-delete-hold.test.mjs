@@ -28,7 +28,7 @@ const wiki = (i) => `vault/projects/wiki/raw/${i}.md`;
 const MIN = 60_000;
 
 /** 회사 하나 — 위키 폴더 gone개 + 나머지 keep개. 삭제 비율이 50% 아래라 브레이크는 걸리지 않는다. */
-async function setup(ws, gone, keep) {
+async function setup(ws, gone, keep, extra = []) {
   const root = join(ROOT, ws);
   await mkdir(join(root, 'vault/projects/wiki/raw'), { recursive: true });
   await mkdir(join(root, 'vault/notes'), { recursive: true });
@@ -36,6 +36,7 @@ async function setup(ws, gone, keep) {
   const add = async (rel, b) => { await writeFile(join(root, rel), b); files[rel] = { m: 1000, s: b.length, h: h(b) }; store.set(`${OWNER}/${ws}/${rel}`, sealSecret(b)); };
   for (let i = 0; i < gone; i++) await add(wiki(i), body(i));
   for (let i = 0; i < keep; i++) await add(`vault/notes/${i}.md`, body(i, ' 노트'));
+  for (const rel of extra) { await mkdir(join(root, rel, '..'), { recursive: true }); await add(rel, body(rel)); }
   await writeFile(join(root, '.sync-state.json'), JSON.stringify({ files, ts: 1000 }));
   const mk = `${OWNER}/${ws}/__manifest__.json`;
   store.set(mk, sealSecret(Buffer.from(JSON.stringify({ files }))));
@@ -134,6 +135,27 @@ test('보류 중이어도 다른 폴더의 낱개 삭제는 바로 전파하고,
   assert.ok(!c.blob('vault/notes/0.md')); assert.ok(c.blob(wiki(60)));
   tick(BULK_DELETE_HOLD_MS + MIN);
   assert.equal((await syncCompany('unrelated', OWNER)).deletedR, 61);
+}));
+
+test('폴더를 비울 때 다른 폴더의 삭제가 섞여도 그것은 보류하지 않고, 이어지는 낱개 삭제도 묶이지 않는다', () => withClock(async (tick) => {
+  const c = await setup('mixed', 60, 90, ['inbox/0.md', 'inbox/1.md', 'inbox/2.md', 'agents/bob.md']);
+  await c.wipe(); await rm(join(c.root, 'inbox/0.md')); await rm(join(c.root, 'agents/bob.md'));
+  const r = await syncCompany('mixed', OWNER);
+  assert.equal(r.deletedR, 2); assert.equal(r.deleteHeld, 60); assert.ok(!c.blob('inbox/0.md') && !c.blob('agents/bob.md'));
+  tick(5 * MIN); await rm(join(c.root, 'inbox/1.md'));
+  assert.equal((await syncCompany('mixed', OWNER)).deletedR, 1);
+  tick(5 * MIN); await c.rebuild(); await rm(join(c.root, 'inbox/2.md'));
+  const r2 = await syncCompany('mixed', OWNER);
+  assert.equal(r2.deletedR, 1); assert.ok(!r2.deleteHeld);
+}));
+
+test('비우는 중을 나눠 봐도 하위 폴더는 같은 폴더로 이어서 보류한다', () => withClock(async (tick) => {
+  const subs = Array.from({ length: 30 }, (_, i) => `vault/projects/wiki/sub/deep/${i}.md`);
+  const c = await setup('split', 60, 120, subs);
+  await c.wipe(); assert.equal((await syncCompany('split', OWNER)).deleteHeld, 60);
+  tick(MIN); await rm(join(c.root, 'vault/projects/wiki/sub'), { recursive: true });
+  const r = await syncCompany('split', OWNER);
+  assert.equal(r.deletedR, 0); assert.equal(r.deleteHeld, 90);
 }));
 
 test('적은 삭제는 종전대로 바로 전파한다', async () => {
