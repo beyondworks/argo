@@ -124,6 +124,18 @@ test('일부만 돌아오면 나머지는 자기 시간이 찰 때까지 보류�
   assert.ok(c.blob(wiki(0)) && !c.blob(wiki(59)));
 }));
 
+test('보류 중이어도 다른 폴더의 낱개 삭제는 바로 전파하고, 같은 폴더의 삭제는 함께 보류한다', () => withClock(async (tick) => {
+  const c = await setup('unrelated', 70, 90);
+  for (let i = 0; i < 60; i++) await rm(join(c.root, wiki(i)));
+  assert.equal((await syncCompany('unrelated', OWNER)).deleteHeld, 60);
+  tick(5 * MIN); await rm(join(c.root, 'vault/notes/0.md')); await rm(join(c.root, wiki(60)));
+  const r = await syncCompany('unrelated', OWNER);
+  assert.equal(r.deletedR, 1); assert.equal(r.deleteHeld, 61);
+  assert.ok(!c.blob('vault/notes/0.md')); assert.ok(c.blob(wiki(60)));
+  tick(BULK_DELETE_HOLD_MS + MIN);
+  assert.equal((await syncCompany('unrelated', OWNER)).deletedR, 61);
+}));
+
 test('적은 삭제는 종전대로 바로 전파한다', async () => {
   const c = await setup('small', BULK_DELETE_MIN - 1, 80);
   await c.wipe();
@@ -149,9 +161,9 @@ test('보류 중 삭제가 더 생겨도 브레이크에 걸려 멈추지 않는
   tick(5 * MIN); for (let i = 0; i < 12; i++) await rm(join(c.root, `vault/notes/${i}.md`));
   await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
   const r = await syncCompany('more', OWNER); // 합치면 72/140 — 절반을 넘는다
-  assert.equal(r.pushed, 1, '다른 편집은 계속 올라간다'); assert.equal(r.deletedR, 0);
+  assert.equal(r.pushed, 1, '다른 편집은 계속 올라간다'); assert.equal(r.deletedR, 12, '다른 폴더의 적은 삭제는 바로'); assert.equal(r.deleteHeld, 60);
   tick(BULK_DELETE_HOLD_MS + MIN);
-  assert.equal((await syncCompany('more', OWNER)).deletedR, 72);
+  assert.equal((await syncCompany('more', OWNER)).deletedR, 60);
 }));
 
 test('보류 중 다른 기기의 삭제로 전체 수가 줄어도 멈추지 않는다', () => withClock(async (tick) => {
@@ -257,9 +269,9 @@ test('폴더를 한 번 못 읽어도 보류 기록이 이어진다', { skip: pr
   await writeFile(join(c.root, 'vault/notes/70.md'), '고침'); await syncCompany('unreadable', OWNER);
   tick(MIN); await chmod(join(c.root, 'vault'), 0o000);
   try { await syncCompany('unreadable', OWNER); } finally { await chmod(join(c.root, 'vault'), 0o755); }
-  assert.equal(Object.keys((await c.state()).deleteHold).length, 72);
+  assert.equal(Object.keys((await c.state()).deleteHold).length, 60);
   tick(BULK_DELETE_HOLD_MS + MIN);
-  assert.equal((await syncCompany('unreadable', OWNER)).deletedR, 72);
+  assert.equal((await syncCompany('unreadable', OWNER)).deletedR, 60);
 }));
 
 test('보류가 끝난 뒤 지우기가 실패하면 처음부터 다시 기다리지 않는다', () => withClock(async (tick) => {

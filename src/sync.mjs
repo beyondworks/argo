@@ -1351,6 +1351,8 @@ export const massDeleteBrake = (deletes, baseCount) =>
    대가: 많이 든 폴더를 지우거나 이름을 바꾸면 최대 2시간 동안 다른 기기에 옛 파일이 함께 보인다. */
 export const BULK_DELETE_MIN = 50;
 export const BULK_DELETE_HOLD_MS = 2 * 60 * 60_000;
+/** 보류를 묶는 폴더 — 위에서 세 단계까지(vault/projects/<프로젝트>, vault/notes, agents, inbox). (순수) */
+const holdArea = (rel) => rel.split('/').slice(0, -1).slice(0, 3).join('/');
 /** 보류 기록 읽기 → Map(rel → { at, base }). 깨진 줄은 버린다(base에 없으니 원격 신규로 읽혀 되살아난다 — 지우는 쪽이 아니다). 미래 시각은 지금으로. (순수) */
 export function readDeleteHold(doc, now) {
   const hold = new Map();
@@ -2017,8 +2019,12 @@ async function syncCompanyOnce(wsId, owner, isRestore = false, opts = {}) {
     if (process.env.ARGO_SYNC_ALLOW_MASS_DELETE !== '1' && (massDeleteBrake(delL, baseCount) || massDeleteBrake(delR, baseCount))) {
       throw new Error(`대량 삭제 감지(로컬 ${delL}·원격 ${delR} / base ${baseCount}) — 동기화 보류. 의도면 ARGO_SYNC_ALLOW_MASS_DELETE=1`);
     }
-    // 브레이크를 지난 새 삭제가 (보류 중인 것과 합쳐) 많으면 보류로 옮긴다.
-    if (!holdOff && delRels.length + hold.size >= BULK_DELETE_MIN) for (const rel of delRels) { hold.set(rel, { at: holdNow, base: state[rel] }); delete state[rel]; }
+    // 브레이크를 지난 새 삭제가 많으면 보류로 옮긴다. 적으면 이미 보류 중인 폴더의 것만 따라 보류한다(지우는 중을 나눠 본 경우) —
+    // 관계없는 낱개 삭제(처리한 inbox 서류·보관한 에이전트 카드)까지 묶으면 다른 기기가 그동안 옛 파일로 일한다(2시간으로 늘리며 분리 검수에서 나옴).
+    if (!holdOff && delRels.length) {
+      const areas = delRels.length >= BULK_DELETE_MIN ? null : new Set([...hold.keys()].map(holdArea));
+      for (const rel of delRels) if (!areas || areas.has(holdArea(rel))) { hold.set(rel, { at: holdNow, base: state[rel] }); delete state[rel]; }
+    }
   }
 
   // 매니페스트가 없는 사이클의 '다른 기기가 지웠다' 후보(기록 있음·무변경·원격 항목 없음) — 매니페스트가 없으면 그 추론이 성립하지 않는다
