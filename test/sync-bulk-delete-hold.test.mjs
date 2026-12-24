@@ -15,7 +15,7 @@ process.env.ARGO_ROOT = ROOT;
 process.env.ARGO_SYNC = '1';
 delete process.env.ARGO_SYNC_ALLOW_MASS_DELETE;
 
-const { syncCompany, _setSyncClientForTest, BULK_DELETE_MIN = 50, BULK_DELETE_HOLD_MS = 30 * 60_000 } = await import('../src/sync.mjs');
+const { syncCompany, _setSyncClientForTest, BULK_DELETE_MIN = 50, BULK_DELETE_HOLD_MS = 120 * 60_000 } = await import('../src/sync.mjs');
 const { ensureAccountKey } = await import('../src/accountkey.mjs');
 const { sealSecret, openSecretCompat } = await import('../src/secretbox.mjs');
 const fakeKeySb = (b64) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { key_b64: b64 }, error: null }) }) }) }) });
@@ -73,6 +73,17 @@ test('폴더를 비웠다가 같은 파일로 다시 만들면 원격 삭제·�
   assert.equal(Object.keys(c.manifest()).length, 140); assert.equal((await c.state()).deleteHold, undefined, '끝난 보류는 기록에서 지운다');
 }));
 
+test('다시 만드는 데 한 시간 넘게 걸려도 지웠다 다시 올리지 않는다(2026-12-24 운영 실측: 일부가 30분을 넘겨, 늦은 것은 약 65분 뒤 돌아왔다)', () => withClock(async (tick) => {
+  const c = await setup('slow-rebuild', 60, 80);
+  await c.wipe(); await syncCompany('slow-rebuild', OWNER);
+  tick(35 * MIN); await c.rebuild(40);
+  assert.equal((await syncCompany('slow-rebuild', OWNER)).deleteHeld, 20);
+  tick(30 * MIN); await c.rebuild();
+  const r = await syncCompany('slow-rebuild', OWNER);
+  assert.equal(r.failed, 0); assert.ok(!r.deleteHeld);
+  assert.deepEqual(c.log.del, []); assert.deepEqual(c.puts(), []);
+}));
+
 test('바뀐 파일만 올린다', () => withClock(async (tick) => {
   const c = await setup('changed', 60, 80);
   await c.wipe(); await syncCompany('changed', OWNER);
@@ -85,11 +96,11 @@ test('정말 지운 것이면 보류가 끝난 뒤 원격에서도 지운다 —
   const c = await setup('real', 60, 80);
   await syncCompany('real', OWNER); await c.wipe();
   let deleted = 0, at = 0;
-  for (let s = 0; s < 40 * 60 && !deleted; s += 8) { const r = await syncCompany('real', OWNER); if (r.deletedR) { deleted = r.deletedR; at = s; } tick(8000); }
+  for (let s = 0; s * 1000 < BULK_DELETE_HOLD_MS + 10 * MIN && !deleted; s += 8) { const r = await syncCompany('real', OWNER); if (r.deletedR) { deleted = r.deletedR; at = s; } tick(8000); }
   assert.equal(deleted, 60);
   assert.ok(at * 1000 >= BULK_DELETE_HOLD_MS && at * 1000 <= BULK_DELETE_HOLD_MS + 2 * MIN, `보류 시간 뒤: ${at}초`);
   assert.ok(!c.blob(wiki(0))); assert.equal(Object.keys(c.manifest()).length, 80);
-  assert.ok(c.log.info <= 40, `보류 중 확인은 분당 1회 수준: ${c.log.info}`);
+  assert.ok(c.log.info <= BULK_DELETE_HOLD_MS / MIN + 10, `보류 중 확인은 분당 1회 수준: ${c.log.info}`);
 }));
 
 test('보류 시각은 동기화 기록에 남아 재시작 뒤에도 이어진다', () => withClock(async (tick) => {
@@ -108,7 +119,7 @@ test('일부만 돌아오면 나머지는 자기 시간이 찰 때까지 보류�
   tick(10 * MIN); await c.rebuild(40);
   const r = await syncCompany('partial', OWNER);
   assert.equal(r.deletedR, 0, '남은 수가 기준보다 적어져도 바로 지우지 않는다'); assert.equal(r.deleteHeld, 20);
-  tick(21 * MIN);
+  tick(BULK_DELETE_HOLD_MS - 9 * MIN);
   assert.equal((await syncCompany('partial', OWNER)).deletedR, 20);
   assert.ok(c.blob(wiki(0)) && !c.blob(wiki(59)));
 }));
