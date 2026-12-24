@@ -15,7 +15,7 @@ process.env.ARGO_ROOT = ROOT;
 process.env.ARGO_SYNC = '1';
 delete process.env.ARGO_SYNC_ALLOW_MASS_DELETE;
 
-const { syncCompany, _setSyncClientForTest, BULK_DELETE_MIN = 50, BULK_DELETE_HOLD_MS = 30 * 60_000 } = await import('../src/sync.mjs');
+const { syncCompany, _setSyncClientForTest, BULK_DELETE_MIN = 50, BULK_DELETE_HOLD_MS = 120 * 60_000 } = await import('../src/sync.mjs');
 const { ensureAccountKey } = await import('../src/accountkey.mjs');
 const { sealSecret, openSecretCompat } = await import('../src/secretbox.mjs');
 const fakeKeySb = (b64) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { key_b64: b64 }, error: null }) }) }) }) });
@@ -28,7 +28,7 @@ const wiki = (i) => `vault/projects/wiki/raw/${i}.md`;
 const MIN = 60_000;
 
 /** 회사 하나 — 위키 폴더 gone개 + 나머지 keep개. 삭제 비율이 50% 아래라 브레이크는 걸리지 않는다. */
-async function setup(ws, gone, keep) {
+async function setup(ws, gone, keep, extra = []) {
   const root = join(ROOT, ws);
   await mkdir(join(root, 'vault/projects/wiki/raw'), { recursive: true });
   await mkdir(join(root, 'vault/notes'), { recursive: true });
@@ -36,6 +36,7 @@ async function setup(ws, gone, keep) {
   const add = async (rel, b) => { await writeFile(join(root, rel), b); files[rel] = { m: 1000, s: b.length, h: h(b) }; store.set(`${OWNER}/${ws}/${rel}`, sealSecret(b)); };
   for (let i = 0; i < gone; i++) await add(wiki(i), body(i));
   for (let i = 0; i < keep; i++) await add(`vault/notes/${i}.md`, body(i, ' 노트'));
+  for (const rel of extra) { await mkdir(join(root, rel, '..'), { recursive: true }); await add(rel, body(rel)); }
   await writeFile(join(root, '.sync-state.json'), JSON.stringify({ files, ts: 1000 }));
   const mk = `${OWNER}/${ws}/__manifest__.json`;
   store.set(mk, sealSecret(Buffer.from(JSON.stringify({ files }))));
@@ -73,6 +74,17 @@ test('폴더를 비웠다가 같은 파일로 다시 만들면 원격 삭제·�
   assert.equal(Object.keys(c.manifest()).length, 140); assert.equal((await c.state()).deleteHold, undefined, '끝난 보류는 기록에서 지운다');
 }));
 
+test('다시 만드는 데 한 시간 넘게 걸려도 지웠다 다시 올리지 않는다(2026-12-24 운영 실측: 일부가 30분을 넘겨, 늦은 것은 약 65분 뒤 돌아왔다)', () => withClock(async (tick) => {
+  const c = await setup('slow-rebuild', 60, 80);
+  await c.wipe(); await syncCompany('slow-rebuild', OWNER);
+  tick(35 * MIN); await c.rebuild(40);
+  assert.equal((await syncCompany('slow-rebuild', OWNER)).deleteHeld, 20);
+  tick(30 * MIN); await c.rebuild();
+  const r = await syncCompany('slow-rebuild', OWNER);
+  assert.equal(r.failed, 0); assert.ok(!r.deleteHeld);
+  assert.deepEqual(c.log.del, []); assert.deepEqual(c.puts(), []);
+}));
+
 test('바뀐 파일만 올린다', () => withClock(async (tick) => {
   const c = await setup('changed', 60, 80);
   await c.wipe(); await syncCompany('changed', OWNER);
@@ -85,11 +97,11 @@ test('정말 지운 것이면 보류가 끝난 뒤 원격에서도 지운다 —
   const c = await setup('real', 60, 80);
   await syncCompany('real', OWNER); await c.wipe();
   let deleted = 0, at = 0;
-  for (let s = 0; s < 40 * 60 && !deleted; s += 8) { const r = await syncCompany('real', OWNER); if (r.deletedR) { deleted = r.deletedR; at = s; } tick(8000); }
+  for (let s = 0; s * 1000 < BULK_DELETE_HOLD_MS + 10 * MIN && !deleted; s += 8) { const r = await syncCompany('real', OWNER); if (r.deletedR) { deleted = r.deletedR; at = s; } tick(8000); }
   assert.equal(deleted, 60);
   assert.ok(at * 1000 >= BULK_DELETE_HOLD_MS && at * 1000 <= BULK_DELETE_HOLD_MS + 2 * MIN, `보류 시간 뒤: ${at}초`);
   assert.ok(!c.blob(wiki(0))); assert.equal(Object.keys(c.manifest()).length, 80);
-  assert.ok(c.log.info <= 40, `보류 중 확인은 분당 1회 수준: ${c.log.info}`);
+  assert.ok(c.log.info <= BULK_DELETE_HOLD_MS / MIN + 10, `보류 중 확인은 분당 1회 수준: ${c.log.info}`);
 }));
 
 test('보류 시각은 동기화 기록에 남아 재시작 뒤에도 이어진다', () => withClock(async (tick) => {
@@ -108,9 +120,43 @@ test('일부만 돌아오면 나머지는 자기 시간이 찰 때까지 보류�
   tick(10 * MIN); await c.rebuild(40);
   const r = await syncCompany('partial', OWNER);
   assert.equal(r.deletedR, 0, '남은 수가 기준보다 적어져도 바로 지우지 않는다'); assert.equal(r.deleteHeld, 20);
-  tick(21 * MIN);
+  tick(BULK_DELETE_HOLD_MS - 9 * MIN);
   assert.equal((await syncCompany('partial', OWNER)).deletedR, 20);
   assert.ok(c.blob(wiki(0)) && !c.blob(wiki(59)));
+}));
+
+test('보류 중이어도 다른 폴더의 낱개 삭제는 바로 전파하고, 같은 폴더의 삭제는 함께 보류한다', () => withClock(async (tick) => {
+  const c = await setup('unrelated', 70, 90);
+  for (let i = 0; i < 60; i++) await rm(join(c.root, wiki(i)));
+  assert.equal((await syncCompany('unrelated', OWNER)).deleteHeld, 60);
+  tick(5 * MIN); await rm(join(c.root, 'vault/notes/0.md')); await rm(join(c.root, wiki(60)));
+  const r = await syncCompany('unrelated', OWNER);
+  assert.equal(r.deletedR, 1); assert.equal(r.deleteHeld, 61);
+  assert.ok(!c.blob('vault/notes/0.md')); assert.ok(c.blob(wiki(60)));
+  tick(BULK_DELETE_HOLD_MS + MIN);
+  assert.equal((await syncCompany('unrelated', OWNER)).deletedR, 61);
+}));
+
+test('폴더를 비울 때 다른 폴더의 삭제가 섞여도 그것은 보류하지 않고, 이어지는 낱개 삭제도 묶이지 않는다', () => withClock(async (tick) => {
+  const c = await setup('mixed', 60, 90, ['inbox/0.md', 'inbox/1.md', 'inbox/2.md', 'agents/bob.md']);
+  await c.wipe(); await rm(join(c.root, 'inbox/0.md')); await rm(join(c.root, 'agents/bob.md'));
+  const r = await syncCompany('mixed', OWNER);
+  assert.equal(r.deletedR, 2); assert.equal(r.deleteHeld, 60); assert.ok(!c.blob('inbox/0.md') && !c.blob('agents/bob.md'));
+  tick(5 * MIN); await rm(join(c.root, 'inbox/1.md'));
+  assert.equal((await syncCompany('mixed', OWNER)).deletedR, 1);
+  tick(5 * MIN); await c.rebuild(); await rm(join(c.root, 'inbox/2.md'));
+  const r2 = await syncCompany('mixed', OWNER);
+  assert.equal(r2.deletedR, 1); assert.ok(!r2.deleteHeld);
+}));
+
+test('비우는 중을 나눠 봐도 하위 폴더는 같은 폴더로 이어서 보류한다', () => withClock(async (tick) => {
+  const subs = Array.from({ length: 30 }, (_, i) => `vault/notes/sub/${i}.md`);
+  const c = await setup('split', 60, 70, subs);
+  for (let i = 0; i < 60; i++) await rm(join(c.root, `vault/notes/${i}.md`));
+  assert.equal((await syncCompany('split', OWNER)).deleteHeld, 60);
+  tick(MIN); await rm(join(c.root, 'vault/notes/sub'), { recursive: true });
+  const r = await syncCompany('split', OWNER);
+  assert.equal(r.deletedR, 0); assert.equal(r.deleteHeld, 90);
 }));
 
 test('적은 삭제는 종전대로 바로 전파한다', async () => {
@@ -138,9 +184,9 @@ test('보류 중 삭제가 더 생겨도 브레이크에 걸려 멈추지 않는
   tick(5 * MIN); for (let i = 0; i < 12; i++) await rm(join(c.root, `vault/notes/${i}.md`));
   await writeFile(join(c.root, 'vault/notes/70.md'), '고침');
   const r = await syncCompany('more', OWNER); // 합치면 72/140 — 절반을 넘는다
-  assert.equal(r.pushed, 1, '다른 편집은 계속 올라간다'); assert.equal(r.deletedR, 0);
+  assert.equal(r.pushed, 1, '다른 편집은 계속 올라간다'); assert.equal(r.deletedR, 12, '다른 폴더의 적은 삭제는 바로'); assert.equal(r.deleteHeld, 60);
   tick(BULK_DELETE_HOLD_MS + MIN);
-  assert.equal((await syncCompany('more', OWNER)).deletedR, 72);
+  assert.equal((await syncCompany('more', OWNER)).deletedR, 60);
 }));
 
 test('보류 중 다른 기기의 삭제로 전체 수가 줄어도 멈추지 않는다', () => withClock(async (tick) => {
@@ -246,9 +292,9 @@ test('폴더를 한 번 못 읽어도 보류 기록이 이어진다', { skip: pr
   await writeFile(join(c.root, 'vault/notes/70.md'), '고침'); await syncCompany('unreadable', OWNER);
   tick(MIN); await chmod(join(c.root, 'vault'), 0o000);
   try { await syncCompany('unreadable', OWNER); } finally { await chmod(join(c.root, 'vault'), 0o755); }
-  assert.equal(Object.keys((await c.state()).deleteHold).length, 72);
+  assert.equal(Object.keys((await c.state()).deleteHold).length, 60);
   tick(BULK_DELETE_HOLD_MS + MIN);
-  assert.equal((await syncCompany('unreadable', OWNER)).deletedR, 72);
+  assert.equal((await syncCompany('unreadable', OWNER)).deletedR, 60);
 }));
 
 test('보류가 끝난 뒤 지우기가 실패하면 처음부터 다시 기다리지 않는다', () => withClock(async (tick) => {
