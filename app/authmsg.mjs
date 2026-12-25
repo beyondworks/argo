@@ -18,6 +18,7 @@ export const AUTH_MSG = { // export — 화면 api()가 errorCode로 화면 언�
   auth_required: { status: 401, ko: '로그인이 필요합니다', en: 'Sign in to continue' },
   cross_origin: { status: 403, ko: '교차 출처 요청은 허용되지 않습니다', en: 'Cross-origin requests are not allowed' },
   tenant_only: { status: 403, ko: '이 서버는 다른 계정 전용입니다', en: 'This server is dedicated to another account' },
+  remote_owner_only: { status: 403, ko: '이 Argo에 로그인된 계정만 원격으로 접속할 수 있습니다 — Argo가 설치된 컴퓨터에서 쓰는 계정으로 로그인해 주세요', en: 'Only the account signed in on this Argo can connect remotely — sign in with the account used on that computer' },
   company_not_found: { status: 404, ko: '회사를 찾을 수 없습니다', en: 'Company not found' },
   company_linked: { status: 403, ko: '이 회사는 계정에 연결되어 있습니다 — 로그인해 주세요', en: 'This company is linked to an account — please sign in' },
   company_forbidden: { status: 403, ko: '이 회사에 접근할 권한이 없습니다', en: 'You do not have access to this company' },
@@ -61,4 +62,38 @@ export function tenantDenied(user, lang) {
   if (!TENANT || !AUTH_ON || !user) return null;
   if (user.id !== TENANT) return authError('tenant_only', lang);
   return null;
+}
+
+/** 가드 문구만(응답 없이) — 리다이렉트 주소(/login?error=)에 실을 때 쓴다. 미등록 코드는 authError와 같이 throw. */
+export function authText(code, lang) {
+  const m = AUTH_MSG[code];
+  if (!m) throw new Error(`authText: 미등록 코드 ${code}`);
+  return lang === 'en' ? m.en : m.ko;
+}
+
+/** 요청의 신원 결정(순수) — currentUser(auth.mjs)가 요청에서 재료를 모아 넘긴다. 반환 { user, denied }.
+    hostLoopback: Host 헤더가 루프백(이 컴퓨터에 직접 붙은 요청 — 프록시를 거쳐 루프백 Host를 내세운 요청은 서버 문턱 src/agent-peer.mjs가 이미 거절했다).
+    cookieUser: 쿠키 세션 사용자, deviceUser: 이 기기가 귀속된 계정(기기 세션), guest: 게스트(로컬 전용) 켜짐.
+    규칙:
+     - 워커(tenant): 쿠키 세션만(종전 그대로 — 계정 대조는 tenantDenied).
+     - 루프백: 쿠키 세션 > 기기 세션 > 게스트(종전 그대로, 순서 계약 2026-08-06).
+     - 원격(비루프백 Host — 리버스 프록시 뒤·LAN 노출): 기기·게스트 신원은 주지 않는다(이 컴퓨터에 직접 붙은 요청 전용). 쿠키 세션도
+       **이 기기의 주인 계정일 때만** 받는다 — 주인이 없는(이 컴퓨터에서 로그인한 적 없는) 기기는 원격 접속을 받지 않는다.
+       이 서버는 주인의 AI 연결·셸로 에이전트를 돌린다: 닿을 수 있는 아무 계정이나 받으면 그 계정이 회사를 만들어 주인의 컴퓨터에서 명령을 실행한다
+       (2026-12-05 tailscale serve 실측에서 드러난 길 — 그전에는 프로세스 판정이 원격 변경을 우연히 막고 있었다). */
+export function resolveUser({ tenant = TENANT, hostLoopback, cookieUser = null, deviceUser = null, guest = false }) {
+  if (tenant) return { user: cookieUser, denied: null };
+  if (hostLoopback) return { user: cookieUser ?? deviceUser ?? (guest ? { id: 'local', email: '' } : null), denied: null };
+  if (!cookieUser) return { user: null, denied: null };
+  if (deviceUser && deviceUser.id === cookieUser.id) return { user: cookieUser, denied: null };
+  return { user: null, denied: 'remote_owner_only' };
+}
+
+/** 로그아웃이 끝낼 범위(순수) — /auth/signout이 따른다. 반환 { scope, clearDevice }.
+     - 워커·루프백: 종전 그대로(전체 세션 종료, 루프백은 기기 세션까지 지운다 — 이 컴퓨터의 로그아웃).
+     - 원격(비루프백 Host): 그 브라우저의 세션만 끝낸다. 기기 세션은 건드리지 않는다 — 휴대폰에서 로그아웃했다고 컴퓨터의 Argo가 로그아웃되면 안 되고,
+       이 라우트는 로그인 없이 열려(/auth 공개 경로) 원격의 아무나 기기를 로그아웃시킬 수 있었다. 전체 종료(global)는 같은 계정의 기기 세션까지 폐기한다. */
+export function signoutPlan({ tenant = TENANT, hostLoopback }) {
+  if (tenant) return { scope: 'global', clearDevice: false };
+  return hostLoopback ? { scope: 'global', clearDevice: true } : { scope: 'local', clearDevice: false };
 }

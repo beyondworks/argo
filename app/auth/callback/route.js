@@ -6,7 +6,8 @@ import { saveDeviceSession } from '../../../src/devicesession.mjs';
 import { ensureSync } from '../../../src/sync.mjs';
 import { guestModeOn } from '../../../src/gueststate.mjs';
 import { claimOrDefer } from '../../../src/accountclaim.mjs';
-import { isLoopbackHost } from '../../auth.mjs';
+import { isLoopbackHost, authText, requestLang } from '../../auth.mjs';
+import { remoteLoginAllowed } from '../../remote-owner.mjs';
 
 export async function GET(req) {
   const url = new URL(req.url);
@@ -37,6 +38,13 @@ export async function GET(req) {
   );
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) return fail(error.message);
+  // 원격(비루프백 Host, 워커 아님) 로그인은 이 기기의 주인 계정만 받는다(authmsg.mjs resolveUser와 같은 규칙).
+  // 아닌 계정이면 방금 만든 세션만 폐기하고(scope local — 그 계정의 다른 기기 세션은 그대로) 쿠키 없이 이유를 보여 준다:
+  // 쿠키는 res에만 실렸고 fail()은 새 응답이라 브라우저에 닿지 않는다.
+  if (!useDevice && !isWorker && !remoteLoginAllowed(data?.session?.user?.id)) {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    return fail(authText('remote_owner_only', await requestLang()));
+  }
   // 기기 연동 — OAuth 로그인도 기기 파일이 세션의 단일 소유자가 된다(브라우저는 세션 쿠키를 아예 받지 않는다).
   if (useDevice && data?.session) {
     await saveDeviceSession({
