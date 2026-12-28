@@ -85,6 +85,8 @@ export const UPDATE_NOTES = Object.freeze({
   '0.1.131': Object.freeze(['updates.note.syncManifestRecover']),
   // 0.1.132 — runnerCliUpdate: 러너 CLI 개별 업데이트·새 모델·단종 모델 자동 반영(#1250), syncDeleteHold: 한꺼번에 50개 이상 사라진 파일의 클라우드 삭제 30분 보류(#1251)
   '0.1.132': Object.freeze(['updates.note.runnerCliUpdate', 'updates.note.syncDeleteHold']),
+  // 0.1.133 — syncDeleteHold2h: 대량 삭제 보류를 30분에서 2시간으로 늘리고 폴더별로 센다(#1254)
+  '0.1.133': Object.freeze(['updates.note.syncDeleteHold2h']),
 });
 
 export function stableVersion(value) {
