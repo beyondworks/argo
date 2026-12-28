@@ -10,8 +10,10 @@ const auth = await readFile(new URL('../app/auth.mjs', import.meta.url), 'utf8')
 const mw = await readFile(new URL('../middleware.js', import.meta.url), 'utf8');
 
 test('currentUser 순서: 쿠키 세션이 기기 세션보다 먼저다', () => {
-  const body = auth.split('export async function currentUser()')[1]?.split('\n}')[0] ?? '';
-  assert.ok(body, 'currentUser 함수 앵커');
+  // 판정 재료 수집은 requestIdentity(currentUser·guardCompany 공용, 2026-12-05)로 옮겼다 — 순서 규칙 자체는 resolveUser가 행동 시험으로 잠근다(test/proxy-origin.test.mjs).
+  const body = auth.split('async function requestIdentity()')[1]?.split('\n}')[0] ?? '';
+  assert.ok(body, 'requestIdentity 함수 앵커');
+  assert.match(auth, /export async function currentUser\(\) \{\s*return \(await requestIdentity\(\)\)\.user;/, 'currentUser는 requestIdentity의 신원을 그대로 돌려준다');
   // 골격 앵커 — sb- 게이트가 헬퍼로 추출돼도 살아남게 GoTrue 검증 호출을 기준으로 잡는다
   // (검수 변이 M5: 문자열 인스턴스 앵커는 정당한 리팩터에 거짓 red)
   const cookieAt = body.indexOf('.auth.getUser()');

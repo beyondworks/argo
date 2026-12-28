@@ -4,7 +4,7 @@ import { createServerClient } from '@supabase/ssr';
 import { publicUrl } from '../../http-origin.mjs';
 import { clearDeviceSession } from '../../../src/devicesession.mjs';
 import { clearAccountKey } from '../../../src/accountkey.mjs';
-import { authError, requestLang } from '../../auth.mjs';
+import { authError, requestLang, isLoopbackHost, signoutPlan } from '../../auth.mjs';
 
 // CSRF 방어 — same-origin(Origin/Referer가 요청 host와 일치)만 허용. 크로스사이트 강제 로그아웃 차단.
 function sameOrigin(req) {
@@ -28,10 +28,13 @@ export async function POST(req) {
       },
     },
   );
-  await supabase.auth.signOut().catch(() => {});
+  // 끝낼 범위 — 이 컴퓨터(루프백)의 로그아웃은 종전 그대로, 원격(비루프백 Host)의 로그아웃은 그 브라우저의 세션만(authmsg.mjs signoutPlan).
+  // 이 라우트는 로그인 없이 열린다(/auth 공개 경로) — 원격 요청이 기기 세션을 지우게 두면 닿을 수 있는 아무나 이 컴퓨터의 Argo를 로그아웃시킨다.
+  const plan = signoutPlan({ tenant: process.env.ARGO_TENANT_OWNER?.trim() || null, hostLoopback: isLoopbackHost(req.headers.get('host')) });
+  await supabase.auth.signOut({ scope: plan.scope }).catch(() => {});
   // 기기 연동 해제 — 로그인=연동의 역과정. 이 기기의 세션 파일을 지우고 마커 쿠키를 제거한다.
   // 워커(TENANT)는 기기 세션을 쓰지 않으므로 대상 없음(호출해도 무해하지만 회귀 0 원칙상 명시적으로 건너뜀).
-  if (!process.env.ARGO_TENANT_OWNER?.trim()) {
+  if (plan.clearDevice) {
     await clearDeviceSession();
     clearAccountKey(); // 방어적 캐시 정리(계정 전환 대비) — 메모리 캐시라 무해, 다음 로그인이 새로 확보
     res.cookies.set('argo-device', '', { path: '/', maxAge: 0 });

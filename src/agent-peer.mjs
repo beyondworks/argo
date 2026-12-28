@@ -8,7 +8,15 @@
 // 이것은 담장이 아니라 **방지턱(과속 방지)**이다 — 같은 OS 계정의 에이전트가 사람인 척 사람용 변경 라우트를 바로 호출하는 것을 어렵게 만든다.
 // 확실한 통제는 OS 샌드박스(에이전트 셸의 네트워크·쓰기 제한)와 기동 비밀이고(후속), 이 판정은 그 전까지의 깊이 방어다.
 //
-// 판정(이 컴퓨터 안에서 온 연결만 — 원격·리버스 프록시 뒤 사용자는 이 컴퓨터의 프로세스가 아니다):
+// 판정(이 컴퓨터 안에서 온 연결만 — 다른 컴퓨터에서 직접 붙은 연결은 이 컴퓨터의 프로세스가 아니다):
+//  - 같은 컴퓨터의 리버스 프록시(tailscale serve 등)는 **루프백에서 붙는다** — 연결 주소로는 이 컴퓨터의 프로세스와 구별되지 않는다.
+//    전달 헤더(src/proxy-origin.mjs)로 가른다: ⓐ 프록시를 거쳤는데 루프백 Host를 내세운 요청은 읽기·변경 모두 거절한다(denyProxiedLoopback —
+//    원격이 Host를 위조해 기기 주인 신원을 얻는 길, 프로세스 판정 설정·OS와 무관하게 항상). ⓑ 프록시 뒤 원격 사용자(전달 헤더 + 이 컴퓨터가 아닌 Host)는
+//    다른 컴퓨터에서 직접 붙은 연결과 같이 **판정하지 않는다**. 상대는 프록시 프로세스라 사람도 에이전트도 아니고, 프록시가 다른 OS 계정이면
+//    lsof에 안 보여(macOS의 Tailscale 네트워크 확장은 root) 종전에는 로그인 복귀와 모든 변경이 fail-closed로 막혔다(403 agent_check_failed).
+//    판정을 건너뛰어도 되는 근거: 이 요청은 기기·게스트 신원을 받지 못한다(app/authmsg.mjs resolveUser — 원격은 이 기기 주인의 쿠키 세션만,
+//    기기 전용 라우트는 isLoopbackHost로 거절). 같은 계정의 에이전트가 이 모양을 흉내 내면 기기 표지·기기 세션·게스트 신원은 얻지 못한다.
+//    예외 하나(아래 남은 우회): 기기 세션 파일의 토큰으로 sb-* 쿠키를 만들어 붙이면 주인 신원으로 통과한다 — 그 파일 읽기는 권한 관문(src/permission-gate.mjs)이 1차로 막는다.
 //  - 읽기(GET·HEAD·OPTIONS): 상대가 이 서버의 자손이면 거절. 판정 실패는 통과(읽기 화면이 도구 오류로 멈추지 않게).
 //  - 변경(그 밖 메서드): 상대 프로세스를 전체 프로세스에서 찾아 아래 중 하나면 에이전트로 거절하고, **찾지 못하거나 판정이 실패하면
 //    거절한다(fail-closed)** — "에이전트가 아님을 확인한 연결만" 결재·루틴·설정·대화 시작을 바꾼다.
@@ -25,7 +33,8 @@
 //    켜면 연결 소유 pid(netstat)의 실행 파일이 브라우저·웹뷰 목록일 때만 변경을 받는다.
 //  - 리눅스: 다른 OS 계정의 소켓(리버스 프록시 등)은 위협 모델(같은 계정의 에이전트) 밖이라 통과.
 // 남은 우회(정직 표기): 중간 프로세스를 살려 둔 이중 fork(그룹·표지를 사람 쪽으로 유지), argv[0]/실행 파일 경로 위장, osascript로 사람
-// WKWebView를 몰아 호출, 리눅스에서 세션을 새로 만들고 표지 env까지 지운 고아(setsid + env -i). 근본 대책은 기동 비밀·OS 샌드박스(후속).
+// WKWebView를 몰아 호출, 리눅스에서 세션을 새로 만들고 표지 env까지 지운 고아(setsid + env -i), 전달 헤더와 비루프백 Host를 붙이고 기기 세션 파일의 토큰으로 만든
+// sb-* 쿠키를 실은 직접 요청(프록시 뒤 원격 요청과 구별되지 않는다 — 2026-12-05 분리 검수 Nit). 근본 대책은 기동 비밀·OS 샌드박스(후속).
 // 운영자 끄기: ARGO_AGENT_PEER_CHECK=off(부팅 때 읽음). Windows는 반대로 ARGO_AGENT_PEER_CHECK=on이어야 켜진다.
 // 비용: 연결(소켓)·종류(읽기/변경)당 한 번 판정하고 소켓에 묶는다(keep-alive 재사용). 변경 판정은 새 연결마다 lsof·ps 각 1~2회(실측 median 107ms),
 //   읽기 판정은 자손만 조회(실측 새 연결 +88ms, 캐시 히트는 0). 살아 있는 자식이 하나도 없으면(유휴) 읽기는 조회 없이 통과한다(trackChildren).
@@ -35,6 +44,7 @@ import { execFile, ChildProcess } from 'node:child_process';
 import { readdir, readFile, readlink } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { syncTokenAllows } from './sync-token.mjs';
+import { proxiedLoopbackClaim, remoteViaProxy } from './proxy-origin.mjs';
 
 export const AGENT_MARK = 'ARGO_AGENT_PROC';
 // GET이지만 상태를 저장하는 라우트 — 변경처럼 fail-closed로 판정한다(검수 #4). OAuth 복귀 랜딩(브라우저 리다이렉트)이라 사람은 통과.
@@ -294,7 +304,13 @@ const MSG = {
     ko: '요청한 프로그램을 확인하지 못해 변경을 막았습니다. Argo 앱이나 브라우저에서 다시 시도해 주세요.',
     en: 'Could not verify which program sent this request, so the change was blocked. Please try again from the Argo app or your browser.',
   },
+  proxy_loopback_host: {
+    ko: '프록시를 거친 요청이 이 컴퓨터 주소(localhost)를 내세워 막았습니다. 프록시가 원래 주소(Host)를 그대로 넘기게 설정하고, 그 주소로 접속해 주세요.',
+    en: 'A request that came through a proxy claimed this computer\'s own address (localhost), so it was blocked. Set the proxy to pass the original Host through, and open Argo at that address.',
+  },
 };
+// 응답 상태 — 기본 403. 프록시를 거친 루프백 Host는 "잘못 온 요청"(421, 로컬 모드 미들웨어의 invalid host와 같은 상태)이다.
+const STATUS = { proxy_loopback_host: 421 };
 
 // 판정 캐시는 **소켓 객체**(열려 있는 TCP 연결)에 묶는다. 한 연결이 사는 동안 상대 프로세스는 바뀌지 않으므로 keep-alive 재요청은 안전하게 재사용하고,
 // 연결이 닫히면 WeakMap 항목이 GC된다. 새 연결 = 새 소켓 객체 = 새 판정이라 PID 재사용(옛 pid를 다른 프로세스가 물려받음)에도 옛 판정을 쓰지 않는다.
@@ -306,10 +322,19 @@ const deny = (req, res, code, detail) => {
   if (s && !warned.has(s)) { warned.add(s); console.warn(`[argo] 로컬 API 요청 거절(${code}${detail ? `, ${detail}` : ''}): ${req.method} ${String(req.url).split('?')[0]}`); }
   const lang = /(?:^|;\s*)argo-lang=en\b/.test(String(req.headers?.cookie ?? '')) ? 'en' : 'ko';
   req.resume?.(); // 본문은 읽어 버린다 — 연결이 막히지 않게
-  if (!res.headersSent) res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' });
+  if (!res.headersSent) res.writeHead(STATUS[code] ?? 403, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify({ error: MSG[code][lang], errorCode: code }));
   return true;
 };
+
+/** 프록시를 거쳤는데 이 컴퓨터 주소(루프백 Host)를 내세운 요청이면 거절하고 true(421 응답까지 여기서 쓴다). 동기 판정 — 헤더만 본다.
+    읽기·변경·정적 자산·/api/ping을 가리지 않는다: 이 모양의 요청은 Host를 위조했거나(원격이 기기 주인 신원을 노린다) Host를 바꿔 넘기는
+    프록시 구성이라, 어느 쪽이든 루프백 권한(기기 표지·기기 세션·게스트)에 닿으면 안 된다. 프로세스 판정이 꺼진 구성(Windows 기본·
+    ARGO_AGENT_PEER_CHECK=off)에서도 켜져 있다. */
+export function denyProxiedLoopback(req, res) {
+  if (!proxiedLoopbackClaim(req.headers)) return false;
+  return deny(req, res, 'proxy_loopback_host', `host ${String(req.headers?.host ?? '').slice(0, 60)}`);
+}
 
 /** 요청 하나를 판정해 거절했으면 true(403 응답까지 여기서 쓴다). opts.platform·opts.classify·opts.descendant는 시험용 주입. */
 export async function denyAgentPeer(req, res, opts = {}) {
@@ -322,7 +347,10 @@ export async function denyAgentPeer(req, res, opts = {}) {
   const s = req.socket;
   if (!s?.remotePort) return write ? deny(req, res, 'agent_check_failed', 'no-socket') : false;
   const peer = { addr: s.remoteAddress, port: s.remotePort, serverAddr: s.localAddress, serverPort: s.localPort };
-  if (!isLocalAddr(peer.addr)) return false; // 원격(클라우드·리버스 프록시 뒤 사용자) — 이 컴퓨터의 프로세스가 아니다
+  if (!isLocalAddr(peer.addr)) return false; // 다른 컴퓨터에서 직접 붙은 연결(클라우드의 앞단 프록시 포함) — 이 컴퓨터의 프로세스가 아니다
+  // 같은 컴퓨터의 리버스 프록시 뒤 원격 사용자(전달 헤더 + 이 컴퓨터가 아닌 Host) — 위와 같은 취급으로 판정하지 않는다(머리말 ⓑ).
+  // 요청마다 본다: 프록시는 뒤 연결 하나를 여러 사용자의 요청에 다시 쓰므로 연결(소켓)에 묶지 않는다. 루프백 Host를 내세운 쪽은 문턱의 421이 먼저 거절했다.
+  if (remoteViaProxy(req.headers)) return false;
   let slot = verdicts.get(s); if (!slot) { slot = {}; verdicts.set(s, slot); }
   if (!write) {
     if (!opts.descendant && readSkipOk({ ...kids, pid: process.pid })) return false; // 자식이 없으면 자손도 없다 — ps 없이 통과(판정을 소켓에 묶지 않는다: 같은 연결의 다음 요청 때 자식이 생겼을 수 있다)
@@ -346,18 +374,21 @@ export async function denyAgentPeer(req, res, opts = {}) {
 /** 프로세스의 모든 HTTP 서버 요청 앞에 판정을 끼운다(멱등). Next는 서버 인스턴스를 내주지 않으므로 http.Server의 'request' 발행을 감싼다 —
     판정이 끝날 때까지 Next 핸들러 호출을 미루고, 본문 스트림은 그동안 읽히지 않은 채 버퍼에 남는다.
     같은 프로세스의 다른 서버(커넥터·러너 로그인 콜백)는 브라우저가 부르는 곳이라 같은 판정을 통과한다.
-    에이전트 표지 env를 이 프로세스에 심는다 — 이후 이 서버가 띄우는 모든 자식(러너·셸·MCP)이 물려받는다(러너 env는 process.env 사본). */
+    에이전트 표지 env를 이 프로세스에 심는다 — 이후 이 서버가 띄우는 모든 자식(러너·셸·MCP)이 물려받는다(러너 env는 process.env 사본).
+    프록시를 거친 루프백 Host 거절(denyProxiedLoopback)은 프로세스 판정이 꺼진 구성에서도 건다 — 헤더만 보는 동기 판정이라 요청을 미루지 않는다. */
 export function installAgentPeerGuard(env = process.env) {
   if (globalThis.__argoAgentPeerGuard) return;
   globalThis.__argoAgentPeerGuard = true;
   const flag = String(env.ARGO_AGENT_PEER_CHECK ?? '').toLowerCase();
-  if (flag === 'off') { console.warn('[argo] ARGO_AGENT_PEER_CHECK=off — 에이전트 프로세스의 로컬 API 호출 판정을 끔'); return; }
-  if (process.platform === 'win32' && flag !== 'on') { console.warn('[argo] Windows에서는 에이전트 프로세스 판정이 기본 꺼짐 — 켜려면 ARGO_AGENT_PEER_CHECK=on'); return; } // 요청마다 async 훅을 걸지 않는다
-  env[AGENT_MARK] = String(process.pid);
-  trackChildren();
+  let judge = true; // 상대 프로세스 판정(비동기) — 꺼도 아래 프록시 판정은 남는다
+  if (flag === 'off') { console.warn('[argo] ARGO_AGENT_PEER_CHECK=off — 에이전트 프로세스의 로컬 API 호출 판정을 끔'); judge = false; }
+  else if (process.platform === 'win32' && flag !== 'on') { console.warn('[argo] Windows에서는 에이전트 프로세스 판정이 기본 꺼짐 — 켜려면 ARGO_AGENT_PEER_CHECK=on'); judge = false; } // 요청마다 async 훅을 걸지 않는다
+  if (judge) { env[AGENT_MARK] = String(process.pid); trackChildren(); }
   const emit = http.Server.prototype.emit;
   http.Server.prototype.emit = function guardedEmit(ev, req, res, ...rest) {
     if (ev !== 'request' || !req || !res || this[PEER_GUARD_EXEMPT]) return emit.call(this, ev, req, res, ...rest); // 중계 서버(crew/browser MCP)는 제외
+    if (denyProxiedLoopback(req, res)) return true; // 프록시를 거친 요청이 이 컴퓨터 주소를 내세움 — 핸들러에 닿지 않는다
+    if (!judge) return emit.call(this, ev, req, res, ...rest);
     denyAgentPeer(req, res).then(
       (denied) => { if (!denied) emit.call(this, ev, req, res, ...rest); },
       (e) => { // 판정 코드 자체의 예외 — 변경은 거절, 읽기는 통과(위 규칙과 같다)

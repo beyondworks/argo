@@ -323,6 +323,25 @@ test('에이전트가 아닌 상대(여기서는 서버 프로세스 자신)는 
   alive.kill();
 });
 
+// ── 프록시를 거친 루프백 Host(2026-12-05 tailscale serve 실측, 상세는 test/proxy-origin.test.mjs) — 프로세스 판정이 켜진 이 구성에서도 문턱에서 먼저 거절한다 ──
+test('프록시를 거친 요청이 루프백 Host를 내세우면 사람 자리(서버 자신)의 요청이어도 421 — 프로세스 판정보다 먼저, 핸들러에 닿지 않는다', async () => {
+  const send = (headers) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: PORT, method: 'POST', path: '/api/companies/w/approvals', headers, agent: false }, (res) => {
+      let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, body: b }));
+    });
+    req.on('error', reject); req.end('{"id":"a1","approve":true}');
+  });
+  const proxied = { 'x-forwarded-for': '100.64.0.9', 'x-forwarded-host': 'mac.tail0000.ts.net:8001', 'x-forwarded-proto': 'https', 'content-type': 'application/json' };
+  reached.length = 0;
+  const forged = await send({ ...proxied, host: `127.0.0.1:${PORT}`, cookie: 'argo-device=1' });
+  assert.equal(forged.status, 421, forged.body);
+  assert.equal(JSON.parse(forged.body).errorCode, 'proxy_loopback_host');
+  assert.equal(reached.length, 0, '핸들러에 닿지 않았다');
+  const remote = await send({ ...proxied, host: 'mac.tail0000.ts.net:8001' }); // 프록시 뒤 정상 사용자 모양 — 상대(이 시험 프로세스)는 에이전트가 아니라 통과
+  assert.equal(remote.status, 200, remote.body);
+  assert.equal(reached.length, 1);
+});
+
 // ── HIGH-3: 사람(자손 아님) 클라이언트가 변경 요청을 통과하는가 — "자기 아닌 상대 전부 거절" 변이에서 빨강이어야 한다 ──
 test('사람 자리(서버의 자손도 표지도 아닌 별도 세션 프로세스)의 변경 POST는 200 — 서버는 별도 프로세스, 클라이언트는 그 형제', { skip: onWin, timeout: 60_000 }, async () => {
   const portFile = join(tmpdir(), `argo-peer-srv-${process.pid}-${Date.now()}.port`);

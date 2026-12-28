@@ -7,11 +7,11 @@ import { publicUrl } from './app/http-origin.mjs';
 // 401 문구·errorCode를 라우트 가드와 한 사전에서 그린다 — 여기가 라우트보다 먼저 응답하는 주 노출면
 // (실측 2026-07-28: 미들웨어 401이 라우트 선행).
 import { authError } from './app/authmsg.mjs';
+// 루프백 Host 판정의 정의는 하나다(src/proxy-origin.mjs — 순수 모듈이라 edge 번들에서도 안전). 라우트(app/auth.mjs)·서버 문턱(src/agent-peer.mjs)과 같은 판정.
+import { isLoopbackHost } from './src/proxy-origin.mjs';
 
 const URL_ENV = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY_ENV = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-const LOCAL_HOST_RE = /^(127\.0\.0\.1|localhost|\[::1\]|::1)(:\d+)?$/;
 
 export async function middleware(req) {
   // 로컬 무인증 모드(Supabase env 없음)에서는 Host가 반드시 루프백이어야 한다 —
@@ -19,7 +19,7 @@ export async function middleware(req) {
   // 클라우드(인증 on, 리버스 프록시 뒤)에는 적용하지 않는다.
   if (!URL_ENV || !KEY_ENV) {
     const host = req.headers.get('host') || '';
-    if (!LOCAL_HOST_RE.test(host)) {
+    if (!isLoopbackHost(host)) {
       return NextResponse.json({ error: 'invalid host' }, { status: 421 });
     }
     return NextResponse.next();
@@ -30,7 +30,7 @@ export async function middleware(req) {
   // sb-* 세션 쿠키가 있으면 지름길을 타지 않는다 — 실세션의 갱신·/login 리다이렉트 의미를 아래 기존
   // 경로가 그대로 처리한다(아래 블록들은 만료 세션 폴백용으로 유지 — 중복이 아니라 회귀 0 보장).
   if (!process.env.ARGO_TENANT_OWNER?.trim()
-    && LOCAL_HOST_RE.test(req.headers.get('host') || '')
+    && isLoopbackHost(req.headers.get('host'))
     && !req.cookies.getAll().some((c) => c.name.startsWith('sb-'))) {
     // 기기 마커도 /login은 가로채지 않는다 — 홈으로 튕기면 "로그인 버튼이 안 눌린다"가 되고,
     // 다른 계정의 쿠키 세션이 영원히 성립 못 해 모든 화면이 기기 주인 신원으로 고정된다
@@ -70,7 +70,7 @@ export async function middleware(req) {
     // ⚠ 여기서 res가 아니라 next()를 반환하므로 이 경로는 세션 쿠키 갱신분을 버린다 — 루프백은
     // 세션 쿠키가 없어 무해하나, 기기 마커+세션 쿠키가 공존하는 구성이 생기면 그 세션은 액세스
     // 토큰 만료와 함께 죽는다(분리 검수 2026-08-06 지적 — 그때는 res 반환으로 바꿀 것).
-    if (LOCAL_HOST_RE.test(host) && req.nextUrl.pathname !== '/login') {
+    if (isLoopbackHost(host) && req.nextUrl.pathname !== '/login') {
       return NextResponse.next();
     }
   }
@@ -78,7 +78,7 @@ export async function middleware(req) {
   // 루프백 한정. /login은 게스트도 접근 가능해야 한다(나중 로그인 → 클레임 경로) — 리다이렉트 없음.
   const isGuest = !process.env.ARGO_TENANT_OWNER?.trim()
     && req.cookies.get('argo-guest')?.value === '1'
-    && LOCAL_HOST_RE.test(req.headers.get('host') || '');
+    && isLoopbackHost(req.headers.get('host'));
   if (!user && !isPublic && !isGuest) {
     if (p.startsWith('/api')) return authError('auth_required', req.cookies.get('argo-lang')?.value === 'en' ? 'en' : 'ko');
     return NextResponse.redirect(publicUrl(req, '/login'));
