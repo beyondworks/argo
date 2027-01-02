@@ -20,6 +20,9 @@ const query=(u,o,a,d,key=randomUUID())=>userSql(u,`select office_business_write(
 const write=(a,d,{u=U.owner,o=null,key=randomUUID()}={})=>JSON.parse(last(sql(query(u,o,a,d,key)))).id;
 const fail=(a,d,opts={})=>{const r=raw(query(opts.u||U.owner,opts.o||null,a,d,opts.key));assert.notEqual(r.status,0);return r.stderr;};
 const report=(customer,from='2000-01-01',to='2100-01-01',o=null,u=U.owner)=>JSON.parse(last(sql(userSql(u,`select office_business_report(${org(o)},${quote(from)},${quote(to)},${org(customer)})`))));
+// 방금 만든 주문을 담는 보고서 기간은 실행일 기준으로 잡는다. 끝 날짜를 2027-01-01로 적어 두어 2027-01-02부터 CI가 실패했다.
+const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+const reportNow=c=>report(c,day(-1),day(1));
 const customer=(opts={})=>write('customer.save',{name:'Customer',email:'fixture@example.test',notes:''},opts);
 const item=(kind,price=100,opts={})=>write('item.save',{name:kind,kind,sku:'',price},opts);
 const order=(c,lines,opts={})=>write('order.create',{customer_id:c,title:'Order',lines},opts);
@@ -72,7 +75,7 @@ test('mixed order: reserve, service delivery, shipment, return, credit and refun
  write('line.return',{id:lines.find(x=>x.kind==='product').id,quantity:1});
  entry(o,'credit',100000);entry(o,'refund',100000);
  product=read().items.find(x=>x.id===p);assert.equal(product.stock,9);assert.equal(product.reserved,0);
- const r=report(c,'2026-01-01','2027-01-01');
+ const r=reportNow(c);
  assert.deepEqual(r.metrics,{sales:1100000,invoiced:1100000,paid:500000,receivable:600000});
  assert.deepEqual(Object.fromEntries(r.mix.map(x=>[x.kind,x.amount])),{product:100000,service:1000000});
  assert.equal(r.orders[0].receivable,600000);
@@ -90,7 +93,7 @@ test('service-only flow changes no inventory; product cancellation releases rese
  write('stock.receive',{item_id:p,quantity:2});const prod=order(c,[line(p,2)]);
  write('order.confirm',{id:prod});write('order.cancel',{id:prod});
  const got=read().items.find(x=>x.id===p);assert.equal(got.stock,2);assert.equal(got.reserved,0);
- assert.equal(report(c,'2026-01-01','2027-01-01').metrics.sales,100);
+ assert.equal(reportNow(c).metrics.sales,100);
  assert.match(fail('entry.create',{order_id:svc,kind:'payment',amount:61}),/business_amount_exceeds_balance/);
  assert.match(fail('entry.create',{order_id:svc,kind:'invoice',amount:1}),/business_amount_exceeds_balance/);
  assert.match(fail('entry.create',{order_id:svc,kind:'refund',amount:41}),/business_amount_exceeds_balance/);
@@ -184,5 +187,5 @@ test('settings persist validated module/widget definitions and reports do not tr
  sql(userSql(U.owner,`do $$declare i integer; o uuid; begin for i in 1..105 loop
  o:=(office_business_write(null,gen_random_uuid(),'order.create',jsonb_build_object('customer_id',${quote(c)},'title','bulk','lines',jsonb_build_array(jsonb_build_object('item_id',${quote(s)},'quantity',1,'unit_price',1))))->>'id')::uuid;
  perform office_business_write(null,gen_random_uuid(),'order.confirm',jsonb_build_object('id',o)); end loop; end$$`));
- const r=report(c,'2026-01-01','2027-01-01');assert.equal(r.metrics.sales,105);assert.equal(r.orders.length,105);assert.equal(read().orders.filter(x=>x.customer_id===c).length,105);
+ const r=reportNow(c);assert.equal(r.metrics.sales,105);assert.equal(r.orders.length,105);assert.equal(read().orders.filter(x=>x.customer_id===c).length,105);
 });
